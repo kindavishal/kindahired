@@ -208,3 +208,4 @@
   .logos { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; align-items: center; gap: 20px 24px; }
 }
 .promises { text-align: left; }
+@media (max-width: 360px) { .logos { gap: 16px 14px; } }

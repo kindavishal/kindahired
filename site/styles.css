@@ -318,3 +318,5 @@ details p { margin-top: 10px; color: var(--ink-2); }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }
+/* Guard: nothing decorative may widen the page on phones. */
+body { overflow-x: clip; }

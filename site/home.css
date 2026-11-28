@@ -576,3 +576,5 @@ html:not(.js) .tp .scene:not(.is-on) { display: none; }
   .tp .scene.is-on .m4 { top: 174px; }
   .tp .joined { bottom: 150px; }
 }
+/* Inactive scenes keep their start positions (cards off to the side). Clip them to the panel so they never widen the page. */
+.tp-stage { overflow: hidden; border-radius: 20px; }
