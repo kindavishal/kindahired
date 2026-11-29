@@ -1,7 +1,11 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
 /**
  * Counts which tray-menu items are used and sends the totals to the person's engine now and then
  * (POST /worker/usage, with the worker token). Only feature names and counts leave the computer.
- * Counts live in memory: a crash loses at most one batch, which is fine for usage numbers.
+ * The counts waiting to be sent are kept in usage.json in the app's data folder, so a crash or a
+ * restart doesn't lose them; a send subtracts only what was delivered.
  */
 
 export type DesktopFeature =
@@ -11,24 +15,55 @@ export type DesktopFeature =
 /** Past this many clicks of one item waiting to be sent, more are not counted (the hub is unreachable for long). */
 const CAP = 500;
 
+export const usageFile = (dir: string) => path.join(dir, "usage.json");
+
 export class UsageTally {
   private counts = new Map<string, number>();
+  private readonly dir: string | undefined;
+
+  /** With a data folder, the counts are read from and written to usage.json there. */
+  constructor(dir?: string) {
+    this.dir = dir;
+    if (!dir) return;
+    try {
+      const raw = JSON.parse(readFileSync(usageFile(dir), "utf8")) as unknown;
+      if (raw && typeof raw === "object") {
+        for (const [f, n] of Object.entries(raw as Record<string, unknown>)) {
+          if (f.startsWith("desktop.") && Number.isInteger(n) && (n as number) > 0) this.counts.set(f, Math.min(CAP, n as number));
+        }
+      }
+    } catch { /* no file yet, or a broken one: start empty */ }
+  }
 
   add(feature: DesktopFeature, n = 1): void {
     this.counts.set(feature, Math.min(CAP, (this.counts.get(feature) ?? 0) + n));
+    this.save();
   }
 
-  /** Takes everything counted so far, or null when there's nothing to send. */
-  take(): Record<string, number> | null {
-    if (!this.counts.size) return null;
-    const out = Object.fromEntries(this.counts);
-    this.counts.clear();
-    return out;
+  /** What's waiting to be sent, or null when there's nothing. */
+  snapshot(): Record<string, number> | null {
+    return this.counts.size ? Object.fromEntries(this.counts) : null;
   }
 
-  /** Puts a batch that couldn't be sent back, to go with the next one. */
-  putBack(batch: Record<string, number>): void {
-    for (const [f, n] of Object.entries(batch)) this.add(f as DesktopFeature, n);
+  /** Takes a delivered batch off; clicks counted while it was being sent stay. */
+  remove(batch: Record<string, number>): void {
+    for (const [f, n] of Object.entries(batch)) {
+      const left = (this.counts.get(f) ?? 0) - n;
+      if (left > 0) this.counts.set(f, left);
+      else this.counts.delete(f);
+    }
+    this.save();
+  }
+
+  private save(): void {
+    if (!this.dir) return;
+    try {
+      mkdirSync(this.dir, { recursive: true });
+      const file = usageFile(this.dir);
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.counts)) + "\n");
+      renameSync(tmp, file);
+    } catch { /* counting must never get in the way of the menu */ }
   }
 }
 
@@ -52,10 +87,9 @@ export async function sendUsage(hub: string, token: string, counts: Record<strin
   }
 }
 
-/** Sends what the tally holds, putting it back if the hub can't be reached. */
+/** Sends what the tally holds and takes off what was delivered. Without a token (signed out) it waits. */
 export async function flushUsage(tally: UsageTally, hub: string, token: string, opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}): Promise<void> {
-  const batch = tally.take();
-  if (!batch) return;
-  if (!token) return tally.putBack(batch);
-  if ((await sendUsage(hub, token, batch, opts)) === "retry") tally.putBack(batch);
+  const batch = tally.snapshot();
+  if (!batch || !token) return;
+  if ((await sendUsage(hub, token, batch, opts)) === "done") tally.remove(batch);
 }

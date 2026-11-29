@@ -168,7 +168,7 @@ function setBlocker(on: boolean) {
 
 // ---------- Menu usage ----------
 
-const usage = new UsageTally();
+const usage = new UsageTally(DATA);
 /** Counts a menu item, then does what it does. */
 const counted = (feature: DesktopFeature, fn: () => void) => () => { usage.add(feature); fn(); };
 const sendUsageNow = async (timeoutMs?: number) => flushUsage(usage, HUB_URL, await readToken().catch(() => ""), { timeoutMs });
