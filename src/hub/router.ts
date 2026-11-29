@@ -41,6 +41,7 @@ export interface RouterOptions {
   deps?: ProvisionDeps;
   env?: NodeJS.ProcessEnv;
   engineStatus?: (p: Person) => Promise<PersonRow["app"]>;
+  engineStats?: (p: Person) => Promise<NonNullable<PersonRow["stats"]> | null>;
 }
 
 export interface Router {
@@ -116,7 +117,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   const telegramJson = (method: string, body: Params) =>
     telegram(method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus });
+  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats });
 
   const wake = (person: string) => {
     const set = waiters.get(person);

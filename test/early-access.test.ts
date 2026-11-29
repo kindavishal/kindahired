@@ -173,8 +173,13 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const page = await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text();
   assert.match(page, /Early access · 1 waiting/);
   assert.match(page, /new@example\.com/);
-  assert.match(page, /online, seen just now/);
-  assert.match(page, /engine not answering/);
+  assert.match(page, /Online<span class="sub">seen just now/);
+  assert.match(page, /Engine not answering/);
+  assert.match(page, /isn&#39;t answering/);
+  const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h("boss@example.com") })).json() as { totals: { pending: number; people: number } };
+  assert.equal(insights.totals.pending, 1);
+  assert.equal(insights.totals.people, 2);
+  assert.equal((await fetch(`${base}/admin/insights.json`, { headers: h("ana@example.com") })).status, 403);
   const decline = (origin: string) => fetch(`${base}/admin/requests/1/decline`, { method: "POST", redirect: "manual", headers: h("boss@example.com", { origin }) });
   assert.equal((await decline("https://evil.example")).status, 403);
   const ok = await decline("https://hub.example");
