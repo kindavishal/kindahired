@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
 import type { DatabaseSync } from "node:sqlite";
-import { adminPage, type PersonRow } from "./admin-page.ts";
+import { adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
 import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
+import type { EngineStats } from "../worker/stats.ts";
 
 /**
  * The router's early-access and admin routes:
@@ -12,6 +13,7 @@ import { provision, type ProvisionDeps, type Step } from "./provision.ts";
  *   GET  /early-access/status              where a signed-in email's request stands (gateway only)
  *   POST /early-access/verified            a request from someone signed in (gateway only)
  *   GET  /admin                            the operator's page (only through the gateway, after sign-in)
+ *   GET  /admin/insights.json              the same numbers as JSON, for scripts and trackers
  *   POST /admin/requests/<id>/approve      approve (or retry what failed)
  *   POST /admin/requests/<id>/decline
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
@@ -26,6 +28,8 @@ export interface EarlyAccessContext {
   env?: NodeJS.ProcessEnv;
   /** Asks an engine for its worker status; null when it doesn't answer. Tests replace it. */
   engineStatus?: (p: Person) => Promise<PersonRow["app"]>;
+  /** Asks an engine for its counts (see worker/stats.ts); null when it doesn't answer. Tests replace it. */
+  engineStats?: (p: Person) => Promise<EngineStats | null>;
 }
 
 const sameSecret = (a: string, b: string) => {
@@ -53,19 +57,25 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   const origins = () => (env.LANDING_ORIGIN ?? "https://kindahired.kindavishal.dev").split(",").map((o) => o.trim()).filter(Boolean);
   const approving = new Set<number>();
 
-  const engineStatus = ctx.engineStatus ?? (async (p: Person) => {
+  const askEngine = async <T>(p: Person, route: string): Promise<T | null> => {
     try {
-      const res = await fetch(`http://127.0.0.1:${p.port}/worker/status`, {
+      const res = await fetch(`http://127.0.0.1:${p.port}/worker/${route}`, {
         headers: { authorization: `Bearer ${p.workerToken}`, "x-kindahired-gateway": env.HUB_GATEWAY_SECRET ?? "" },
         signal: AbortSignal.timeout(2_000),
       });
-      if (!res.ok) return null;
-      const s = (await res.json()) as { lastSeen?: string | null; queued?: number };
-      return { lastSeen: s.lastSeen ?? null, queued: s.queued ?? 0 };
+      return res.ok ? ((await res.json()) as T) : null;
     } catch {
       return null;
     }
+  };
+  const engineStatus = ctx.engineStatus ?? (async (p: Person) => {
+    const s = await askEngine<{ lastSeen?: string | null; queued?: number }>(p, "status");
+    return s ? { lastSeen: s.lastSeen ?? null, queued: s.queued ?? 0 } : null;
   });
+  // An engine from before /worker/stats answers 404, which shows as "no counts".
+  const engineStats = ctx.engineStats ?? ((p: Person) => askEngine<EngineStats>(p, "stats"));
+  const telegram24h = (id: string) =>
+    Number((ctx.db.prepare("SELECT count(*) AS n FROM updates WHERE person = ? AND created_at > ?").get(id, Date.now() - 86_400_000) as { n: number }).n);
 
   // ---------- Telegram ----------
 
@@ -224,10 +234,19 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       res.writeHead(303, { location: `/admin?flash=${encodeURIComponent(flash)}` });
       return void res.end();
     }
-    if (url.pathname !== "/admin" || req.method !== "GET") { res.writeHead(404); return void res.end(); }
-    const people = await Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => ({ id: p.id, email: p.email, telegram: p.chatId !== null, app: await engineStatus(p) })));
+    const json = url.pathname === "/admin/insights.json";
+    if ((url.pathname !== "/admin" && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
+    const people = await Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => {
+      const [app, stats] = await Promise.all([engineStatus(p), engineStats(p)]);
+      return { id: p.id, email: p.email, telegram: p.chatId !== null, telegram24h: telegram24h(p.id), app, stats };
+    }));
+    const requests = listRequests(ctx.db, 1000);
+    if (json) {
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return void res.end(JSON.stringify(adminInsights({ requests, people }), null, 2));
+    }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    res.end(adminPage({ requests: listRequests(ctx.db), people, flash: url.searchParams.get("flash") ?? undefined }));
+    res.end(adminPage({ requests, people, flash: url.searchParams.get("flash") ?? undefined }));
   }
 
   return { publicRoute, internalRoute, adminRoute, onCallback, decide };

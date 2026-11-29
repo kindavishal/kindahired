@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CLAIM_WAIT_MAX_MS, claimJob, completeJob, releaseJob, workerStatus } from "./queue.ts";
+import { engineStats } from "./stats.ts";
+import { recordDesktopBatch } from "../db/usage.ts";
 
 /**
  * The desktop worker's endpoints on the engine's dashboard server. Every request needs
@@ -41,6 +43,15 @@ export async function handleWorker(req: IncomingMessage, res: ServerResponse, ur
   if (!authorized(req)) return json(401, { error: "unauthorized" });
 
   if (req.method === "GET" && url.pathname === "/worker/status") return json(200, workerStatus());
+  // Counts only, for the operator's /admin page (see stats.ts).
+  if (req.method === "GET" && url.pathname === "/worker/stats") return json(200, engineStats());
+
+  // The desktop app's menu clicks, counted per feature (see db/usage.ts).
+  if (req.method === "POST" && url.pathname === "/worker/usage") {
+    let body: Record<string, unknown>;
+    try { body = await readJson(req); } catch { return json(400, { error: "bad body" }); }
+    return json(200, { ok: true, recorded: recordDesktopBatch(body) });
+  }
 
   if (req.method === "POST" && url.pathname === "/worker/claim") {
     const body = await readJson(req).catch(() => ({} as Record<string, unknown>));

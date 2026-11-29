@@ -168,3 +168,15 @@ test("worker endpoints need the right bearer token", async () => {
   await worker.stop();
   assert.equal(workerOnline(), false, "a refused worker doesn't count as seen");
 });
+
+test("the desktop app's menu counts arrive at /worker/usage; only known desktop features are kept", async () => {
+  const { usageSince } = await import("../src/db/usage.ts");
+  const post = (body: unknown, token = TOKEN) => fetch(new URL("worker/usage", hub), {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await post({ counts: { "desktop.pause": 1 } }, "wrong")).status, 401);
+  const res = await post({ counts: { "desktop.pause": 2, "desktop.open": 99999, "view.home": 5, "desktop.nope": 1, "desktop.quit": -3 } });
+  assert.deepEqual(await res.json(), { ok: true, recorded: 502 });
+  const rows = usageSince(new Date(Date.now() - 86_400_000).toISOString()).filter((r) => r.channel === "desktop");
+  assert.deepEqual(rows.map((r) => [r.feature, r.n]).sort(), [["desktop.open", 500], ["desktop.pause", 2]]);
+});

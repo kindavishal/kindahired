@@ -1,4 +1,5 @@
 import { waitingFor } from "../web/app-presence.ts";
+import { recordUse, telegramTextFeature } from "../db/usage.ts";
 import { loadProfile, TIMEZONE } from "../config.ts";
 import { followAccount, stopThread, unfollowAccount, xStatus } from "../pipeline/x.ts";
 import { monthlyBudget, postIdFromUrl, spentThisMonth, xConfigured, xUserConnected } from "../sources/x.ts";
@@ -731,6 +732,8 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
   const text = msg.text.trim();
   // A reply to an application message fills in its blanks.
   const fillFor = msg.replyTo ? kvGet(`fill:${msg.replyTo}`) : undefined;
+  const feature = telegramTextFeature(text, Boolean(fillFor));
+  if (feature) recordUse(feature, "telegram");
   if (fillFor) return fillIn(Number(fillFor), text);
 
   if (text === "/today" || text === "/start") return sendDigest();

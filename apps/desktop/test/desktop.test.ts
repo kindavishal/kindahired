@@ -161,3 +161,60 @@ test("links: kindahired://open/<path> opens that page on the hub, and nothing el
   assert.equal(deepLinkTarget("https://hub.example.com/r/1", hub), null);
   assert.equal(deepLinkTarget("not a link", hub), null);
 });
+
+test("menu usage: saved to disk, sent in a batch, kept when the hub can't be reached", async () => {
+  const { UsageTally, flushUsage, usageFile } = await import("../src/usage.ts");
+  const dir = tmp();
+  const tally = new UsageTally(dir);
+  tally.add("desktop.pause");
+  tally.add("desktop.pause");
+  tally.add("desktop.open");
+  // A restart (or a crash) keeps what wasn't sent.
+  assert.deepEqual(new UsageTally(dir).snapshot(), { "desktop.pause": 2, "desktop.open": 1 });
+
+  const got: { auth?: string; body: unknown }[] = [];
+  let status = 200;
+  const server = createServer(async (req, res) => {
+    const parts: Buffer[] = [];
+    for await (const c of req) parts.push(c as Buffer);
+    got.push({ auth: req.headers.authorization, body: JSON.parse(Buffer.concat(parts).toString()) });
+    res.writeHead(status).end("{}");
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const hub = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  status = 503;
+  await flushUsage(tally, hub, "tok");
+  assert.deepEqual(tally.snapshot(), { "desktop.pause": 2, "desktop.open": 1 });
+  status = 200;
+  await flushUsage(tally, hub, "tok");
+  assert.equal(got.length, 2);
+  assert.equal(got[1].auth, "Bearer tok");
+  assert.deepEqual(got[1].body, { counts: { "desktop.pause": 2, "desktop.open": 1 } });
+  assert.equal(tally.snapshot(), null);
+  assert.deepEqual(JSON.parse(readFileSync(usageFile(dir), "utf8")), {});
+
+  // A click during a send stays for the next one.
+  tally.add("desktop.settings");
+  const sending = flushUsage(tally, hub, "tok");
+  tally.add("desktop.settings");
+  await sending;
+  assert.deepEqual(tally.snapshot(), { "desktop.settings": 1 });
+  tally.remove({ "desktop.settings": 1 });
+
+  // An engine too old for the route answers 404: those counts are let go, not resent forever.
+  tally.add("desktop.quit");
+  status = 404;
+  await flushUsage(tally, hub, "tok");
+  assert.equal(tally.snapshot(), null);
+
+  // Nowhere to send yet (signed out): kept for later.
+  tally.add("desktop.open");
+  await flushUsage(tally, hub, "");
+  assert.deepEqual(tally.snapshot(), { "desktop.open": 1 });
+
+  // A broken file starts empty instead of failing.
+  writeFileSync(usageFile(dir), "{not json");
+  assert.equal(new UsageTally(dir).snapshot(), null);
+  server.close();
+});
