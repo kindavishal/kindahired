@@ -13,6 +13,7 @@ import { setStayInTouch } from "../pipeline/relationships.ts";
 import { BOARD_LABEL, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type Company, type CompanyScan } from "../pipeline/companies.ts";
 import { ackButton, clearButtons, editMessage, html, send, sendDocument, type Button, type Incoming } from "./telegram.ts";
 import { CLOSE_CALL } from "../pipeline/titles.ts";
+import { categoryOf } from "../pipeline/categories.ts";
 import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
 import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
 
@@ -96,7 +97,8 @@ function warmLine(o: Opportunity): string | null {
  */
 export function cardText(o: Opportunity): string {
   if (PAST_DECISION.has(o.status)) return standingText(o);
-  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}`;
+  const cat = categoryOf(o);
+  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}${cat && cat !== "Other" ? ` · ${cat}` : ""}`;
   const facts = [
     o.who_can_apply && `<b>Where:</b> ${html(cutAtWord(firstSentences(o.who_can_apply, 1), 110))}`,
     o.pay && `<b>Pay:</b> ${html(cutAtWord(firstSentences(o.pay, 1), 90))}`,
@@ -562,6 +564,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
       else if (verb === "read") {
         // A close call I want read after all: the summary runs like any new match.
         updateOpportunity(id, { status: "found", skip_reason: null, pack_status: "queued" }, { byUser: true });
+        logEvent("closecall.read", String(id));
         hooks.kick();
         reply = "Reading it. The summary arrives in a few minutes.";
       } else if (verb === "closed") {
