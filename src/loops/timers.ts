@@ -18,6 +18,7 @@ export const TIMER_SPECS = {
   warmCloseHours: { label: "When a role ends, send each person a thank-you within", unit: "hours", default: 24, min: 1, max: 336, group: "After a role ends" },
   keepInTouchCloseDays: { label: "Check in with people you've talked with often, every", unit: "days", default: 60, min: 7, max: 365, group: "After a role ends" },
   keepInTouchWarmDays: { label: "Check in with people you've talked with once, every", unit: "days", default: 120, min: 7, max: 365, group: "After a role ends" },
+  staleRoleDays: { label: "Close a role you haven't touched, whose posting can't be checked, after", unit: "days", default: 21, min: 7, max: 120, group: "Postings" },
   postingRecheckHours: { label: "Re-check that postings are still open every", unit: "hours", default: 24, min: 6, max: 168, group: "Postings" },
 } as const;
 

@@ -415,7 +415,7 @@ const Screened = z.object({
 
 const SCREEN_RULES = `These are open roles at a company I want to work at. For each id, say how well the role fits my target role families and location rules:
 - "high": one of my target role families, in a location the playbook allows (remote or a place I can work).
-- "medium": adjacent to my targets, or the location is unclear.
+- "medium": only when the work is the same as a target family under another name, or the location is unclear; a different line of work (engineering, sales, support, data, admin, moderation, volunteer) is "low" even when the company is a good one.
 - "low": anything else (engineering, sales, finance and so on, unless it's in my targets) or a location ruled out.
 Answer for every id given.`;
 

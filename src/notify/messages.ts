@@ -12,11 +12,26 @@ import { bestContact, getBrief } from "../pipeline/hiring-brief.ts";
 import { setStayInTouch } from "../pipeline/relationships.ts";
 import { BOARD_LABEL, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type Company, type CompanyScan } from "../pipeline/companies.ts";
 import { ackButton, clearButtons, editMessage, html, send, sendDocument, type Button, type Incoming } from "./telegram.ts";
+import { CLOSE_CALL } from "../pipeline/titles.ts";
+import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
+import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
 const VERDICT: Record<string, string> = { apply: "Good fit", stretch: "Stretch", skip: "Not a fit" };
-const firstSentences = (t: string | null, n: number) => (t ?? "").match(/[^.!?]+[.!?]+/g)?.slice(0, n).join("").trim() ?? t ?? "";
+/** Sentences, split only where a stop is followed by a space and a capital (so "1.7K" and "e.g. this" stay whole). */
+export const sentences = (t: string | null) => (t ?? "").trim().split(/(?<=[.!?])\s+(?=["'(“A-Z0-9])/).map((x) => x.trim()).filter(Boolean);
+const firstSentences = (t: string | null, n: number) => sentences(t).slice(0, n).join(" ");
+/** Cuts at a word, never mid-number or mid-word. */
+const cutAtWord = (t: string, max: number) => (t.length <= max ? t : t.slice(0, max).replace(/\s+\S*$/, "").replace(/[,;:\s]+$/, "") + "…");
+/** A gate the fit read found nothing in ("None", "None blocking", "No hard gates"). */
+const noGate = (g: string | null) => !g || /^\s*(?:none|no\b|n\/a)/i.test(g);
+/** A company the posting didn't name, described instead ("8-figure ecom brand", "a fintech startup"). */
+export function companyLabel(company: string): string {
+  const c = company.trim();
+  const described = /^\d/.test(c) || /^(?:a|an)\s/i.test(c) || /\b(?:stealth|confidential|undisclosed|unknown|unnamed)\b/i.test(c) || (/^[a-z]/.test(c) && /\s/.test(c));
+  return described ? `Company not named (${c})` : c;
+}
 const short = (t: string | null, max = 140) => (!t ? "" : t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t);
 
 // ---------- Step 1: the summary card ----------
@@ -75,24 +90,34 @@ function warmLine(o: Opportunity): string | null {
 }
 
 /** One message per role: what it is, whether it fits, and a choice. Nothing more until I choose. */
+/**
+ * The role card, in the order you read it: what and where, the verdict and its one reason, the
+ * facts on their own lines, anything that could rule you out, people, then the full read folded.
+ */
 export function cardText(o: Opportunity): string {
   if (PAST_DECISION.has(o.status)) return standingText(o);
-  const facts = [short(o.who_can_apply, 120), o.pay && short(o.pay, 60), o.closes_on && `closes ${fmtDate(o.closes_on)}`].filter(Boolean).join(" · ");
+  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}`;
+  const facts = [
+    o.who_can_apply && `<b>Where:</b> ${html(cutAtWord(firstSentences(o.who_can_apply, 1), 110))}`,
+    o.pay && `<b>Pay:</b> ${html(cutAtWord(firstSentences(o.pay, 1), 90))}`,
+    o.closes_on && `<b>Closes:</b> ${fmtDate(o.closes_on)}`,
+  ].filter(Boolean).join("\n");
   if (o.status === "skipped") {
-    return [`<b>${html(o.role)}</b> · ${html(o.company)}`, `Skipped: ${html(o.skip_reason)}`, facts && html(facts)].filter(Boolean).join("\n");
+    return [head, `<b>Skipped:</b> ${html(o.skip_reason)}`, facts].filter(Boolean).join("\n\n");
   }
+  const read = sentences(o.fit_read);
+  const verdict = `<b>${VERDICT[o.fit_verdict ?? ""] ?? "Not read yet"}</b>${read[0] ? `: ${html(read[0])}` : ""}`;
+  const gate = !noGate(o.hard_gate) ? `<b>${o.gate_result === "ask" ? "Your call" : "Could rule you out"}:</b> ${html(cutAtWord(o.hard_gate!, 160))}` : null;
+  const people = [hiringLine(o), warmLine(o)].filter(Boolean).join("\n");
+  const rest = read.slice(1).join(" ");
   return [
-    `<b>${html(o.role)}</b> · ${html(o.company)}`,
-    latestUpdate(o),
-    `<b>${VERDICT[o.fit_verdict ?? ""] ?? "Not read yet"}</b>${o.gate_result === "ask" ? " · needs your call" : ""}`,
-    facts && html(facts),
-    o.hard_gate && o.hard_gate !== "None" && `Could rule you out: ${html(short(o.hard_gate, 160))}`,
-    hiringLine(o),
-    warmLine(o),
-    "",
-    html(firstSentences(o.fit_read, 3)),
-    o.fit_read && firstSentences(o.fit_read, 3) !== o.fit_read && `<blockquote expandable>${html(o.fit_read)}</blockquote>`,
-  ].filter((l) => l !== null && l !== undefined && l !== false).join("\n").replace(/\n{3,}/g, "\n\n");
+    head,
+    [verdict, latestUpdate(o)].filter(Boolean).join("\n"),
+    facts,
+    gate,
+    people,
+    rest && `<b>Why, in full</b>\n<blockquote expandable>${html(rest)}</blockquote>`,
+  ].filter(Boolean).join("\n\n");
 }
 
 function cardButtons(o: Opportunity): Button[][] {
@@ -103,8 +128,12 @@ function cardButtons(o: Opportunity): Button[][] {
     const a = nextAction(o);
     return [...(a ? actionButtons(a) : []), ...open];
   }
-  if (o.status === "skipped") return [[{ text: "Build anyway", data: `o:build:${o.id}` }], ...open];
-  return [[{ text: "Prepare my application", data: `o:build:${o.id}` }, { text: "Skip", data: `o:drop:${o.id}` }], ...open];
+  if (o.status === "skipped") {
+    if (o.skip_reason === CLOSE_CALL) return [[{ text: "Read it", data: `o:read:${o.id}` }], ...open];
+    return [[{ text: "Prepare it anyway", data: `o:build:${o.id}` }], ...open];
+  }
+  return [[{ text: "Prepare my application", data: `o:build:${o.id}` }, { text: "Skip", data: `o:drop:${o.id}` }],
+    [...open.flat(), { text: "Posting closed", data: `o:closed:${o.id}` }]];
 }
 
 export async function sendCard(opportunityId: number, opts: { silent?: boolean } = {}) {
@@ -147,7 +176,7 @@ function applicationText(o: Opportunity): { text: string; questions: string[] } 
     o.cover_note && `<b>Cover note</b> (tap to expand)\n<blockquote expandable>${html(o.cover_note)}</blockquote>`,
     o.form_answers && `<b>Form answers</b>\n<blockquote expandable>${html(o.form_answers)}</blockquote>`,
     questions.length
-      ? `<b>${questions.length === 1 ? "One thing" : `${questions.length} things`} only you know</b>\n${questions.map((q, i) => `${i + 1}. ${html(q)}`).join("\n")}\n\nReply to this message with your answers, one per line, and I'll fill them in.`
+      ? `<b>${questions.length === 1 ? "One question" : `${questions.length} questions`} only you can answer</b>\n${questions.map((q, i) => `${i + 1}. ${html(q)}`).join("\n")}\n\nSend your answers here, one per line, and I'll put them in.`
       : null,
   ].filter(Boolean).join("\n\n");
   return { text, questions };
@@ -193,13 +222,29 @@ export async function sendPack(opportunityId: number) {
     [{ text: "Applied", data: `o:applied:${o.id}` }, { text: "Drop", data: `o:drop:${o.id}` }],
     ...(o.apply_url ? [[{ text: "Open application", url: o.apply_url } as Button]] : []),
   ]);
-  const app = applicationText(o);
-  const appId = await send(app.text, undefined, app.questions.length ? { forceReply: "One answer per line" } : {});
-  if (appId && app.questions.length) kvSet(`fill:${appId}`, String(o.id));
+  await sendApplication(o);
   const people = peopleText(o);
   if (people) await send(people.text, people.buttons);
   if (o.card_message_id) await editMessage(o.card_message_id, `${cardText(o)}\n\n<i>Your application is below.</i>`);
   logEvent("telegram.pack", o.id);
+}
+
+/**
+ * Applications with questions still open. A plain message answers them when there's only one;
+ * there used to be a "reply to this" prompt instead, and Telegram kept it pinned over the
+ * message box every time the chat opened.
+ */
+const openFills = (): number[] => { try { return JSON.parse(kvGet("fill.open") ?? "[]"); } catch { return []; } };
+function setFillOpen(id: number, open: boolean) {
+  const ids = openFills().filter((x) => x !== id && getOpportunity(x));
+  kvSet("fill.open", JSON.stringify(open ? [...ids, id] : ids));
+}
+
+async function sendApplication(o: Opportunity) {
+  const app = applicationText(o);
+  const id = await send(app.text, app.questions.length ? [[{ text: "Answer the questions", data: `f:ask:${o.id}` }]] : undefined);
+  if (id && app.questions.length) kvSet(`fill:${id}`, String(o.id));
+  setFillOpen(o.id, app.questions.length > 0);
 }
 
 /** Puts my typed answers into the [FILL IN] spots, in order, and sends the finished application. */
@@ -212,9 +257,7 @@ export async function fillIn(opportunityId: number, reply: string) {
   const cover = fill(o.cover_note);
   const form = fill(o.form_answers);
   updateOpportunity(o.id, { cover_note: cover, form_answers: form });
-  const app = applicationText(getOpportunity(o.id)!);
-  const id = await send(app.text, undefined, app.questions.length ? { forceReply: "One answer per line" } : {});
-  if (id && app.questions.length) kvSet(`fill:${id}`, String(o.id));
+  await sendApplication(getOpportunity(o.id)!);
   logEvent("telegram.fill_in", o.id, { filled: n });
 }
 
@@ -224,18 +267,23 @@ function actionLine(a: ActionRow): string {
   return `${a.urgent ? "<b>!</b> " : ""}${html(a.title)}`;
 }
 
-export function digestText(now = new Date()): { text: string; top: ActionRow[] } {
+/** Roles near my targets but not in them, found in the last day: one line each in the morning. */
+export function closeCalls(now = new Date()): Opportunity[] {
+  return all<Opportunity>(
+    "SELECT * FROM opportunities WHERE status = 'skipped' AND skip_reason = $r AND created_at >= $since ORDER BY created_at DESC LIMIT 20",
+    { r: CLOSE_CALL, since: new Date(now.getTime() - 24 * 3600_000).toISOString() },
+  );
+}
+
+const rowLine = (r: BreakdownRow) => `• <b>${r.text}</b>${r.detail ? `\n   ${html(r.detail)}` : ""}`;
+
+export function digestText(now = new Date()): { text: string; top: ActionRow[]; closeCalls: Opportunity[] } {
   const due = dueActions(now);
-  const by = (kinds: string[]) => due.filter((a) => kinds.includes(a.kind));
   const interviews = all<ActionRow>(
     "SELECT * FROM actions WHERE status = 'open' AND kind = 'interview' AND due_at <= $soon ORDER BY due_at",
     { soon: new Date(now.getTime() + 3 * 86400_000).toISOString() },
   );
-  const replies = by(["reply"]);
-  const apply = by(["apply"]);
-  const follow = by(["follow_up"]);
-  const send_ = by(["send_note", "send_dm"]);
-  const decide = by(["decide"]);
+  const order = ["reply", "apply", "deadline", "follow_up", "send_note", "send_dm", "decide"];
   const stalled = stalledRoles();
   const savedNotApplied = all<{ company: string; role: string; created_at: string }>(
     `SELECT company, role, created_at FROM opportunities WHERE saved_on_linkedin = 1 AND status IN ('found','decide','ready') ORDER BY created_at LIMIT 5`,
@@ -244,34 +292,33 @@ export function digestText(now = new Date()): { text: string; top: ActionRow[] }
   const newSince = get<{ n: number }>(`SELECT count(*) n FROM opportunities WHERE pack_ready_at >= $since AND status IN ('ready','decide')`, {
     since: new Date(now.getTime() - 24 * 3600_000).toISOString(),
   })!.n;
-
-  const section = (title: string, items: ActionRow[], max = 6) =>
-    items.length ? `<b>${title} (${items.length})</b>\n${items.slice(0, max).map(actionLine).join("\n")}${items.length > max ? `\n…and ${items.length - max} more` : ""}` : null;
+  const nowRows = breakdown(due, now);
+  const weekRows = breakdown(upcomingActions(now), now, { upcoming: true });
+  const near = closeCalls(now);
 
   const text = [
     `<b>Today</b> · ${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: TIMEZONE })}`,
     newSince ? `${newSince} new application${newSince > 1 ? "s" : ""} ready to send since yesterday.` : null,
-    section("Interviews in the next few days", interviews),
-    section("Replies you owe", replies),
-    section("Apply", apply),
-    section("Follow up", follow),
-    section("Notes to send", send_),
-    section("Decide", decide),
+    nowRows.length ? `<b>Due now</b>\n${nowRows.map(rowLine).join("\n")}` : null,
+    weekRows.length ? `<b>Later this week</b>\n${weekRows.map(rowLine).join("\n")}` : null,
+    near.length ? `<b>Close calls (${near.length})</b>\nNear your target roles, not in them. Tap one to have it read.\n${near.slice(0, 5).map((o, i) => `${i + 1}. ${html(o.role)} · ${html(companyLabel(o.company))}`).join("\n")}${near.length > 5 ? `\n…and ${near.length - 5} more on the dashboard.` : ""}` : null,
     stalled.length ? `<b>No next step (${stalled.length})</b>\n${stalled.slice(0, 5).map((r) => `${html(r.role)} at ${html(r.company)}`).join("\n")}\nYou dropped their reminders but the roles are still open. Bring a reminder back or close the role on the dashboard.` : null,
     savedCount ? `<b>Saved on LinkedIn, not applied (${savedCount})</b>\n${savedNotApplied.map((s) => `${html(s.role)} at ${html(s.company)}`).join("\n")}` : null,
-    due.length ? "Tap a button below to act, or send /today any time." : "Nothing due. Nice.",
+    due.length ? "The buttons open the most urgent ones. Send /today any time, /check to check every posting, or /tidy to clear old roles." : "Nothing due. Nice.",
   ].filter(Boolean).join("\n\n");
 
-  const top = [...interviews, ...replies, ...apply, ...follow, ...send_, ...decide].slice(0, 5);
-  return { text, top };
+  const rank = (a: ActionRow) => { const i = order.indexOf(a.kind); return i < 0 ? order.length : i; };
+  const top = [...interviews, ...due.filter((a) => a.kind !== "interview").sort((a, b) => rank(a) - rank(b))].slice(0, 5);
+  return { text, top, closeCalls: near };
 }
 
 export async function sendDigest(now = new Date()) {
   reconcileActions(now);
-  const { text, top } = digestText(now);
-  await send(text, top.map((a) => [
-    { text: a.title.slice(0, 40), data: `a:open:${a.id}` },
-  ]));
+  const { text, top, closeCalls: near } = digestText(now);
+  await send(text, [
+    ...top.map((a) => [{ text: a.title.slice(0, 40), data: `a:open:${a.id}` } as Button]),
+    ...near.slice(0, 3).map((o, i) => [{ text: `Read close call ${i + 1}: ${o.role}`.slice(0, 48), data: `o:read:${o.id}` } as Button]),
+  ]);
   logEvent("telegram.digest", null);
 }
 
@@ -435,6 +482,31 @@ export interface Hooks {
   addCompanies?: (text: string, via: string) => Promise<{ lines: string[]; ids: number[] }>;
   /** Read one target company's job board now. */
   scanCompany?: (id: number, opts?: { report?: boolean }) => Promise<unknown>;
+  /** Check every posting still in play now. Null when a check is already running. */
+  checkAll?: () => Promise<CheckSummary | null>;
+}
+
+/** /tidy: roles waiting a week or more on my decision, with a button each and one for all. */
+export async function sendTidy(messageId?: number) {
+  const roles = undecidedRoles(7, 10);
+  if (!roles.length) {
+    const text = "No roles have waited a week or more on your decision.";
+    if (messageId) await editMessage(messageId, text); else await send(text, undefined, { silent: true });
+    return;
+  }
+  const state = (o: Opportunity) => o.posting_state === "open" ? "open when last checked" : o.posting_state === "unknown" ? "posting can't be checked" : "not checked yet";
+  const text = [
+    `<b>Waiting on your decision for a week or more (${roles.length})</b>`,
+    roles.map((o, i) => `${i + 1}. <b>${html(o.role)}</b> · ${html(companyLabel(o.company))}\n    added ${fmtDate(o.created_at)}, ${state(o)}`).join("\n"),
+    "Tap a number if that posting has closed or you're not going for it.",
+  ].join("\n\n");
+  const n = Number(kvGet("tidy.next") ?? 1);
+  kvSet("tidy.next", String(n + 1));
+  kvSet(`tidy:${n}`, JSON.stringify(roles.map((o) => o.id)));
+  const buttons: Button[][] = [];
+  for (let i = 0; i < roles.length; i += 5) buttons.push(roles.slice(i, i + 5).map((o, j) => ({ text: `${i + j + 1}. Close`, data: `t:one:${n}:${o.id}` })));
+  buttons.push([{ text: `Close all ${roles.length}`, data: `t:all:${n}` }]);
+  if (messageId) await editMessage(messageId, text, buttons); else await send(text, buttons, { silent: true });
 }
 
 // ---------- Target companies ----------
@@ -487,6 +559,16 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
       const o = getOpportunity(id);
       if (!o) reply = "Not found";
       else if (verb === "card") { await sendCard(id); reply = "Summary"; }
+      else if (verb === "read") {
+        // A close call I want read after all: the summary runs like any new match.
+        updateOpportunity(id, { status: "found", skip_reason: null, pack_status: "queued" }, { byUser: true });
+        hooks.kick();
+        reply = "Reading it. The summary arrives in a few minutes.";
+      } else if (verb === "closed") {
+        markPostingClosed(id);
+        if (msg.messageId) await editMessage(msg.messageId, `<s>${html(o.role)} · ${html(o.company)}</s>\nPosting closed. Off your list.`);
+        reply = "Marked closed";
+      }
       else if (verb === "build") {
         if (o.pack_status === "ready" && o.resume_path) { await sendPack(id); reply = "Here's your application"; }
         else {
@@ -555,6 +637,43 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
         ]));
         else await editMessage(msg.messageId, "Not watching any pages now.");
       }
+    } else if (scope === "f") {
+      const parts = msg.text.split(":");
+      if (verb === "ask") {
+        const o = getOpportunity(id);
+        const qs = o ? applicationText(o).questions : [];
+        if (!o || !qs.length) reply = "Nothing left to answer";
+        else {
+          const ask = await send(`Answers for <b>${html(o.company)}</b>, one per line, in this order:\n${qs.map((q, i) => `${i + 1}. ${html(q)}`).join("\n")}`, undefined, { forceReply: "One answer per line" });
+          if (ask) kvSet(`fill:${ask}`, String(o.id));
+          reply = "Type your answers";
+        }
+      } else if (verb === "use") {
+        // "Which application are these answers for?" after a plain message, with several open.
+        const textKey = `filltext:${parts[2]}`;
+        const typed = kvGet(textKey);
+        if (!typed) reply = "Those answers expired. Send them again.";
+        else {
+          kvSet(textKey, "");
+          if (msg.messageId) await clearButtons(msg.messageId);
+          await fillIn(Number(parts[3]), typed);
+          reply = "Filled in";
+        }
+      }
+    } else if (scope === "t") {
+      const parts = msg.text.split(":");
+      if (verb === "one") {
+        const o = markPostingClosed(Number(parts[3]), "You closed it from /tidy");
+        reply = o ? `Closed ${o.role}` : "Not found";
+        const ids: number[] = JSON.parse(kvGet(`tidy:${parts[2]}`) ?? "[]");
+        kvSet(`tidy:${parts[2]}`, JSON.stringify(ids.filter((x) => x !== Number(parts[3]))));
+        if (msg.messageId) await sendTidy(msg.messageId);
+      } else if (verb === "all") {
+        const ids: number[] = JSON.parse(kvGet(`tidy:${parts[2]}`) ?? "[]");
+        for (const x of ids) markPostingClosed(x, "You closed it from /tidy");
+        if (msg.messageId) await editMessage(msg.messageId, `Closed ${ids.length} role${ids.length === 1 ? "" : "s"}. They're off your list and their reminders stopped.`);
+        reply = `Closed ${ids.length}`;
+      }
     } else if (scope === "p" && verb === "stop") {
       setStayInTouch(id, 0);
       if (msg.messageId) await clearButtons(msg.messageId);
@@ -605,6 +724,15 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
   if (fillFor) return fillIn(Number(fillFor), text);
 
   if (text === "/today" || text === "/start") return sendDigest();
+  if (/^\/tidy\b/.test(text)) return sendTidy();
+  if (/^\/check\b/.test(text)) {
+    if (!hooks.checkAll) return void await send("Checking postings isn't available here.", undefined, { silent: true });
+    await send("Checking every posting still on your list. This takes a minute or two.", undefined, { silent: true, replyTo: msg.messageId });
+    const r = await hooks.checkAll();
+    await send(!r ? "A check is already running. Its results arrive here when it's done."
+      : `Checked ${r.checked} posting${r.checked === 1 ? "" : "s"}. ${r.closed.length ? `${r.closed.length} had closed (listed above).` : "None had closed."}\nRoles with no link that can be checked stay until you close them: send /tidy.`, undefined, { silent: true });
+    return;
+  }
   if (/^\/sources\b/.test(text)) return sendSources();
   if (/^\/companies\b/.test(text)) return sendCompanies();
   const company = text.match(/^\/company(?:@\w+)?\s*([\s\S]*)$/);
@@ -663,5 +791,20 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
     hooks.kick();
     return;
   }
-  await send("Send me a job link and I'll check it, <code>/company</code> a company to watch its job board, <code>/watch</code> a page, /companies or /sources for what's watched, or /today for what needs you.", undefined, { silent: true });
+  // Answers to an application's questions, sent as a plain message.
+  if (!text.startsWith("/")) {
+    const open = openFills();
+    if (open.length === 1) return fillIn(open[0], text);
+    if (open.length > 1) {
+      const n = Number(kvGet("filltext.next") ?? 1);
+      kvSet("filltext.next", String(n + 1));
+      kvSet(`filltext:${n}`, text);
+      await send("Which application are these answers for?", open.slice(-6).map((oid) => {
+        const o = getOpportunity(oid)!;
+        return [{ text: `${o.company} · ${o.role}`.slice(0, 48), data: `f:use:${n}:${oid}` }];
+      }), { silent: true, replyTo: msg.messageId });
+      return;
+    }
+  }
+  await send("Send me a job link and I'll check it, <code>/company</code> a company to watch its job board, <code>/watch</code> a page, /companies or /sources for what's watched, /today for what needs you, /check to check every posting, or /tidy to clear old roles.", undefined, { silent: true });
 }

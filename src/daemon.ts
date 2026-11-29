@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
-import { addCompanies, addLink, calendarTick, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
+import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
 import { handleIncoming } from "./notify/messages.ts";
 import { poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
@@ -44,7 +44,7 @@ async function telegramLoop() {
   for (;;) {
     try {
       for (const msg of await poll()) {
-        await handleIncoming(msg, { addLink, kick, watchPage, scanNow, readXLink, addCompanies, scanCompany: scanCompanyNow }).catch((err) => log(`telegram handler failed: ${err}`));
+        await handleIncoming(msg, { addLink, kick, watchPage, scanNow, readXLink, addCompanies, scanCompany: scanCompanyNow, checkAll: checkAllPostings }).catch((err) => log(`telegram handler failed: ${err}`));
       }
     } catch (err) {
       log(`telegram poll failed: ${err}`);
@@ -59,7 +59,7 @@ const stuck = Number(run("UPDATE opportunities SET pack_status = 'approved' WHER
   + Number(run("UPDATE opportunities SET pack_status = 'queued' WHERE pack_status = 'summarizing'").changes);
 if (stuck) log(`re-queued ${stuck} pack(s) interrupted by the last stop`);
 run("UPDATE opportunities SET pack_status = 'queued' WHERE pack_status = 'held'");
-startServer(undefined, { addLink, watchPage, scanNow, addCompanies, scanCompany: scanCompanyNow, research: researchNow });
+startServer(undefined, { addLink, watchPage, scanNow, addCompanies, scanCompany: scanCompanyNow, research: researchNow, checkAll: checkAllPostings });
 every("gmail", 10 * MIN, gmailTick, { startAfter: 5_000 });
 every("calendar", 30 * MIN, calendarTick, { startAfter: 45_000 });
 every("summaries", 1 * MIN, () => runSummaries().then((n) => (n ? { summaries: n } : null)), { startAfter: 20_000 });

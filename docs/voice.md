@@ -46,6 +46,14 @@ on their own search.
 | job pages to check | watched pages, scan |
 | the app on your computer | worker, hub, Claude step |
 
+## The rule for counts
+
+Every number names the action and the thing it acts on: "20 LinkedIn notes to send", "27 roles to
+decide on", "17 follow-ups on applications you sent". Never "20 tasks", "13 things" or "71 more".
+When it helps you choose, add one fact: how late the oldest is, how many companies, the date of
+the first interview. Home and the morning summary both count from `src/loops/breakdown.ts`, so a
+new kind of to-do gets its words there once.
+
 ## The rule for helper text
 
 If a sentence has to explain how a screen works, change the screen instead: a clearer heading, a

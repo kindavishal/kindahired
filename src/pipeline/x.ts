@@ -76,7 +76,7 @@ const screenRules = () => `You read posts from X. For each post:
 - hiring: true only when it announces or lists real open roles. Not job seekers, not "open to work", not courses, not engagement bait.
 - jobs: every open role named. Company: as posted, or the poster's company from their bio when they say "we" or "my team". Skip roles with no company you can tell.
 - url: copy exactly from the post's links. Never invent one.
-- relevance: "high" only for my target role families in a location the playbook allows (remote roles must fit working hours in ${TIMEZONE}); "medium" if adjacent or unclear; "low" otherwise.
+- relevance: "high" only for my target role families in a location the playbook allows (remote roles must fit working hours in ${TIMEZONE}); "medium" only when the work is the same as a target family under another name, or the location is unclear; a different line of work (engineering, sales, support, data, admin, moderation, volunteer) is "low" even when the company is a good one; "low" otherwise.
 - A paid job only. Volunteer or unpaid "ambassador programs", campaigns that recruit community members to promote a token or project, airdrops, bounties and quests are "low", even when they say "community".
 - collects_roles_in_replies: true for threads asking people to post their openings.`;
 

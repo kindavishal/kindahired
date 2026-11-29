@@ -6,7 +6,7 @@ import { all, get, kvGet } from "./db/index.ts";
 import { findDuplicates, mergeOpportunities } from "./db/merge.ts";
 import { AI_MODE, quickProvider } from "./llm/client.ts";
 import { GEMINI_MODEL, geminiAvailable } from "./llm/providers.ts";
-import { addCompanies, addLink, calendarTick, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, watchPage } from "./jobs.ts";
+import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, watchPage } from "./jobs.ts";
 import { addSource, describeResult, listSources, removeSource } from "./pipeline/sources.ts";
 import { dueActions, reconcileActions } from "./loops/engine.ts";
 import { digestText, sendDigest, sendPack } from "./notify/messages.ts";
@@ -187,7 +187,7 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
   }],
   unwatch: ["Stop watching a page: unwatch <id>", async () => removeSource(Number(args[0]))],
   serve: ["Open the dashboard without the daemon", async () => {
-    startServer(undefined, { addLink, watchPage, scanNow, addCompanies, scanCompany: scanCompanyNow, research: researchNow });
+    startServer(undefined, { addLink, watchPage, scanNow, addCompanies, scanCompany: scanCompanyNow, research: researchNow, checkAll: checkAllPostings });
     await new Promise(() => {});
   }],
   "service:install": ["Write a login item that keeps the daemon running and the Mac awake on power", async () => {
