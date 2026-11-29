@@ -7,6 +7,8 @@ import { loadProfile, targetTerms } from "../config.ts";
 import { all, get } from "../db/index.ts";
 import { roleTokens } from "../db/opportunities.ts";
 import { daysFrom, sourceLabel } from "./ui.ts";
+import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
+import { CLOSE_CALL } from "../pipeline/titles.ts";
 
 const DAY = 86_400_000;
 export const APPLIED = ["applied", "interviewing", "offer", "rejected"] as const;
@@ -25,7 +27,7 @@ export const isLead = (role: string) => LEAD.test(role);
 export type Split = { label: string; a: number; b: number };
 type AppliedRow = { id: number; role: string; company: string; source: string | null; status: string };
 
-function splitBy(rows: AppliedRow[], key: (r: AppliedRow) => string | null): Split[] {
+function splitBy<R extends AppliedRow>(rows: R[], key: (r: R) => string | null): Split[] {
   const m = new Map<string, Split>();
   for (const r of rows) {
     const k = key(r);
@@ -169,3 +171,98 @@ export function weeklyPace(now = new Date()) {
 export function stageCounts() {
   return Object.fromEntries(all<{ status: string; n: number }>("SELECT status, count(*) n FROM opportunities GROUP BY status").map((r) => [r.status, r.n])) as Record<string, number>;
 }
+
+// ---------- Tags: company type, where roles come from, what the filter caught ----------
+
+/** Why a role found automatically never became a card, worded for the page. */
+const SCREEN_REASONS: [string, string][] = [
+  ["Not one of your target roles", "Title is another line of work"],
+  [CLOSE_CALL, "Close call: near your targets"],
+  [TYPE_CLOSE_CALL, "Close call: a company type you skip"],
+  ["Low match on first screen", "Low match at the first read"],
+];
+
+/** Applications by company type (`Not read yet` when the company was never read). */
+export function categorySplit(): Split[] {
+  const rows = all<AppliedRow & { company_category: string | null }>(
+    `SELECT id, role, company, source, status, company_category FROM opportunities WHERE status IN (${IN_LIST(APPLIED)})`);
+  return splitBy(rows, (r) => categoryOf(r) ?? "Not read yet")
+    .sort((x, y) => (x.label === "Not read yet" ? 1 : y.label === "Not read yet" ? -1 : y.b - x.b));
+}
+
+export type SourceRow = { label: string; found: number; screened: number; shown: number; prepared: number; applied: number; interviews: number; note: string | null };
+
+/**
+ * Every source, from what it found to what it led to. "Reached you" is a role the first read
+ * kept (a card, or one you sent yourself); "prepared" has a resume written.
+ */
+export function sourceQuality(): SourceRow[] {
+  const rows = all<{ source: string | null; status: string; skip_reason: string | null; fit_verdict: string | null; resume_path: string | null }>(
+    "SELECT source, status, skip_reason, fit_verdict, resume_path FROM opportunities");
+  const m = new Map<string, SourceRow>();
+  const screened = new Set(SCREEN_REASONS.map(([r]) => r));
+  for (const r of rows) {
+    const label = sourceLabel(r.source);
+    const s = m.get(label) ?? { label, found: 0, screened: 0, shown: 0, prepared: 0, applied: 0, interviews: 0, note: null };
+    s.found++;
+    if (r.status === "skipped" && r.skip_reason && screened.has(r.skip_reason)) s.screened++;
+    else if (r.fit_verdict !== "skip" || (APPLIED as readonly string[]).includes(r.status)) s.shown++;
+    if (r.resume_path) s.prepared++;
+    if ((APPLIED as readonly string[]).includes(r.status)) s.applied++;
+    if (r.status === "interviewing" || r.status === "offer") s.interviews++;
+    m.set(label, s);
+  }
+  return [...m.values()].map((s) => ({
+    ...s,
+    note: s.interviews ? `${plural(s.interviews, "interview")} from here`
+      : s.shown >= 5 && !s.prepared && !s.applied ? "Nothing prepared yet. Worth pausing?"
+      : s.found >= 10 && s.screened / s.found > 0.8 ? "Mostly filtered out"
+      : null,
+  })).sort((a, b) => b.interviews - a.interviews || b.applied - a.applied || b.found - a.found);
+}
+
+/** What happened to roles found in the last `days`: kept for you, or why not. */
+export function filterOutcomes(days = 30, now = new Date()) {
+  const since = new Date(now.getTime() - days * DAY).toISOString();
+  const rows = all<{ status: string; skip_reason: string | null; fit_verdict: string | null; source: string | null }>(
+    "SELECT status, skip_reason, fit_verdict, source FROM opportunities WHERE created_at >= $since", { since });
+  const count = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).length;
+  const auto = (r: (typeof rows)[number]) => !["manual", "linkedin_saved"].includes(r.source ?? "");
+  const reasons = [
+    ...SCREEN_REASONS.map(([reason, label]) => ({ label, n: count((r) => r.skip_reason === reason) })),
+    { label: "Read in full, not a fit", n: count((r) => r.status === "skipped" && r.fit_verdict === "skip") },
+    { label: "Posting had closed", n: count((r) => /^Posting closed|You marked the posting closed|closed it from \/tidy/.test(r.skip_reason ?? "")) },
+    { label: "Untouched, couldn't be checked", n: count((r) => /^Untouched for/.test(r.skip_reason ?? "")) },
+    { label: "You skipped it", n: count((r) => r.status === "dropped") },
+  ].filter((r) => r.n > 0);
+  const kept = count((r) => auto(r) && r.status !== "skipped" && r.status !== "dropped");
+  const found = count(auto);
+  const closeCalls = count((r) => r.skip_reason === CLOSE_CALL || r.skip_reason === TYPE_CLOSE_CALL);
+  const closeCallsRead = get<{ n: number }>("SELECT count(DISTINCT ref) n FROM events WHERE kind = 'closecall.read' AND at >= $since", { since })!.n;
+  return { days, found, kept, reasons, closeCalls, closeCallsRead };
+}
+
+export type ActRow = { label: string; a: number; b: number };
+/** Of the cards that reached you, how many you went ahead with, by verdict and by company type. */
+export function cardsActedOn() {
+  const rows = all<{ fit_verdict: string; status: string; resume_path: string | null; pack_status: string; company_category: string | null }>(
+    `SELECT fit_verdict, status, resume_path, pack_status, company_category FROM opportunities
+     WHERE fit_verdict IN ('apply', 'stretch') AND coalesce(source, '') NOT IN ('manual')`);
+  const acted = (r: (typeof rows)[number]) => !!r.resume_path || ["approved", "building", "ready"].includes(r.pack_status) || (APPLIED as readonly string[]).includes(r.status);
+  const group = (key: (r: (typeof rows)[number]) => string) => {
+    const m = new Map<string, ActRow>();
+    for (const r of rows) {
+      const k = key(r);
+      const s = m.get(k) ?? { label: k, a: 0, b: 0 };
+      s.b++;
+      if (acted(r)) s.a++;
+      m.set(k, s);
+    }
+    return [...m.values()].sort((x, y) => y.b - x.b);
+  };
+  const verdict = group((r) => (r.fit_verdict === "apply" ? "Good fit" : "Stretch"));
+  const category = group((r) => categoryOf(r) ?? "Not read yet").filter((r) => r.label !== "Not read yet").slice(0, 6);
+  return { total: rows.length, verdict, category };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

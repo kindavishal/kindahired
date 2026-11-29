@@ -8,6 +8,7 @@ import { all, get, kvGet, kvSet, logEvent, run } from "./db/index.ts";
 import { getOpportunity, PAST_DECISION, updateOpportunity } from "./db/opportunities.ts";
 import { reconcileActions } from "./loops/engine.ts";
 import { getTimers } from "./loops/timers.ts";
+import { typeCloseCall } from "./pipeline/categories.ts";
 import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendPack, sendUrgentPings } from "./notify/messages.ts";
 import { html, send, telegramReady } from "./notify/telegram.ts";
 import { addFromLink, syncGmail, syncLinkedIn } from "./pipeline/ingest.ts";
@@ -156,7 +157,7 @@ export async function runSummaries(limit = 10): Promise<number> {
         // A link I sent always gets its card, even when it's a skip. Email and LinkedIn matches are
         // batched into one list, and ones that don't fit stay quiet (dashboard and sheet only).
         if (source === "manual") await sendCard(id);
-        else if (!skipped) fromEmail.push(id);
+        else if (!skipped && !typeCloseCall(id)) fromEmail.push(id);
       } catch (err) {
         if (await onFailure(id, err, "queued")) break;
       }

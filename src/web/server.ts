@@ -9,6 +9,7 @@ import { completeAction, dueActions, reconcileActions, remindAgain, snoozeAction
 import { BOARD_LABEL, boardUrl, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type CompanyScan } from "../pipeline/companies.ts";
 import { getBrief, type HiringBrief } from "../pipeline/hiring-brief.ts";
 import { checkPostings, markPostingClosed, postingLinks } from "../pipeline/liveness.ts";
+import { CATEGORIES, categoryOf as companyCategory, keepCategory, keptCategories, skippedCategories } from "../pipeline/categories.ts";
 import { isLinkedInProfile, isXProfile, linkedInSearchUrl, xSearchUrl } from "../pipeline/profiles.ts";
 import { keepsInTouch, loadRelationships, logTouch, setStayInTouch, type Relationship } from "../pipeline/relationships.ts";
 import { breakdown, categoryOf, upcomingActions } from "../loops/breakdown.ts";
@@ -39,7 +40,7 @@ import { setupPlaybookRoute } from "./setup-playbook.ts";
 import { setupKeysRoute } from "./setup-keys.ts";
 import { setupExportRoute } from "./setup-export.ts";
 import {
-  alertFunnel, clearStaleDrafts, interviewStats, isLead, outreachStats, pct, readyIcRoles, replyWindow, splitStories,
+  cardsActedOn, categorySplit, clearStaleDrafts, filterOutcomes, sourceQuality, interviewStats, isLead, outreachStats, pct, readyIcRoles, replyWindow, splitStories,
   stageCounts, waitingForReply, weeklyPace, type Split,
 } from "./insights.ts";
 
@@ -424,6 +425,9 @@ ${decks}${aside}
 
 // ---------- What is working ----------
 
+/** "Web3, SaaS and Fintech" */
+const listWords = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+
 function insightsPage(q: URLSearchParams) {
   const st = interviewStats();
   const story = splitStories(st);
@@ -435,31 +439,72 @@ function insightsPage(q: URLSearchParams) {
     `<article class="cell"><div class="card-head"><h3 class="card-title">${esc(head)}</h3><p class="card-sub">${esc(say)}</p></div>${rows.length ? bars(rows) : `<p class="card-sub">No applications yet.</p>`}</article>`;
   const r = readyIcRoles();
   const o = outreachStats();
-  const g = alertFunnel();
   const totalOut = o.sent + o.drafted || 1;
-  const funnel = [["Alerts received", g.total], ["Passed first check", g.passed], ["You applied", g.applied], ["Got an interview", g.interviews]] as const;
+
+  // Company type
+  const cats = categorySplit();
+  const known = cats.filter((c) => c.label !== "Not read yet" && c.b >= 2).sort((x, y) => y.a / y.b - x.a / x.b);
+  const unread = cats.find((c) => c.label === "Not read yet")?.b ?? 0;
+  const catHead = known[0]?.a ? `${known[0].label} companies interview you most` : "No company types to compare yet";
+  const catSay = known[0]?.a ? `${known[0].a} of ${known[0].b} applications there got an interview.${unread ? ` ${plural(unread, "application")} ${unread === 1 ? "is" : "are"} at companies not read yet.` : ""}`
+    : "This fills in as you apply to companies of different kinds.";
+
+  // Sources
+  const src = sourceQuality();
+  const topSrc = src.find((x) => x.interviews);
+  const noisy = src.filter((x) => x.note?.startsWith("Nothing prepared"));
+  const srcHead = topSrc ? `${topSrc.label} brought ${topSrc.interviews === st.interviews ? "all" : "the most"} of your interviews` : noisy.length ? `${noisy[0].label} finds roles you don't go ahead with` : "Where your roles come from";
+  const srcSay = noisy.length ? `${noisy.map((x) => x.label).slice(0, 2).join(" and ")} sent you ${plural(noisy.reduce((n, x) => n + x.shown, 0), "role")} and you prepared none. Pausing ${noisy.length === 1 ? "it" : "them"} would cut the noise.`
+    : "Every role from each source, from found to interview.";
+  const num = (n: number, label: string) => `<td class="num" data-label="${label}">${n || `<span class="muted">0</span>`}</td>`;
+  const srcTable = `<div class="panel table-wrap"><table class="src-table"><thead><tr><th>Source</th><th class="num">Found</th><th class="num">Filtered out</th><th class="num">Reached you</th><th class="num">Prepared</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead>
+<tbody>${src.map((x) => `<tr><td class="src-name"><span class="cell-title">${esc(x.label)}</span>${x.note ? `<span class="cell-sub${x.note.startsWith("Nothing") ? " warn" : ""}">${esc(x.note)}</span>` : ""}</td>${num(x.found, "Found")}${num(x.screened, "Filtered out")}${num(x.shown, "Reached you")}${num(x.prepared, "Prepared")}${num(x.applied, "Applied")}${num(x.interviews, "Interviews")}</tr>`).join("")}</tbody></table></div>`;
+
+  // Filter and decisions
+  const f = filterOutcomes(30);
+  const fmax = Math.max(1, ...f.reasons.map((x) => x.n));
+  const acted = cardsActedOn();
+  const good = acted.verdict.find((x) => x.label === "Good fit");
+  const stretch = acted.verdict.find((x) => x.label === "Stretch");
+  const actHead = stretch && stretch.b >= 5 && stretch.a / stretch.b < 0.2 ? "You rarely go ahead with Stretch roles"
+    : acted.total ? `You went ahead with ${pct(acted.verdict.reduce((n, x) => n + x.a, 0), acted.total)}% of the roles sent to you` : "No roles sent to you yet";
+  const skippedTypes = skippedCategories();
+  const keptTypes = [...keptCategories()];
+  const actSay = stretch && good ? `Good fit: ${good.a} of ${good.b}. Stretch: ${stretch.a} of ${stretch.b}.${stretch.b >= 5 && stretch.a / stretch.b < 0.2 ? " Most Stretch cards end up skipped." : ""}` : "Going ahead means you prepared the application or applied.";
 
   return page("What is working · kindahired", `
 <div class="vstack page-stack">
-<div><h1>What your job search is telling you</h1><p class="lede">From your ${plural(st.total, "application")} so far.</p></div>
+<div><h1>What your job search is telling you</h1><p class="lede">From your ${plural(st.total, "application")} and every role kindahired found.</p></div>
 <section class="vstack section-stack" aria-labelledby="h-int">
 <div><h2 id="h-int">Which applications get you interviews</h2><p class="section-desc">${st.interviews} of your ${st.total} applications reached an interview or an offer. Each bar shows how many got one.</p></div>
-<div class="hairline cols-3">${cell(story.levelHead, story.levelSay, st.level)}${cell(story.familyHead, story.familySay, st.family)}${cell(story.sourceHead, story.sourceSay, st.source.slice(0, 4))}</div>
+<div class="hairline cols-3">${cell(story.levelHead, story.levelSay, st.level)}${cell(story.familyHead, story.familySay, st.family)}${cell(catHead, catSay, cats)}</div>
 ${r.ic.length ? `<div class="callout"><p><strong>What to do:</strong> ${r.ic.length} of your ${r.ready} ready roles are individual roles${r.companies.length ? `, at ${esc(r.companies.slice(0, 4).join(", "))}` : ""}. Apply to these first.</p><a class="btn primary" href="/list?status=ready">Show ready roles</a></div>` : ""}
 </section>
+<section class="vstack section-stack" aria-labelledby="h-src">
+<div><h2 id="h-src">${esc(srcHead)}</h2><p class="section-desc">${esc(srcSay)}</p></div>
+${src.length ? srcTable : `<div class="panel">${emptyState("No roles yet", "Roles appear here as job pages, alerts and X are checked.")}</div>`}
+<div class="btn-row"><a class="btn" href="/sources">Job pages to check</a><a class="btn quiet" href="/companies">Target companies</a></div>
+</section>
 <div class="two-up">
+<article class="card"><div class="card-head"><h2 class="card-title lg">${f.found ? `${plural(f.kept, "role")} of ${f.found} found reached you` : "Nothing found in the last 30 days"}</h2>
+<p class="card-desc">Roles found in the last ${f.days} days, and why the rest didn't become a card.${f.closeCalls ? ` You opened ${f.closeCallsRead} of ${plural(f.closeCalls, "close call")}.` : ""}</p></div>
+${f.reasons.length ? `<ul class="bars">${f.reasons.map((x) => `<li class="bar-row"><span>${esc(x.label)}</span><span class="bar-val"><strong>${x.n}</strong></span><span class="meter"><span class="meter-fill mid" style="width:${Math.max(2, Math.round((x.n / fmax) * 100))}%"></span></span></li>`).join("")}</ul>` : `<p class="card-sub">Nothing was filtered out.</p>`}
+<p class="card-note">Close calls are in your morning summary in Telegram, with a button to have one read.</p></article>
+<article class="card"><div class="card-head"><h2 class="card-title lg">${esc(actHead)}</h2><p class="card-desc">${esc(actSay)}</p></div>
+${acted.verdict.length ? bars(acted.verdict) : ""}
+${acted.category.length ? `<h3 class="card-title" style="margin-top:var(--s4)">By company type</h3>${bars(acted.category)}` : ""}
+${skippedTypes.length ? `<div class="callout type-skip"><p><strong>Now close calls:</strong> Stretch roles at ${esc(listWords(skippedTypes.map((t) => t.category)))} companies. You went ahead with none of the ${skippedTypes.reduce((n, t) => n + t.cards, 0)} you were sent, so they wait in your morning summary instead of arriving as cards. Good fits still come through.</p>
+<div class="btn-row">${skippedTypes.map((t) => postButton("/insights/keep-type", `Keep sending ${esc(t.category)}`, { variant: "quiet", hidden: { type: t.category, keep: "1" } })).join("")}</div></div>` : ""}
+${keptTypes.length ? `<div class="card-note"><p>You chose to keep getting ${esc(listWords(keptTypes))} roles as cards.</p><div class="btn-row">${keptTypes.map((t) => postButton("/insights/keep-type", `Treat ${esc(t)} as skipped again`, { variant: "quiet", hidden: { type: t, keep: "0" } })).join("")}</div></div>` : ""}
+<p class="card-note">Going ahead means you prepared the application or applied. Roles you sent yourself aren't counted.</p></article>
+</div>
 <article class="card"><div class="card-head"><h2 class="card-title lg">${o.sent && o.replied ? "Your notes get replies." : "Your notes are waiting to go out."}${o.drafted > o.sent ? " Most are not sent yet." : ""}</h2>
 <p class="card-desc">You sent ${plural(o.sent, "note")} and ${plural(o.replied, "person", "people")} replied${o.fast ? `, ${o.fast} within a day` : ""}.${o.accepted || o.notAccepted ? ` ${o.accepted} accepted your connection${o.notAccepted ? `; ${o.notAccepted} have not accepted yet` : ""}.` : ""} ${plural(o.drafted, "note is", "notes are")} still drafts${o.draftsReady ? `, and ${o.draftsReady} of them are for roles you are ready to apply to` : ""}.</p></div>
 <div><div class="stacked" role="img" aria-label="${o.replied} replied, ${o.waiting} waiting, ${o.drafted} not sent"><span class="seg-strong" style="width:${(o.replied / totalOut) * 100}%"></span><span class="seg-mid" style="width:${(o.waiting / totalOut) * 100}%"></span></div>
 <div class="legend"><span><span class="swatch"></span>${o.replied} replied</span><span><span class="swatch mid"></span>${o.waiting} waiting</span><span><span class="swatch soft"></span>${o.drafted} not sent</span></div></div>
-<div class="card-actions"><a class="btn primary" href="/?kind=send">Send the notes</a>${o.draftsClosed ? postButton("/insights/clear-drafts", `Remove ${plural(o.draftsClosed, "old draft")}`, { inline: true, confirm: `Mark ${plural(o.draftsClosed, "draft")} for closed roles as skipped?` }) : ""}</div>
+<div class="card-actions"><a class="btn primary" href="/tasks?kind=send">Send the notes</a>${o.draftsClosed ? postButton("/insights/clear-drafts", `Remove ${plural(o.draftsClosed, "old draft")}`, { inline: true, confirm: `Mark ${plural(o.draftsClosed, "draft")} for closed roles as skipped?` }) : ""}</div>
 <p class="card-note">${o.draftsClosed ? `${plural(o.draftsClosed, "draft is", "drafts are")} for rejected or removed roles. ` : ""}Based on ${plural(o.sent, "sent note")}.</p></article>
-<article class="card"><div class="card-head"><h2 class="card-title lg">${g.total && g.passed / g.total < 0.5 ? "Most job alerts are not a match" : "How your job alerts turn into interviews"}</h2>
-<p class="card-desc">${g.total ? `${pct(g.passed, g.total)}% of Gmail alerts pass the first check.` : "No Gmail alerts yet."}${g.interviews ? ` ${plural(g.interviews, "interview")} came from them.` : ""}</p></div>
-<ul class="funnel">${funnel.map(([label, n], i) => `<li class="funnel-row"><span class="funnel-label">${label}</span><span><span class="funnel-bar${i === 0 ? " first" : i === 3 ? " last" : ""}" style="width:${g.total ? Math.max(3, Math.round((n / g.total) * 100)) : 3}%"></span></span><span class="funnel-val">${n}</span></li>`).join("")}</ul>
-<div class="card-actions"><a class="btn" href="/sources">Review job pages and alerts</a></div>
-${g.lowMatch ? `<p class="card-note">${plural(g.lowMatch, "alert was", "alerts were")} marked a low match at the first check.</p>` : ""}</article>
-</div></div>`, { tab: "insights", flash: q.get("flash"), meta: "Updated as new mail and messages come in" });
+</div>`, { tab: "insights", flash: q.get("flash"), meta: "Updated as new roles, mail and messages come in" });
 }
 
 // ---------- Progress ----------
@@ -536,16 +581,18 @@ function list(q: URLSearchParams) {
 
   // Roles still in play can be closed or checked several at a time.
   const bulk = ["active", "all"].includes(filter.key) || !!source;
+  const anyCloses = rows.some((o) => closesLabel(o.closes_on));
   const body = rows.map((o) => {
     const closes = closesLabel(o.closes_on);
     const packing = o.pack_status === "queued" || o.pack_status === "building";
-    return `<tr data-row data-text="${esc(`${o.role} ${o.company} ${sourceLabel(o.source)}`.toLowerCase())}">
+    const cat = companyCategory(o);
+    return `<tr data-row data-text="${esc(`${o.role} ${o.company} ${cat ?? ""} ${sourceLabel(o.source)}`.toLowerCase())}">
 ${bulk ? `<td class="c-pick"><input class="pick-chk" type="checkbox" name="id" value="${o.id}" form="bulk" aria-label="${esc(`Select ${o.role} at ${o.company}`)}"></td>` : ""}
-<td class="c-role"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}</span></td>
+<td class="c-role"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span></td>
 <td data-label="Status"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
 <td data-label="Fit">${fitBadge(o.fit_verdict)}</td>
-<td data-label="Closes" class="c-meta ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>
-<td data-label="Source" class="c-meta muted">${esc(sourceLabel(o.source))}</td>
+${anyCloses ? `<td data-label="Closes" class="c-meta c-closes ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>` : ""}
+<td data-label="Source" class="c-meta c-source muted" title="${esc(sourceLabel(o.source))}">${esc(sourceLabel(o.source))}</td>
 <td data-label="Updated" class="c-meta muted num">${day(o.updated_at)}</td></tr>`;
   }).join("");
 
@@ -558,7 +605,7 @@ ${bulk && rows.length ? `<form id="bulk" class="bulk-bar" method="post" action="
 <button class="btn sm" name="op" value="check" disabled>Check if still open</button>
 <button class="btn sm" name="op" value="closed" disabled>Posting closed</button>
 <button class="btn quiet sm" name="op" value="drop" disabled>Drop</button></form>` : ""}
-<div class="panel">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th>Role</th><th>Status</th><th>Fit</th><th>Closes</th><th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
+<div class="panel table-wrap">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th>Status</th><th>Fit</th>${anyCloses ? "<th>Closes</th>" : ""}<th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
 <div data-filter-empty hidden>${emptyState("No roles match that search", "Try a company name or part of the title.")}</div>`
     : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>`,
     { tab: "roles" });
@@ -685,6 +732,7 @@ function detail(id: number, q: URLSearchParams) {
   const facts: [string, string][] = [
     ["Stage", statusBadge(o.status)],
     ...(o.fit_verdict ? [["Fit", fitBadge(o.fit_verdict)] as [string, string]] : []),
+    ...(companyCategory(o) ? [["Company type", esc(companyCategory(o)!)] as [string, string]] : []),
     ...(o.pay ? [["Pay", esc(o.pay)] as [string, string]] : []),
     ...(closes ? [["Closing date", `<span class="${closes.tone ? `tone-${closes.tone}` : ""}">${esc(closes.text)}</span>`] as [string, string]] : []),
     ...(o.date_applied ? [["Applied", day(o.date_applied)] as [string, string]] : []),
@@ -1349,6 +1397,12 @@ export function startServer(port = env.port, hooks?: Hooks) {
         }
         reconcileActions();
         return redirect(back(req.headers.referer, msg));
+      }
+      if (req.method === "POST" && url.pathname === "/insights/keep-type") {
+        const form = await body(req);
+        const type = form.get("type") ?? "";
+        if ((CATEGORIES as readonly string[]).includes(type)) keepCategory(type, form.get("keep") === "1");
+        return redirect(back(req.headers.referer, form.get("keep") === "1" ? `${type} roles come as cards again.` : `Stretch roles at ${type} companies go to close calls again, while you keep skipping them.`));
       }
       if (url.pathname === "/list") return htmlOut(list(url.searchParams));
       const o = url.pathname.match(/^\/o\/(\d+)$/);

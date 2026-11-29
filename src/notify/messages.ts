@@ -13,6 +13,7 @@ import { setStayInTouch } from "../pipeline/relationships.ts";
 import { BOARD_LABEL, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type Company, type CompanyScan } from "../pipeline/companies.ts";
 import { ackButton, clearButtons, editMessage, html, send, sendDocument, type Button, type Incoming } from "./telegram.ts";
 import { CLOSE_CALL } from "../pipeline/titles.ts";
+import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
 import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
 import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
 
@@ -96,7 +97,8 @@ function warmLine(o: Opportunity): string | null {
  */
 export function cardText(o: Opportunity): string {
   if (PAST_DECISION.has(o.status)) return standingText(o);
-  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}`;
+  const cat = categoryOf(o);
+  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}${cat && cat !== "Other" ? ` · ${cat}` : ""}`;
   const facts = [
     o.who_can_apply && `<b>Where:</b> ${html(cutAtWord(firstSentences(o.who_can_apply, 1), 110))}`,
     o.pay && `<b>Pay:</b> ${html(cutAtWord(firstSentences(o.pay, 1), 90))}`,
@@ -130,6 +132,7 @@ function cardButtons(o: Opportunity): Button[][] {
   }
   if (o.status === "skipped") {
     if (o.skip_reason === CLOSE_CALL) return [[{ text: "Read it", data: `o:read:${o.id}` }], ...open];
+    if (o.skip_reason === TYPE_CLOSE_CALL) return [[o.pack_status === "summary" ? { text: "Send it to me", data: `o:send:${o.id}` } : { text: "Read it", data: `o:read:${o.id}` }], ...open];
     return [[{ text: "Prepare it anyway", data: `o:build:${o.id}` }], ...open];
   }
   return [[{ text: "Prepare my application", data: `o:build:${o.id}` }, { text: "Skip", data: `o:drop:${o.id}` }],
@@ -270,8 +273,8 @@ function actionLine(a: ActionRow): string {
 /** Roles near my targets but not in them, found in the last day: one line each in the morning. */
 export function closeCalls(now = new Date()): Opportunity[] {
   return all<Opportunity>(
-    "SELECT * FROM opportunities WHERE status = 'skipped' AND skip_reason = $r AND created_at >= $since ORDER BY created_at DESC LIMIT 20",
-    { r: CLOSE_CALL, since: new Date(now.getTime() - 24 * 3600_000).toISOString() },
+    "SELECT * FROM opportunities WHERE status = 'skipped' AND skip_reason IN ($r, $t) AND updated_at >= $since ORDER BY created_at DESC LIMIT 20",
+    { r: CLOSE_CALL, t: TYPE_CLOSE_CALL, since: new Date(now.getTime() - 24 * 3600_000).toISOString() },
   );
 }
 
@@ -301,7 +304,7 @@ export function digestText(now = new Date()): { text: string; top: ActionRow[]; 
     newSince ? `${newSince} new application${newSince > 1 ? "s" : ""} ready to send since yesterday.` : null,
     nowRows.length ? `<b>Due now</b>\n${nowRows.map(rowLine).join("\n")}` : null,
     weekRows.length ? `<b>Later this week</b>\n${weekRows.map(rowLine).join("\n")}` : null,
-    near.length ? `<b>Close calls (${near.length})</b>\nNear your target roles, not in them. Tap one to have it read.\n${near.slice(0, 5).map((o, i) => `${i + 1}. ${html(o.role)} · ${html(companyLabel(o.company))}`).join("\n")}${near.length > 5 ? `\n…and ${near.length - 5} more on the dashboard.` : ""}` : null,
+    near.length ? `<b>Close calls (${near.length})</b>\nNear your targets, or at a company type you usually skip. Tap one to see it.\n${near.slice(0, 5).map((o, i) => `${i + 1}. ${html(o.role)} · ${html(companyLabel(o.company))}${o.skip_reason === TYPE_CLOSE_CALL && categoryOf(o) ? `\n    ${categoryOf(o)}, a type you usually skip` : ""}`).join("\n")}${near.length > 5 ? `\n…and ${near.length - 5} more on the dashboard.` : ""}` : null,
     stalled.length ? `<b>No next step (${stalled.length})</b>\n${stalled.slice(0, 5).map((r) => `${html(r.role)} at ${html(r.company)}`).join("\n")}\nYou dropped their reminders but the roles are still open. Bring a reminder back or close the role on the dashboard.` : null,
     savedCount ? `<b>Saved on LinkedIn, not applied (${savedCount})</b>\n${savedNotApplied.map((s) => `${html(s.role)} at ${html(s.company)}`).join("\n")}` : null,
     due.length ? "The buttons open the most urgent ones. Send /today any time, /check to check every posting, or /tidy to clear old roles." : "Nothing due. Nice.",
@@ -317,7 +320,7 @@ export async function sendDigest(now = new Date()) {
   const { text, top, closeCalls: near } = digestText(now);
   await send(text, [
     ...top.map((a) => [{ text: a.title.slice(0, 40), data: `a:open:${a.id}` } as Button]),
-    ...near.slice(0, 3).map((o, i) => [{ text: `Read close call ${i + 1}: ${o.role}`.slice(0, 48), data: `o:read:${o.id}` } as Button]),
+    ...near.slice(0, 3).map((o, i) => [{ text: `Close call ${i + 1}: ${o.role}`.slice(0, 48), data: o.pack_status === "summary" ? `o:send:${o.id}` : `o:read:${o.id}` } as Button]),
   ]);
   logEvent("telegram.digest", null);
 }
@@ -562,8 +565,15 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
       else if (verb === "read") {
         // A close call I want read after all: the summary runs like any new match.
         updateOpportunity(id, { status: "found", skip_reason: null, pack_status: "queued" }, { byUser: true });
+        logEvent("closecall.read", String(id));
         hooks.kick();
         reply = "Reading it. The summary arrives in a few minutes.";
+      } else if (verb === "send") {
+        // A type close call that was already read: the card comes now, and the status is mine.
+        updateOpportunity(id, { status: "found", skip_reason: null }, { byUser: true });
+        logEvent("closecall.read", String(id));
+        await sendCard(id);
+        reply = "Here it is";
       } else if (verb === "closed") {
         markPostingClosed(id);
         if (msg.messageId) await editMessage(msg.messageId, `<s>${html(o.role)} · ${html(o.company)}</s>\nPosting closed. Off your list.`);
