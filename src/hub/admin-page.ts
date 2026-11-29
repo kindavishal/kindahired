@@ -274,7 +274,7 @@ function usageInsight(people: PersonRow[]): UsageInsight {
     const seen = new Set<string>();
     for (const u of p.stats!.usage30d!) {
       const meta = FEATURES[u.feature] ?? { label: u.feature, area: "Other" };
-      const f = m.get(u.feature) ?? { feature: u.feature, label: meta.label, area: meta.area, people: 0, uses: 0, byChannel: { dashboard: 0, telegram: 0 }, last: null };
+      const f = m.get(u.feature) ?? { feature: u.feature, label: meta.label, area: meta.area, people: 0, uses: 0, byChannel: { dashboard: 0, telegram: 0, desktop: 0 }, last: null };
       f.uses += u.n;
       f.byChannel[u.channel] = (f.byChannel[u.channel] ?? 0) + u.n;
       if (!f.last || u.last > f.last) f.last = u.last;
@@ -401,6 +401,12 @@ ${tile("Changed by hand", changes ? `${pct(c.byPerson, changes)}%` : "–", `of 
 </div></section>`;
 }
 
+const CHANNELS: { key: Channel; label: string; cls: string }[] = [
+  { key: "dashboard", label: "dashboard", cls: "split-a" },
+  { key: "telegram", label: "Telegram", cls: "split-b" },
+  { key: "desktop", label: "desktop app", cls: "split-c" },
+];
+
 function usageSection(u: UsageInsight, peopleCount: number, now: number): string {
   const head = `<h2>Feature usage <span class="muted">last 30 days${u.reporting < peopleCount ? ` · ${u.reporting} of ${peopleCount} engines reporting` : ""}</span></h2>`;
   if (!u.reporting) return `<section>${head}<div class="panel"><p class="empty">No engine has reported usage yet. Counting starts once engines run this version.</p></div></section>`;
@@ -412,19 +418,19 @@ function usageSection(u: UsageInsight, peopleCount: number, now: number): string
     return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
   };
   const row = (f: FeatureUse) => {
-    const dash = pct(f.byChannel.dashboard, f.uses);
     return `<tr><td><div class="who">${esc(f.label)}</div><span class="muted">${esc(f.area)}</span></td>
 <td class="num">${f.people}<span class="sub">${rate(f.people, u.reporting)} of people</span></td>
 <td class="num">${f.uses}</td>
-<td class="split-cell"><div class="split" title="${f.byChannel.dashboard} on the dashboard, ${f.byChannel.telegram} in Telegram"><div class="split-a" style="width:${(f.uses / max) * dash}%"></div><div class="split-b" style="width:${(f.uses / max) * (100 - dash)}%"></div></div>
-<span class="sub">${f.byChannel.dashboard} dashboard · ${f.byChannel.telegram} Telegram</span></td>
+<td class="split-cell"><div class="split" title="${CHANNELS.map((c) => `${f.byChannel[c.key]} ${c.label}`).join(", ")}">${CHANNELS.map((c) =>
+      f.byChannel[c.key] ? `<div class="${c.cls}" style="width:${(f.byChannel[c.key] / max) * 100}%"></div>` : "").join("")}</div>
+<span class="sub">${CHANNELS.filter((c) => f.byChannel[c.key]).map((c) => `${f.byChannel[c.key]} ${c.label}`).join(" · ")}</span></td>
 <td>${lastDay(f.last)}</td></tr>`;
   };
   const areas = [...new Set(u.unused.map((f) => f.area))];
   return `<section>${head}<div class="panel">${u.features.length
     ? `<table class="usage"><thead><tr><th>Feature</th><th class="num">People</th><th class="num">Uses</th><th>Channel</th><th>Last used</th></tr></thead><tbody>${u.features.map(row).join("")}</tbody></table>`
     : `<p class="empty">Nothing used yet.</p>`}
-<div class="legend pad-x"><span><i class="sw main"></i>Dashboard</span><span><i class="sw rest"></i>Telegram</span><span class="muted">Desktop-app menu use isn't counted yet.</span></div>
+<div class="legend pad-x">${CHANNELS.map((c) => `<span><i class="sw ${c.cls}"></i>${c.label[0].toUpperCase()}${c.label.slice(1)}</span>`).join("")}<span class="muted">Desktop menu clicks are counted from the next desktop release.</span></div>
 ${u.unused.length ? `<div class="unused"><b>Not used by anyone in 30 days (${u.unused.length})</b>${areas.map((a) => `<p><span class="muted">${esc(a)}:</span> ${u.unused.filter((f) => f.area === a).map((f) => esc(f.label)).join(", ")}</p>`).join("")}</div>` : ""}
 </div></section>`;
 }
@@ -453,8 +459,8 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; f
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Admin · kindahired</title><style>
-:root{--bg:#fafafa;--surface:#fff;--ink:#0a0a0a;--ink-2:#404040;--ink-3:#6b6b6b;--line:#e5e5e5;--track:#f0f0f0;--accent:#171717;--on-accent:#fafafa;--bar:#262626;--bar-2:#d4d4d4;--ok:#15803d;--warn:#a16207;--bad:#c10007;--idle:#a3a3a3;--info:#eff6ff;--bad-bg:#fef2f2;--warn-bg:#fefce8}
-@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--surface:#171717;--ink:#fafafa;--ink-2:#d4d4d4;--ink-3:#a3a3a3;--line:#2e2e2e;--track:#262626;--accent:#fafafa;--on-accent:#0a0a0a;--bar:#e5e5e5;--bar-2:#525252;--ok:#86efac;--warn:#fde047;--bad:#fca5a5;--idle:#737373;--info:#172554;--bad-bg:#2a1212;--warn-bg:#262110}}
+:root{--bg:#fafafa;--surface:#fff;--ink:#0a0a0a;--ink-2:#404040;--ink-3:#6b6b6b;--line:#e5e5e5;--track:#f0f0f0;--accent:#171717;--on-accent:#fafafa;--bar:#262626;--bar-2:#d4d4d4;--bar-3:#8a8a8a;--ok:#15803d;--warn:#a16207;--bad:#c10007;--idle:#a3a3a3;--info:#eff6ff;--bad-bg:#fef2f2;--warn-bg:#fefce8}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--surface:#171717;--ink:#fafafa;--ink-2:#d4d4d4;--ink-3:#a3a3a3;--line:#2e2e2e;--track:#262626;--accent:#fafafa;--on-accent:#0a0a0a;--bar:#e5e5e5;--bar-2:#525252;--bar-3:#a3a3a3;--ok:#86efac;--warn:#fde047;--bad:#fca5a5;--idle:#737373;--info:#172554;--bad-bg:#2a1212;--warn-bg:#262110}}
 *{scrollbar-width:none}::-webkit-scrollbar{display:none;width:0;height:0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px ui-sans-serif,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:1200px;margin:0 auto;padding:32px 24px 48px;display:flex;flex-direction:column;gap:28px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -489,7 +495,7 @@ th{font-weight:500;color:var(--ink-3);border-top:0;font-size:13px}th.num,td.num{
 .steps{list-style:none;margin:6px 0 0;padding:0;font-size:13px}.steps .ok{color:var(--ok)}.steps .bad{color:var(--bad)}.bad-text{color:var(--bad)}.warn-text{color:var(--warn)}
 details.decided>summary{cursor:pointer;list-style:none}details.decided>summary::-webkit-details-marker{display:none}details.decided>summary h2::before{content:"▸";color:var(--ink-3)}details.decided[open]>summary h2::before{content:"▾"}
 .stack{display:flex;flex-direction:column;gap:12px}.tiles-2{grid-template-columns:repeat(2,1fr)}.gap-top{margin-top:16px}
-.split{display:flex;height:8px;background:var(--track);border-radius:4px;overflow:hidden;min-width:120px}.split-a{background:var(--bar)}.split-b{background:var(--bar-2)}.split-cell{width:32%}
+.split{display:flex;height:8px;background:var(--track);border-radius:4px;overflow:hidden;min-width:120px}.split-a{background:var(--bar)}.split-b{background:var(--bar-2)}.split-c{background:var(--bar-3)}.sw.split-a{background:var(--bar)}.sw.split-b{background:var(--bar-2)}.sw.split-c{background:var(--bar-3)}.split-cell{width:32%}
 .pad-x{padding:10px 14px;margin:0;border-top:1px solid var(--line)}.unused{padding:12px 14px;border-top:1px solid var(--line)}.unused p{margin:4px 0 0}
 @media (max-width:560px){.tiles-2{grid-template-columns:1fr}.usage .split-cell,.usage th:nth-child(4){display:none}th,td{padding:10px}}
 @media (max-width:860px){.people thead{display:none}.people tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 14px;border-top:1px solid var(--line)}

@@ -173,7 +173,7 @@ test("/admin adds up lifecycle and usage across engines and lists unused feature
   assert.deepEqual(ins.lifecycle.bySource, [{ kind: "email", found: 8, applied: 2, interviews: 2 }]);
   const build = ins.usage.features.find((f) => f.feature === "pack.build")!;
   assert.equal(build.people, 2);
-  assert.deepEqual(build.byChannel, { dashboard: 1, telegram: 4 });
+  assert.deepEqual(build.byChannel, { dashboard: 1, telegram: 4, desktop: 0 });
   assert.equal(ins.usage.features[0].feature, "pack.build");
   assert.ok(ins.usage.unused.some((f) => f.feature === "view.interviews"));
   const html = adminPage({ requests: [], people, now: NOW });

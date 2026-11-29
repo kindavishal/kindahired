@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocke
 import updaterPkg from "electron-updater";
 import config from "../app.config.json" with { type: "json" };
 import { startWorker, type WorkerStatus } from "../../../src/worker/client.ts";
+import { flushUsage, UsageTally, type DesktopFeature } from "./usage.ts";
 import { checkClaude, CLAUDE_INSTALL_URL, findClaude, widenedPath, type ClaudeCheck } from "./claude.ts";
 import { addDone, autostartDesktopEntry, compareVersions, deepLinkTarget, distribution, LINK_SCHEME, loadSettings, normalizeHubUrl, saveSettings, type Settings } from "./settings.ts";
 
@@ -165,6 +166,13 @@ function setBlocker(on: boolean) {
   }
 }
 
+// ---------- Menu usage ----------
+
+const usage = new UsageTally();
+/** Counts a menu item, then does what it does. */
+const counted = (feature: DesktopFeature, fn: () => void) => () => { usage.add(feature); fn(); };
+const sendUsageNow = async (timeoutMs?: number) => flushUsage(usage, HUB_URL, await readToken().catch(() => ""), { timeoutMs });
+
 // ---------- Tray ----------
 
 type Shown = { label: string; live: boolean };
@@ -219,24 +227,24 @@ function refreshTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: shown.label, enabled: false },
     { type: "separator" },
-    { label: configured ? `Open ${config.productName}` : "Sign in…", click: () => openDashboard() },
+    { label: configured ? `Open ${config.productName}` : "Sign in…", click: counted("desktop.open", () => openDashboard()) },
     ...(claudeNeedsHelp ? [
-      { label: "Get Claude Code…", click: () => void shell.openExternal(CLAUDE_INSTALL_URL) },
-      { label: "Check Claude Code again", enabled: !checkingClaude, click: () => void detectClaude().then(restartWorker) },
+      { label: "Get Claude Code…", click: counted("desktop.get_claude", () => void shell.openExternal(CLAUDE_INSTALL_URL)) },
+      { label: "Check Claude Code again", enabled: !checkingClaude, click: counted("desktop.check_claude", () => void detectClaude().then(restartWorker)) },
     ] : []),
     {
       label: settings.paused ? "Resume preparing applications" : "Pause preparing applications",
       enabled: configured,
-      click: () => { updateSettings({ paused: !settings.paused }); void restartWorker(); },
+      click: counted(settings.paused ? "desktop.resume" : "desktop.pause", () => { updateSettings({ paused: !settings.paused }); void restartWorker(); }),
     },
-    { label: "Settings…", click: openSetup },
+    { label: "Settings…", click: counted("desktop.settings", openSetup) },
     { type: "separator" },
     ...(dist.updates === "store" ? [] : [updateReady
-      ? { label: "Restart to update", click: () => void installUpdate() }
-      : { label: "Check for updates", click: () => void checkForUpdates(true) }]),
+      ? { label: "Restart to update", click: counted("desktop.install_update", () => void installUpdate()) }
+      : { label: "Check for updates", click: counted("desktop.check_updates", () => void checkForUpdates(true)) }]),
     { label: `Version ${app.getVersion()}`, enabled: false },
     { type: "separator" },
-    { label: `Quit ${config.productName}`, click: () => void quit() },
+    { label: `Quit ${config.productName}`, click: counted("desktop.quit", () => void quit()) },
   ]));
 }
 
@@ -531,7 +539,7 @@ let quitting = false;
 
 async function installUpdate() {
   quitting = true;
-  await stopWorker(3_000);
+  await Promise.all([stopWorker(3_000), sendUsageNow(2_000)]);
   autoUpdater.quitAndInstall();
 }
 
@@ -562,7 +570,7 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal
 let shuttingDown: Promise<void> | null = null;
 function shutdown(): Promise<void> {
   quitting = true;
-  shuttingDown ??= stopWorker(3_000).catch(() => {}).then(() => app.exit(0));
+  shuttingDown ??= Promise.all([stopWorker(3_000).catch(() => {}), sendUsageNow(2_000).catch(() => {})]).then(() => app.exit(0));
   return shuttingDown;
 }
 
@@ -609,4 +617,5 @@ app.whenReady().then(async () => {
   await restartWorker();
   // Roll the "done today" count over at midnight even when nothing happens.
   setInterval(refreshTray, 60_000);
+  setInterval(() => void sendUsageNow(), 15 * 60_000);
 });
