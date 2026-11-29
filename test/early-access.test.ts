@@ -4,7 +4,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { personIdFor, validateRequest } from "../src/hub/early-access.ts";
+import { DatabaseSync } from "node:sqlite";
+import { addRequest, initRequests, personIdFor, recordDecision, requestCounts, validateRequest } from "../src/hub/early-access.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
 import { inviteText, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
@@ -137,6 +138,27 @@ test("a request is stored once and the operator gets Approve and Decline in Tele
   assert.equal((await ask({ email: "NEW@example.com", linkedin: "linkedin.com/in/new" })).status, 200);
   await settle();
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 1);
+});
+
+test("the landing page's counts: the waitlist, and seats left once a round size is set", () => {
+  const db = new DatabaseSync(":memory:");
+  initRequests(db);
+  for (const name of ["a", "b", "c"]) addRequest(db, { email: `${name}@example.com`, linkedin: "https://www.linkedin.com/in/x", ip: name });
+  recordDecision(db, 1, { status: "approved" });
+  recordDecision(db, 2, { status: "declined" });
+  assert.deepEqual(requestCounts(db, null), { waitlist: 1, seatsLeft: null });
+  assert.deepEqual(requestCounts(db, 10), { waitlist: 1, seatsLeft: 9 });
+  assert.deepEqual(requestCounts(db, 0), { waitlist: 1, seatsLeft: 0 });
+  db.close();
+});
+
+test("GET /early-access/stats: public counts, nothing about anyone", async () => {
+  await ask({ email: "new@example.com", linkedin: "linkedin.com/in/new" });
+  const res = await fetch(`${base}/early-access/stats`, { headers: { origin: "https://anywhere.example" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.deepEqual(await res.json(), { waitlist: 1, seatsLeft: null });
+  assert.equal((await fetch(`${base}/early-access/stats`, { method: "POST" })).status, 405);
 });
 
 test("bots, bad input and floods are turned away", async () => {

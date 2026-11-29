@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
-import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
+import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, requestCounts, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
 import type { EngineStats } from "../worker/stats.ts";
@@ -10,6 +10,7 @@ import type { EngineStats } from "../worker/stats.ts";
 /**
  * The router's early-access and admin routes:
  *   POST /early-access                     the landing page's form (public; CORS for the landing page)
+ *   GET  /early-access/stats               seats left and the waitlist size, for the landing page (public)
  *   GET  /early-access/status              where a signed-in email's request stands (gateway only)
  *   POST /early-access/verified            a request from someone signed in (gateway only)
  *   GET  /admin                            the operator's page (only through the gateway, after sign-in)
@@ -185,6 +186,17 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     reply(200, { ok: true });
   }
 
+  /** GET /early-access/stats: two counts, nothing about anyone. Cached briefly, readable from any page. */
+  function statsRoute(req: http.IncomingMessage, res: http.ServerResponse): void {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return void res.end(); }
+    if (req.method !== "GET") { res.writeHead(405, cors); return void res.end(); }
+    const raw = Number.parseInt(env.EARLY_ACCESS_SEATS ?? "", 10);
+    const counts = requestCounts(ctx.db, Number.isFinite(raw) && raw >= 0 ? raw : null);
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=15", ...cors });
+    res.end(JSON.stringify(counts));
+  }
+
   /** Calls from the gateway about a signed-in email: where its request stands, or a new request. */
   async function internalRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const reply = (status: number, body: object) => {
@@ -249,5 +261,5 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     res.end(adminPage({ requests, people, flash: url.searchParams.get("flash") ?? undefined }));
   }
 
-  return { publicRoute, internalRoute, adminRoute, onCallback, decide };
+  return { publicRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };
 }

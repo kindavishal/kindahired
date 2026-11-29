@@ -253,8 +253,8 @@ export function createGateway(opts: GatewayOptions): http.Server {
     try {
       if (url.pathname === "/healthz") return text(res, 200, "ok");
 
-      // The landing page's early-access form.
-      if (url.pathname === "/early-access") {
+      // The landing page's early-access form, and its live counts.
+      if (url.pathname === "/early-access" || url.pathname === "/early-access/stats") {
         return proxy(req, res, router);
       }
 
