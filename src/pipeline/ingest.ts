@@ -13,7 +13,8 @@ import { backfillQuery, getMessages, listMessageIds, RECENT_QUERY, type MailMess
 import { readLinkedInJob, syncLinkedInJobs, type SavedJob } from "../sources/linkedin.ts";
 import { readPage } from "../sources/web.ts";
 import { reviewInFlight } from "./review.ts";
-import { CLOSE_CALL, screenTitle } from "./titles.ts";
+import { CLOSE_CALL, screenTitle, titleSignal } from "./titles.ts";
+import { knownCategory, skippedCategories, TYPE_CLOSE_CALL } from "./categories.ts";
 
 // ---------- Screening: is this worth a full pack? ----------
 
@@ -107,6 +108,12 @@ export function addOpportunity(
     }
     relevance = s.relevance;
     closeCall = s.closeCall;
+    // A company already read, of a type I keep skipping: a close call unless the title is mine.
+    const known = !closeCall && relevance !== "low" ? knownCategory(company) : null;
+    if (known && titleSignal(role) !== "target" && skippedCategories().some((x) => x.category === known)) {
+      updateOpportunity(opportunity.id, { status: "skipped", skip_reason: TYPE_CLOSE_CALL, company_category: known });
+      return { opportunity: getOpportunity(opportunity.id)!, isNew };
+    }
   }
   if (closeCall) {
     updateOpportunity(opportunity.id, { status: "skipped", skip_reason: CLOSE_CALL });

@@ -7,7 +7,7 @@ import { loadProfile, targetTerms } from "../config.ts";
 import { all, get } from "../db/index.ts";
 import { roleTokens } from "../db/opportunities.ts";
 import { daysFrom, sourceLabel } from "./ui.ts";
-import { categoryOf } from "../pipeline/categories.ts";
+import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
 import { CLOSE_CALL } from "../pipeline/titles.ts";
 
 const DAY = 86_400_000;
@@ -178,6 +178,7 @@ export function stageCounts() {
 const SCREEN_REASONS: [string, string][] = [
   ["Not one of your target roles", "Title is another line of work"],
   [CLOSE_CALL, "Close call: near your targets"],
+  [TYPE_CLOSE_CALL, "Close call: a company type you skip"],
   ["Low match on first screen", "Low match at the first read"],
 ];
 
@@ -236,7 +237,7 @@ export function filterOutcomes(days = 30, now = new Date()) {
   ].filter((r) => r.n > 0);
   const kept = count((r) => auto(r) && r.status !== "skipped" && r.status !== "dropped");
   const found = count(auto);
-  const closeCalls = count((r) => r.skip_reason === CLOSE_CALL);
+  const closeCalls = count((r) => r.skip_reason === CLOSE_CALL || r.skip_reason === TYPE_CLOSE_CALL);
   const closeCallsRead = get<{ n: number }>("SELECT count(DISTINCT ref) n FROM events WHERE kind = 'closecall.read' AND at >= $since", { since })!.n;
   return { days, found, kept, reasons, closeCalls, closeCallsRead };
 }

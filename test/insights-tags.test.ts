@@ -65,3 +65,30 @@ test("cards you went ahead with, by verdict and company type", () => {
   assert.deepEqual(c.category.map((v) => [v.label, v.a, v.b]), [["Web3", 0, 5], ["Developer tools", 1, 2]]);
   assert.equal(get<{ n: number }>("SELECT count(*) n FROM opportunities")!.n, 8);
 });
+
+test("a company type you keep skipping feeds the first screen, until you say keep it", async () => {
+  const { addOpportunity } = await import("../src/pipeline/ingest.ts");
+  const { keepCategory, skippedCategories, typeCloseCall, TYPE_CLOSE_CALL } = await import("../src/pipeline/categories.ts");
+  for (const c of ["Oak", "Pine", "Spruce", "Willow", "Yew"]) upsertOpportunity(`${c} Chain`, "Growth Manager", { source: "x:search", status: "dropped", fit_verdict: "stretch", company_category: "Web3" });
+  upsertOpportunity("Acme", "Growth Manager", { source: "x:search", status: "applied", fit_verdict: "stretch", company_category: "Developer tools" });
+  assert.deepEqual(skippedCategories().map((s) => s.category), ["Web3"]);
+
+  // Known company, not a target title: a close call before anything is read.
+  const known = addOpportunity("Oak Chain", "Marketing Manager", { source: "watch:x" }, "high");
+  assert.equal(getOpportunity(known.opportunity.id)!.skip_reason, TYPE_CLOSE_CALL);
+  // A target title at the same company still gets read (the example profile targets growth marketing).
+  const target = addOpportunity("Oak Chain", "Growth Marketing Lead", { source: "watch:x" }, "high");
+  assert.equal(getOpportunity(target.opportunity.id)!.pack_status, "queued");
+
+  // After the read: a Stretch at a skipped type turns into a close call; a Good fit doesn't.
+  const s = upsertOpportunity("Fresh Ledger", "Community Lead", { source: "x:search", status: "found", fit_verdict: "stretch", company_category: "Web3", pack_status: "summary" });
+  const g = upsertOpportunity("Other Ledger", "Community Lead", { source: "x:search", status: "found", fit_verdict: "apply", company_category: "Web3", pack_status: "summary" });
+  assert.equal(typeCloseCall(s.id), true);
+  assert.equal(typeCloseCall(g.id), false);
+  assert.equal(getOpportunity(s.id)!.status, "skipped");
+
+  keepCategory("Web3");
+  assert.deepEqual(skippedCategories(), []);
+  keepCategory("Web3", false);
+  assert.equal(skippedCategories().length, 1);
+});

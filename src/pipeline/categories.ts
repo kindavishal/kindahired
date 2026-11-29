@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { all, logEvent, run } from "../db/index.ts";
+import { all, get, kvGet, kvSet, logEvent, run } from "../db/index.ts";
 import { llm } from "../llm/client.ts";
+import { getOpportunity, lockedFields, updateOpportunity } from "../db/opportunities.ts";
 
 /**
  * What kind of company a role is at. New roles get it from the posting read, which sees the
@@ -53,4 +54,64 @@ export async function categorizeRoles(limit = 120): Promise<number> {
   }
   if (done) logEvent("company.categorized", null, { count: done });
   return done;
+}
+
+// ---------- Company types you skip ----------
+
+/** A Stretch role at a company type you skip becomes a close call instead of a card. */
+export const TYPE_CLOSE_CALL = "Close call: a company type you usually skip";
+/** How many cards of one type, with none acted on, before that type counts as skipped. */
+export const SKIP_AFTER = 5;
+
+/** Types you said to keep sending, whatever the numbers say. */
+export function keptCategories(): Set<string> {
+  try { return new Set(JSON.parse(kvGet("categories.keep") ?? "[]")); } catch { return new Set(); }
+}
+export function keepCategory(cat: string, keep = true) {
+  const s = keptCategories();
+  if (keep) s.add(cat); else s.delete(cat);
+  kvSet("categories.keep", JSON.stringify([...s]));
+}
+
+export type SkippedType = { category: Category; cards: number };
+/**
+ * Company types you've had at least SKIP_AFTER cards for and gone ahead with none (prepared or
+ * applied). Learned from what you do, never set up front; "Other" never counts.
+ */
+export function skippedCategories(): SkippedType[] {
+  const rows = all<{ company_category: string; cards: number; acted: number }>(
+    `SELECT company_category, count(*) cards,
+       sum(resume_path IS NOT NULL OR pack_status IN ('approved','building','ready') OR status IN ('applied','interviewing','offer','rejected')) acted
+     FROM opportunities
+     WHERE fit_verdict IN ('apply','stretch') AND company_category IS NOT NULL AND company_category != 'Other'
+       AND coalesce(source, '') NOT IN ('manual', 'linkedin_saved')
+     GROUP BY company_category`);
+  const kept = keptCategories();
+  return rows.filter((r) => r.cards >= SKIP_AFTER && !r.acted && !kept.has(r.company_category))
+    .map((r) => ({ category: r.company_category as Category, cards: r.cards }))
+    .sort((a, b) => b.cards - a.cards);
+}
+
+/** The company's type from an earlier role there, if any was read: known before this role is. */
+export function knownCategory(company: string): Category | null {
+  const r = get<{ company_category: string }>(
+    "SELECT company_category FROM opportunities WHERE lower(company) = lower($c) AND company_category IS NOT NULL ORDER BY id DESC LIMIT 1",
+    { c: company.trim() });
+  return r ? categoryOf(r) : null;
+}
+
+/**
+ * After the first read: a Stretch role at a type you skip goes to the morning list of close
+ * calls instead of arriving as a card. A role you asked to have read (its status is yours) and a
+ * Good fit always come through.
+ */
+export function typeCloseCall(id: number): boolean {
+  const o = getOpportunity(id);
+  if (!o || o.fit_verdict !== "stretch" || o.status !== "found" || lockedFields(o).has("status")) return false;
+  if (["manual", "linkedin_saved"].includes(o.source ?? "")) return false;
+  const cat = categoryOf(o);
+  if (!cat || !skippedCategories().some((s) => s.category === cat)) return false;
+  updateOpportunity(o.id, { status: "skipped", skip_reason: TYPE_CLOSE_CALL });
+  logEvent("screen.type_close_call", o.id, { category: cat });
+  return true;
 }

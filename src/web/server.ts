@@ -9,7 +9,7 @@ import { completeAction, dueActions, reconcileActions, remindAgain, snoozeAction
 import { BOARD_LABEL, boardUrl, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type CompanyScan } from "../pipeline/companies.ts";
 import { getBrief, type HiringBrief } from "../pipeline/hiring-brief.ts";
 import { checkPostings, markPostingClosed, postingLinks } from "../pipeline/liveness.ts";
-import { categoryOf as companyCategory } from "../pipeline/categories.ts";
+import { CATEGORIES, categoryOf as companyCategory, keepCategory, keptCategories, skippedCategories } from "../pipeline/categories.ts";
 import { isLinkedInProfile, isXProfile, linkedInSearchUrl, xSearchUrl } from "../pipeline/profiles.ts";
 import { keepsInTouch, loadRelationships, logTouch, setStayInTouch, type Relationship } from "../pipeline/relationships.ts";
 import { breakdown, categoryOf, upcomingActions } from "../loops/breakdown.ts";
@@ -425,6 +425,9 @@ ${decks}${aside}
 
 // ---------- What is working ----------
 
+/** "Web3, SaaS and Fintech" */
+const listWords = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+
 function insightsPage(q: URLSearchParams) {
   const st = interviewStats();
   const story = splitStories(st);
@@ -465,6 +468,8 @@ function insightsPage(q: URLSearchParams) {
   const stretch = acted.verdict.find((x) => x.label === "Stretch");
   const actHead = stretch && stretch.b >= 5 && stretch.a / stretch.b < 0.2 ? "You rarely go ahead with Stretch roles"
     : acted.total ? `You went ahead with ${pct(acted.verdict.reduce((n, x) => n + x.a, 0), acted.total)}% of the roles sent to you` : "No roles sent to you yet";
+  const skippedTypes = skippedCategories();
+  const keptTypes = [...keptCategories()];
   const actSay = stretch && good ? `Good fit: ${good.a} of ${good.b}. Stretch: ${stretch.a} of ${stretch.b}.${stretch.b >= 5 && stretch.a / stretch.b < 0.2 ? " Most Stretch cards end up skipped." : ""}` : "Going ahead means you prepared the application or applied.";
 
   return page("What is working · kindahired", `
@@ -488,6 +493,9 @@ ${f.reasons.length ? `<ul class="bars">${f.reasons.map((x) => `<li class="bar-ro
 <article class="card"><div class="card-head"><h2 class="card-title lg">${esc(actHead)}</h2><p class="card-desc">${esc(actSay)}</p></div>
 ${acted.verdict.length ? bars(acted.verdict) : ""}
 ${acted.category.length ? `<h3 class="card-title" style="margin-top:var(--s4)">By company type</h3>${bars(acted.category)}` : ""}
+${skippedTypes.length ? `<div class="callout type-skip"><p><strong>Now close calls:</strong> Stretch roles at ${esc(listWords(skippedTypes.map((t) => t.category)))} companies. You went ahead with none of the ${skippedTypes.reduce((n, t) => n + t.cards, 0)} you were sent, so they wait in your morning summary instead of arriving as cards. Good fits still come through.</p>
+<div class="btn-row">${skippedTypes.map((t) => postButton("/insights/keep-type", `Keep sending ${esc(t.category)}`, { variant: "quiet", hidden: { type: t.category, keep: "1" } })).join("")}</div></div>` : ""}
+${keptTypes.length ? `<div class="card-note"><p>You chose to keep getting ${esc(listWords(keptTypes))} roles as cards.</p><div class="btn-row">${keptTypes.map((t) => postButton("/insights/keep-type", `Treat ${esc(t)} as skipped again`, { variant: "quiet", hidden: { type: t, keep: "0" } })).join("")}</div></div>` : ""}
 <p class="card-note">Going ahead means you prepared the application or applied. Roles you sent yourself aren't counted.</p></article>
 </div>
 <article class="card"><div class="card-head"><h2 class="card-title lg">${o.sent && o.replied ? "Your notes get replies." : "Your notes are waiting to go out."}${o.drafted > o.sent ? " Most are not sent yet." : ""}</h2>
@@ -1388,6 +1396,12 @@ export function startServer(port = env.port, hooks?: Hooks) {
         }
         reconcileActions();
         return redirect(back(req.headers.referer, msg));
+      }
+      if (req.method === "POST" && url.pathname === "/insights/keep-type") {
+        const form = await body(req);
+        const type = form.get("type") ?? "";
+        if ((CATEGORIES as readonly string[]).includes(type)) keepCategory(type, form.get("keep") === "1");
+        return redirect(back(req.headers.referer, form.get("keep") === "1" ? `${type} roles come as cards again.` : `Stretch roles at ${type} companies go to close calls again, while you keep skipping them.`));
       }
       if (url.pathname === "/list") return htmlOut(list(url.searchParams));
       const o = url.pathname.match(/^\/o\/(\d+)$/);
