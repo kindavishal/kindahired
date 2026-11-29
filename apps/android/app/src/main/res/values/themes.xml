@@ -1,0 +1,14 @@
+<resources>
+    <style name="Theme.Kindahired" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="bg">#FAFAFA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#0A0A0A</color>
+    <color name="ink2">#525252</color>
+    <color name="ink3">#6B6B6B</color>
+    <color name="accent">#171717</color>
+    <color name="danger">#E7000B</color>
+</resources>

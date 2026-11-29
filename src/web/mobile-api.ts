@@ -145,6 +145,8 @@ function roles(stage: string) {
     roles: all<Opportunity>(`SELECT * FROM opportunities WHERE ${where} ORDER BY created_at DESC LIMIT 100`).map(roleRow),
     closeCalls: closeCalls().map((o) => ({ ...roleRow(o), reason: o.skip_reason, code: `o:read:${o.id}` })),
     lookClosed: get<{ n: number }>("SELECT count(*) n FROM opportunities WHERE posting_state = 'closed' AND status IN ('found','decide','ready')")!.n,
+    lookClosedRoles: all<Opportunity>("SELECT * FROM opportunities WHERE posting_state = 'closed' AND status IN ('found','decide','ready') ORDER BY posting_checked_at DESC LIMIT 50")
+      .map((o) => ({ ...roleRow(o), reason: o.check_notes })),
   };
 }
 

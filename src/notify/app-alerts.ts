@@ -105,7 +105,8 @@ export function plainText(htmlText: string): string {
 
 /** Sends a data-only ping to every registered phone. The hub router holds the Firebase key. */
 async function ping(data: Record<string, string>): Promise<void> {
-  const tokens = devices().map((d) => d.token);
+  // A phone without Firebase registers as "poll:…": it checks for alerts itself, so there's nothing to push.
+  const tokens = devices().map((d) => d.token).filter((t) => !t.startsWith("poll:"));
   if (!tokens.length || process.env.JH_NO_PUSH || process.env.JH_NO_TELEGRAM) return;
   const base = process.env.TELEGRAM_API_BASE;
   const secret = process.env.TELEGRAM_BOT_TOKEN;

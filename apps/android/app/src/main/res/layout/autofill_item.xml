@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp">
+    <TextView android:id="@+id/autofill_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/ink" android:textSize="15sp" android:textStyle="bold" />
+    <TextView android:id="@+id/autofill_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/ink3" android:textSize="13sp" />
+</LinearLayout>

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">kindahired</string>
+    <string name="share_label">Add to kindahired</string>
+    <string name="autofill_label">kindahired job forms</string>
+    <string name="widget_label">Up next</string>
+    <string name="widget_description">Your next tasks from kindahired</string>
+</resources>
