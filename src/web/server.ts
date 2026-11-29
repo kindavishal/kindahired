@@ -457,8 +457,8 @@ function insightsPage(q: URLSearchParams) {
   const srcSay = noisy.length ? `${noisy.map((x) => x.label).slice(0, 2).join(" and ")} sent you ${plural(noisy.reduce((n, x) => n + x.shown, 0), "role")} and you prepared none. Pausing ${noisy.length === 1 ? "it" : "them"} would cut the noise.`
     : "Every role from each source, from found to interview.";
   const num = (n: number, label: string) => `<td class="num" data-label="${label}">${n || `<span class="muted">0</span>`}</td>`;
-  const srcTable = `<div class="panel"><table class="src-table"><thead><tr><th>Source</th><th class="num">Found</th><th class="num">Filtered out</th><th class="num">Reached you</th><th class="num">You prepared</th><th class="num">Applied</th><th class="num">Interviews</th><th>Note</th></tr></thead>
-<tbody>${src.map((x) => `<tr><td>${esc(x.label)}</td>${num(x.found, "Found")}${num(x.screened, "Filtered out")}${num(x.shown, "Reached you")}${num(x.prepared, "You prepared")}${num(x.applied, "Applied")}${num(x.interviews, "Interviews")}<td class="muted small">${esc(x.note ?? "")}</td></tr>`).join("")}</tbody></table></div>`;
+  const srcTable = `<div class="panel table-wrap"><table class="src-table"><thead><tr><th>Source</th><th class="num">Found</th><th class="num">Filtered out</th><th class="num">Reached you</th><th class="num">Prepared</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead>
+<tbody>${src.map((x) => `<tr><td class="src-name"><span class="cell-title">${esc(x.label)}</span>${x.note ? `<span class="cell-sub${x.note.startsWith("Nothing") ? " warn" : ""}">${esc(x.note)}</span>` : ""}</td>${num(x.found, "Found")}${num(x.screened, "Filtered out")}${num(x.shown, "Reached you")}${num(x.prepared, "Prepared")}${num(x.applied, "Applied")}${num(x.interviews, "Interviews")}</tr>`).join("")}</tbody></table></div>`;
 
   // Filter and decisions
   const f = filterOutcomes(30);
@@ -581,6 +581,7 @@ function list(q: URLSearchParams) {
 
   // Roles still in play can be closed or checked several at a time.
   const bulk = ["active", "all"].includes(filter.key) || !!source;
+  const anyCloses = rows.some((o) => closesLabel(o.closes_on));
   const body = rows.map((o) => {
     const closes = closesLabel(o.closes_on);
     const packing = o.pack_status === "queued" || o.pack_status === "building";
@@ -590,8 +591,8 @@ ${bulk ? `<td class="c-pick"><input class="pick-chk" type="checkbox" name="id" v
 <td class="c-role"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span></td>
 <td data-label="Status"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
 <td data-label="Fit">${fitBadge(o.fit_verdict)}</td>
-<td data-label="Closes" class="c-meta ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>
-<td data-label="Source" class="c-meta muted">${esc(sourceLabel(o.source))}</td>
+${anyCloses ? `<td data-label="Closes" class="c-meta c-closes ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>` : ""}
+<td data-label="Source" class="c-meta c-source muted" title="${esc(sourceLabel(o.source))}">${esc(sourceLabel(o.source))}</td>
 <td data-label="Updated" class="c-meta muted num">${day(o.updated_at)}</td></tr>`;
   }).join("");
 
@@ -604,7 +605,7 @@ ${bulk && rows.length ? `<form id="bulk" class="bulk-bar" method="post" action="
 <button class="btn sm" name="op" value="check" disabled>Check if still open</button>
 <button class="btn sm" name="op" value="closed" disabled>Posting closed</button>
 <button class="btn quiet sm" name="op" value="drop" disabled>Drop</button></form>` : ""}
-<div class="panel">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th>Role</th><th>Status</th><th>Fit</th><th>Closes</th><th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
+<div class="panel table-wrap">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th>Status</th><th>Fit</th>${anyCloses ? "<th>Closes</th>" : ""}<th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
 <div data-filter-empty hidden>${emptyState("No roles match that search", "Try a company name or part of the title.")}</div>`
     : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>`,
     { tab: "roles" });
