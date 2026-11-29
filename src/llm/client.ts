@@ -115,6 +115,8 @@ async function apiResearch(
 const MODE = (process.env.JH_AI ?? "hybrid") as "hybrid" | "claude" | "api";
 // The fit read stays on Claude: it's the decision I act on, and smaller models misapply the playbook.
 const QUICK_STEPS = new Set(["company.screen", "gmail.classify", "status.review", "x.screen", "identify.parse", "posting.parse", "profile.parse", "source.extract"]);
+/** The steps that decide whether a newly found role is worth a look. */
+const SCREEN_STEPS = new Set(["company.screen", "gmail.classify", "x.screen", "source.extract"]);
 const QUICK_RESEARCH = new Set(["posting", "identify", "people", "profile"]);
 
 // Quick steps on Haiku: JH_QUICK=haiku with an API key. A key, permission or credit problem
@@ -153,6 +155,16 @@ async function routedStructured<S extends z.ZodType>(label: string, schema: S, o
       return await apiStructured(label, schema, opts, HAIKU_MODEL);
     } catch (err) {
       if (!haikuDown(err, label)) throw err;
+    }
+  }
+  // JH_SCREEN_VIA=claude: the first screen of new roles runs on the quick model of your own plan,
+  // with Gemini only as the fallback. Gemini Flash-Lite calls nearly every role "adjacent".
+  if (MODE === "hybrid" && SCREEN_STEPS.has(step) && process.env.JH_SCREEN_VIA === "claude") {
+    try {
+      return await claudeStructured(label, schema, opts, true);
+    } catch (err) {
+      if (!geminiAvailable()) throw err;
+      logEvent("screen.claude_failed", label, String(err).slice(0, 200));
     }
   }
   if (MODE === "hybrid" && quick && geminiAvailable()) {

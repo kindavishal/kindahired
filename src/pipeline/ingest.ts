@@ -13,6 +13,7 @@ import { backfillQuery, getMessages, listMessageIds, RECENT_QUERY, type MailMess
 import { readLinkedInJob, syncLinkedInJobs, type SavedJob } from "../sources/linkedin.ts";
 import { readPage } from "../sources/web.ts";
 import { reviewInFlight } from "./review.ts";
+import { CLOSE_CALL, screenTitle } from "./titles.ts";
 
 // ---------- Screening: is this worth a full pack? ----------
 
@@ -22,7 +23,7 @@ export const screenerSystem = () => {
     `You screen job-search messages for ${p.name} (${p.location}). Target roles: ${p.targets.join("; ")}.`,
     "Playbook rules that matter for screening:",
     loadPlaybook().split("## 2.")[0],
-    "Be strict about relevance: 'high' only for roles in the target families that the location rules don't rule out.",
+    "Be strict about relevance: 'high' only for roles in the target families that the location rules don't rule out. 'medium' only for the same work under another title, or an unclear location. Any other line of work is 'low'.",
     SCREENING_RULES,
   ].join("\n\n");
 };
@@ -93,6 +94,24 @@ export function addOpportunity(
   const existing = findOpportunity(company, role, fields.linkedin_job_id);
   const opportunity = upsertOpportunity(company, role, { ...fields, status: "found" });
   const isNew = !existing;
+  // Roles I sent or saved myself are mine to judge. Everything found automatically is checked
+  // by its title too, and a "medium" that isn't one of my target roles waits in the morning
+  // summary as a close call instead of arriving as its own card.
+  let closeCall = false;
+  if (isNew && !["manual", "linkedin_saved"].includes(fields.source)) {
+    const s = screenTitle(role, relevance);
+    if (s.relevance === "low" && relevance !== "low") {
+      updateOpportunity(opportunity.id, { status: "skipped", skip_reason: s.reason, pack_status: "ready" });
+      logEvent("screen.title_blocked", opportunity.id, { role, was: relevance });
+      return { opportunity: getOpportunity(opportunity.id)!, isNew };
+    }
+    relevance = s.relevance;
+    closeCall = s.closeCall;
+  }
+  if (closeCall) {
+    updateOpportunity(opportunity.id, { status: "skipped", skip_reason: CLOSE_CALL });
+    return { opportunity: getOpportunity(opportunity.id)!, isNew };
+  }
   // A full pack costs several minutes of my Claude plan, so only for postings that can still be
   // acted on: a named company, and (for email) an alert from the last week. Older or anonymous
   // ones stay listed as found, with a button to build the pack.

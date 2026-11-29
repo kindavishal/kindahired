@@ -7,6 +7,7 @@ import { loadProfile, localClock, PATHS } from "./config.ts";
 import { all, get, kvGet, kvSet, logEvent, run } from "./db/index.ts";
 import { getOpportunity, PAST_DECISION, updateOpportunity } from "./db/opportunities.ts";
 import { reconcileActions } from "./loops/engine.ts";
+import { getTimers } from "./loops/timers.ts";
 import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendPack, sendUrgentPings } from "./notify/messages.ts";
 import { html, send, telegramReady } from "./notify/telegram.ts";
 import { addFromLink, syncGmail, syncLinkedIn } from "./pipeline/ingest.ts";
@@ -17,7 +18,7 @@ import { googleConnected } from "./sources/google-auth.ts";
 import { readThreadLink, scanX } from "./pipeline/x.ts";
 import { monthlyBudget, spentThisMonth, xConfigured } from "./sources/x.ts";
 import { LinkedInUnavailable } from "./sources/linkedin.ts";
-import { checkPostings, type CheckSummary } from "./pipeline/liveness.ts";
+import { checkPostings, tidyStaleRoles, type CheckSummary } from "./pipeline/liveness.ts";
 import { syncLinkedInMessages } from "./pipeline/dms.ts";
 import { researchHiring, rolesNeedingResearch } from "./pipeline/hiring.ts";
 import { calendarReady, syncCalendar } from "./pipeline/interviews.ts";
@@ -379,6 +380,10 @@ export async function scanNow(id: number, opts: { report?: boolean; force?: bool
  * quiet message, which ones closed. Roles I haven't applied to come off the list.
  */
 export async function postingsTick(opts: Parameters<typeof checkPostings>[0] = {}): Promise<CheckSummary | null> {
+  const tidied = opts.ids?.length ? [] : tidyStaleRoles();
+  if (tidied.length && telegramReady()) {
+    await send(`Taken off your list: ${tidied.length} role${tidied.length === 1 ? "" : "s"} you haven't touched in ${getTimers().staleRoleDays} days, whose posting can't be checked.\n${tidied.slice(0, 10).map((t) => `• <b>${html(t.role)}</b> · ${html(t.company)}`).join("\n")}`, undefined, { silent: true }).catch(() => {});
+  }
   const r = await checkPostings(opts);
   if (!r.closed.length) return r.checked ? { checked: r.checked, closed: [] } : null;
   reconcileActions();
@@ -395,6 +400,15 @@ export async function postingsTick(opts: Parameters<typeof checkPostings>[0] = {
   }
   return r;
 }
+
+let checkingAll = false;
+/** Every posting still in play, checked now (the dashboard button and /check in Telegram). */
+export async function checkAllPostings(): Promise<CheckSummary | null> {
+  if (checkingAll) return null;
+  checkingAll = true;
+  try { return await postingsTick({ force: true, limit: 300 }); } finally { checkingAll = false; }
+}
+export const checkingAllPostings = () => checkingAll;
 
 // ---------- Target companies ----------
 

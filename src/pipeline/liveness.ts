@@ -249,3 +249,57 @@ export async function checkPostings(opts: { limit?: number; force?: boolean; ids
   }
   return summary;
 }
+
+// ---------- Closing roles by hand, and tidying the ones no one can check ----------
+
+/** I say the posting is gone. Before applying the role leaves the list; after, it's closed. */
+export function markPostingClosed(id: number, reason = "You marked the posting closed"): Opportunity | undefined {
+  const o = getOpportunity(id);
+  if (!o) return undefined;
+  const today = nowIso().slice(0, 10);
+  const applied = IN_FLIGHT.includes(o.status);
+  updateOpportunity(o.id, {
+    status: applied ? "rejected" : "skipped",
+    skip_reason: `${reason} (${today})`,
+    posting_state: "closed",
+    posting_checked_at: nowIso(),
+  }, { byUser: true });
+  logEvent("posting.closed_by_me", o.id, { was: o.status });
+  return getOpportunity(o.id);
+}
+
+/**
+ * Roles I haven't applied to, haven't touched in `days`, and whose posting has never been
+ * confirmed open (no link, an X post, a form, a careers homepage). Nothing will ever tell the
+ * daily check they closed, so after a while they're taken off the list.
+ */
+export function staleRoles(days: number, now = new Date()): Opportunity[] {
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+  return all<Opportunity>(
+    `SELECT * FROM opportunities WHERE status IN (${PRE_APPLY.map((s) => `'${s}'`).join(",")})
+       AND updated_at < $cutoff AND coalesce(posting_state, '') != 'open'
+       AND pack_status NOT IN ('queued', 'approved', 'building', 'summarizing')
+     ORDER BY updated_at`,
+    { cutoff },
+  );
+}
+
+export function tidyStaleRoles(now = new Date()): { id: number; company: string; role: string }[] {
+  const days = getTimers().staleRoleDays;
+  const rows = staleRoles(days, now);
+  for (const o of rows) {
+    updateOpportunity(o.id, { status: "skipped", skip_reason: `Untouched for ${days} days, and the posting can't be checked` });
+    logEvent("posting.tidied", o.id, { days });
+  }
+  return rows.map((o) => ({ id: o.id, company: o.company, role: o.role }));
+}
+
+/** Roles still waiting on my decision, oldest first: the list /tidy shows. */
+export function undecidedRoles(minDays: number, limit = 10, now = new Date()): Opportunity[] {
+  const cutoff = new Date(now.getTime() - minDays * 86_400_000).toISOString();
+  return all<Opportunity>(
+    `SELECT * FROM opportunities WHERE status IN (${PRE_APPLY.map((s) => `'${s}'`).join(",")}) AND created_at < $cutoff
+     ORDER BY created_at LIMIT $limit`,
+    { cutoff, limit },
+  );
+}

@@ -86,7 +86,7 @@ test("a new posting becomes a full pack: link, resume, cover note, people and dr
 
   const text = cardText(o);
   assert.match(text, /Good fit/);
-  assert.match(text, /closes 10 Dec/);
+  assert.match(text, /Closes:<\/b> 10 Dec/);
 });
 
 test("a role ruled out by a hard gate is skipped with the reason and no resume", async () => {
@@ -157,8 +157,8 @@ test("the digest groups what needs me", () => {
        VALUES ('email', 't1', 'Re: role', 'conversation', '2026-11-20T10:00:00Z', 'them', 1)`);
   reconcileActions();
   const { text, top } = digestText();
-  assert.match(text, /Replies you owe \(1\)/);
-  assert.match(text, /Apply \(1\)/);
+  assert.match(text, /1 person waiting for your reply/);
+  assert.match(text, /1 application ready to submit/);
   assert.match(text, /Saved on LinkedIn, not applied \(1\)/);
   assert.equal(top[0].kind, "reply");
 });

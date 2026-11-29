@@ -98,7 +98,7 @@ const EXTRACT_RULES = `You are reading one part of a job listing page. Links app
 List every job opening on this part of the page. For each:
 - company and role: as posted. If a hiring post doesn't name the company, use the poster's company from their headline. Skip posts with no clear role.
 - url: copy exactly from a [→ ...] marker belonging to that posting. Never make one up. Null if there is none.
-- relevance: "high" only for my target role families in a location the playbook allows; "medium" if it's adjacent or unclear; "low" for everything else.
+- relevance: "high" only for my target role families in a location the playbook allows; "medium" only when the work is the same as a target family under another name, or the location is unclear; a different line of work (engineering, sales, support, data, admin, moderation, volunteer) is "low" even when the company is a good one; "low" for everything else.
 Skip navigation, filters, ads and anything that isn't an opening.`;
 
 /** Splits the page text into pieces, keeping only those with links not seen before. */

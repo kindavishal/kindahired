@@ -8,8 +8,10 @@ import { getOpportunity, updateOpportunity, type Opportunity } from "../db/oppor
 import { completeAction, dueActions, reconcileActions, remindAgain, snoozeAction, stalledRoles, type ActionRow } from "../loops/engine.ts";
 import { BOARD_LABEL, boardUrl, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type CompanyScan } from "../pipeline/companies.ts";
 import { getBrief, type HiringBrief } from "../pipeline/hiring-brief.ts";
+import { checkPostings, markPostingClosed, postingLinks } from "../pipeline/liveness.ts";
 import { isLinkedInProfile, isXProfile, linkedInSearchUrl, xSearchUrl } from "../pipeline/profiles.ts";
 import { keepsInTouch, loadRelationships, logTouch, setStayInTouch, type Relationship } from "../pipeline/relationships.ts";
+import { breakdown, categoryOf, upcomingActions } from "../loops/breakdown.ts";
 import { DEFAULT_TIMERS, getTimers, resetTimers, setTimers, TIMER_SPECS, type TimerKey } from "../loops/timers.ts";
 import { NOT_A_POSTING } from "../notify/messages.ts";
 import { rebuildResume } from "../pipeline/pack.ts";
@@ -48,6 +50,8 @@ type Hooks = {
   addCompanies?: (text: string, via: string) => Promise<{ lines: string[]; ids: number[] }>;
   scanCompany?: (id: number, opts?: { report?: boolean }) => Promise<unknown>;
   research?: (id: number) => Promise<boolean>;
+  /** Check every posting still in play now, in the background. */
+  checkAll?: () => Promise<unknown>;
 };
 
 /** Local dashboard at http://127.0.0.1:4321. Same actions as the Telegram buttons. Look: DESIGN.md. */
@@ -230,6 +234,15 @@ function rankTasks(due: ActionRow[], opps: Map<number, { status: string; role: s
 }
 
 const FOCUS_DEPTH = 12;
+/** How many of the queue Home shows at once (the rest slide up as you finish them). */
+const FOCUS_VISIBLE = 5;
+
+/** The soonest deadline among roles not applied to yet: "Supabase, closes Fri 6 Dec". */
+function closingDetail(): string | null {
+  const r = get<{ role: string; company: string; closes_on: string }>(
+    "SELECT role, company, closes_on FROM opportunities WHERE status IN ('found','decide','ready') AND closes_on BETWEEN date('now') AND date('now', '+14 days') ORDER BY closes_on LIMIT 1");
+  return r ? `The first: ${r.role} at ${r.company.replace(/\s*\(.*\)\s*$/, "")}, closes ${new Date(r.closes_on + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}.` : null;
+}
 
 function waitingRow(a: ActionRow, at: string) {
   return `<li class="later-item waiting-item" data-aid="${a.id}"><span class="wait-main"><span class="mini-title">${esc(a.title)}</span><span class="mini-sub">Opened ${new Date(at).toLocaleString("en-GB", { weekday: "short", hour: "numeric", minute: "2-digit" })}</span></span>
@@ -243,7 +256,7 @@ function focusItem(r: Ranked, c: HomeCtx) {
   const opp = a.opportunity_id ? c.stages.get(a.opportunity_id) : undefined;
   const detail = a.detail?.trim().split("\n")[0] ?? "";
   const title = a.opportunity_id ? `<a class="focus-title" href="/o/${a.opportunity_id}">${esc(a.title)}</a>` : `<span class="focus-title">${esc(a.title)}</span>`;
-  return `<li class="focus-item" data-row data-aid="${a.id}">
+  return `<li class="focus-item" data-row data-aid="${a.id}" data-cat="${categoryOf(a, opp?.status)}">
 <div class="focus-main">
 <p class="focus-why">${esc(r.why)}</p>
 ${title}
@@ -276,24 +289,33 @@ function home(q: URLSearchParams) {
   // An interview in the next 14 days sits above everything (emphasised from 3 days out), so its prep task leaves the queue.
   const nextInterview = upcomingInterviews().find((m) => new Date(m.start_at).getTime() - Date.now() < 14 * 86_400_000);
   const shownElsewhere = (a: ActionRow) => !!nextInterview && a.rule_key === `loop:prep:${nextInterview.event_id}`;
-  const queue = ranked.filter((r) => !fresh(r.a.id) && !shownElsewhere(r.a)).slice(0, FOCUS_DEPTH);
+  const pending = ranked.filter((r) => !fresh(r.a.id) && !shownElsewhere(r.a));
+  const queue = pending.slice(0, FOCUS_DEPTH);
   const waiting = ranked.filter((r) => fresh(r.a.id));
-  const rest = Math.max(0, due.length - waiting.length - 5);
+  // Everything due that isn't among the five shown at the top, counted by what it asks of you.
+  const rest = breakdown(pending.slice(FOCUS_VISIBLE).map((r) => r.a));
 
   const hour = new Date().getHours();
   const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const name = (() => { try { return loadProfile().name.split(" ")[0]; } catch { return ""; } })();
 
   const closing = get<{ n: number }>("SELECT count(*) n FROM opportunities WHERE status IN ('found','decide','ready') AND closes_on BETWEEN date('now') AND date('now', '+14 days')")!.n;
-  const late = waitingForReply().filter((w) => w.late && !w.reminded).length;
-  const week = get<{ n: number }>("SELECT count(*) n FROM actions WHERE status = 'open' AND max(due_at, coalesce(snoozed_until, '')) > $now AND max(due_at, coalesce(snoozed_until, '')) <= $week",
-    { now: nowIso(), week: new Date(Date.now() + 7 * 86_400_000).toISOString() })!.n;
+  const lateList = waitingForReply().filter((w) => w.late && !w.reminded);
+  const late = lateList.length;
+  const longest = lateList.reduce((m, w) => Math.max(m, w.days), 0);
+  const week = breakdown(upcomingActions(), new Date(), { upcoming: true });
+  const laterRow = (r: { count: number; text: string; detail: string | null; href: string; category?: string }) =>
+    `<a class="later-item" href="${esc(r.href)}"${r.category ? ` data-later-cat="${r.category}"` : ""}><span class="later-num num" data-later-n>${r.count}</span><span class="later-text"><span data-later-label>${esc(r.text.replace(/^\d+ /, ""))}</span>${r.detail ? `<span class="later-detail">${esc(r.detail)}</span>` : ""}</span>${icon("chevron")}</a>`;
+  const laterGroup = (id: string, title: string, rows: string[]) => rows.length
+    ? `<section class="vstack later-group" aria-labelledby="${id}"${id === "h-rest" ? " data-later-rest" : ""}><h2 id="${id}" class="later-title">${title}</h2><nav class="later" aria-label="${esc(title)}">${rows.join("")}</nav></section>` : "";
   const later = [
-    rest ? `<a class="later-item" href="/tasks"><span class="later-num num" data-later-rest>${rest}</span><span>more tasks, by type of work</span>${icon("chevron")}</a>` : "",
-    closing ? `<a class="later-item" href="/tasks#closing"><span class="later-num num">${closing}</span><span>${closing === 1 ? "role closes" : "roles close"} in the next 2 weeks</span>${icon("chevron")}</a>` : "",
-    late ? `<a class="later-item" href="/progress"><span class="later-num num">${late}</span><span>${late === 1 ? "application has" : "applications have"} had no reply for a long time</span>${icon("chevron")}</a>` : "",
-    week ? `<a class="later-item" href="/tasks#coming-up"><span class="later-num num">${week}</span><span>${week === 1 ? "task comes" : "tasks come"} up this week</span>${icon("chevron")}</a>` : "",
-  ].filter(Boolean).join("");
+    laterGroup("h-rest", "Also due now", rest.map(laterRow)),
+    laterGroup("h-week", "Later this week", week.map((r) => laterRow({ ...r, category: undefined }))),
+    laterGroup("h-dates", "Dates and silence", [
+      closing ? laterRow({ count: closing, text: `${closing} ${closing === 1 ? "application deadline" : "application deadlines"} in the next 2 weeks`, detail: closingDetail(), href: "/tasks#closing" }) : "",
+      late ? laterRow({ count: late, text: `${late} ${late === 1 ? "application has" : "applications have"} waited longer than usual for a reply`, detail: `The longest: ${plural(longest, "day")} since you applied. Follow up once, or close ${late === 1 ? "it" : "them"}.`, href: "/progress" }) : "",
+    ].filter(Boolean)),
+  ].join("");
 
   return page("Home · kindahired", `
 <div class="focus">
@@ -306,7 +328,7 @@ ${queue.length ? `<section aria-labelledby="h-now"><h2 id="h-now" class="sr">Do 
 </section>` : `<div class="panel">${emptyState("You are clear for now.", "")}</div>`}
 <section class="vstack section-stack" aria-labelledby="h-wait" data-waiting${waiting.length ? "" : " hidden"}><div class="section-title-row"><h2 id="h-wait" class="later-title">Opened, not confirmed yet</h2></div>
 <ul class="later waiting-list">${waiting.map((r) => waitingRow(r.a, opened.get(r.a.id)!)).join("")}</ul></section>
-${later ? `<section class="vstack section-stack" aria-labelledby="h-later"><h2 id="h-later" class="later-title">When you are done</h2><nav class="later" aria-label="Everything else">${later}</nav></section>` : ""}
+${later ? `<div class="vstack section-stack later-groups">${later}</div>` : ""}
 </div>`, { tab: "home", flash: q.get("flash"), meta: new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) });
 }
 
@@ -512,10 +534,13 @@ function list(q: URLSearchParams) {
       return `<a href="/list?status=${k}"${k === filter.key ? ` aria-current="page"` : ""}>${esc(f.label)} <span class="c">${counts[k]}</span></a>`;
     }).join("")}</nav>`;
 
+  // Roles still in play can be closed or checked several at a time.
+  const bulk = ["active", "all"].includes(filter.key) || !!source;
   const body = rows.map((o) => {
     const closes = closesLabel(o.closes_on);
     const packing = o.pack_status === "queued" || o.pack_status === "building";
     return `<tr data-row data-text="${esc(`${o.role} ${o.company} ${sourceLabel(o.source)}`.toLowerCase())}">
+${bulk ? `<td class="c-pick"><input class="pick-chk" type="checkbox" name="id" value="${o.id}" form="bulk" aria-label="${esc(`Select ${o.role} at ${o.company}`)}"></td>` : ""}
 <td class="c-role"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}</span></td>
 <td data-label="Status"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
 <td data-label="Fit">${fitBadge(o.fit_verdict)}</td>
@@ -525,10 +550,15 @@ function list(q: URLSearchParams) {
   }).join("");
 
   return page(`${heading} · kindahired`, `
-<div class="page-head"><div><h1>${esc(heading)}</h1><p aria-live="polite"><span class="num" data-filter-count>${rows.length}</span> ${source ? "roles" : `${esc(filter.label.toLowerCase())} role${rows.length === 1 ? "" : "s"}`}</p></div></div>
+<div class="page-head"><div><h1>${esc(heading)}</h1><p aria-live="polite"><span class="num" data-filter-count>${rows.length}</span> ${source ? "roles" : `${esc(filter.label.toLowerCase())} role${rows.length === 1 ? "" : "s"}`}</p></div>
+${canCheckAll ? `<form method="post" action="/roles/check-all"><button class="btn">${icon("refresh")}Check every posting now</button></form>` : ""}</div>
 <div class="filters">${tabs}
 <div class="search">${icon("search")}<label class="sr" for="role-q">Search roles</label><input id="role-q" type="search" placeholder="Search role or company  /" data-filter="tbody tr[data-row]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div></div>
-<div class="panel">${rows.length ? `<table class="stack-table"><thead><tr><th>Role</th><th>Status</th><th>Fit</th><th>Closes</th><th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
+${bulk && rows.length ? `<form id="bulk" class="bulk-bar" method="post" action="/roles/bulk" data-bulk><span class="bulk-count" data-bulk-count>Select roles to act on several at once</span>
+<button class="btn sm" name="op" value="check" disabled>Check if still open</button>
+<button class="btn sm" name="op" value="closed" disabled>Posting closed</button>
+<button class="btn quiet sm" name="op" value="drop" disabled>Drop</button></form>` : ""}
+<div class="panel">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th>Role</th><th>Status</th><th>Fit</th><th>Closes</th><th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
 <div data-filter-empty hidden>${emptyState("No roles match that search", "Try a company name or part of the title.")}</div>`
     : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>`,
     { tab: "roles" });
@@ -612,6 +642,19 @@ function roleNav(o: Opportunity, inParam: string | null): string {
   return `<div class="role-nav">${back}<nav class="pager" aria-label="Move between roles">${step(ids[at - 1], "Previous", "prev")}<span class="pager-at num">${at + 1} of ${ids.length}</span>${step(ids[at + 1], "Next", "next")}</nav></div>`;
 }
 
+/** Where the posting stands, in one line, for the role page. */
+function postingLine(o: Opportunity): string {
+  const when = o.posting_checked_at ? day(o.posting_checked_at) : null;
+  if (!postingLinks(o).length) return "No link that can be checked. If you know it closed, mark it closed.";
+  if (o.posting_state === "open") return `Still open when checked on ${when}`;
+  if (o.posting_state === "unknown") return `Couldn't tell from its link on ${when}`;
+  return "Not checked yet. It's checked once a day.";
+}
+
+let checkingAll = false;
+/** Set when the daemon gives the dashboard a way to check every posting. */
+let canCheckAll = false;
+
 function detail(id: number, q: URLSearchParams) {
   const o = getOpportunity(id);
   if (!o) return null;
@@ -634,6 +677,8 @@ function detail(id: number, q: URLSearchParams) {
       ? claudeButton(`/o/${o.id}/repack`, `${icon("refresh")}Prepare again`, `/o/${o.id}`, { variant: "quiet", confirm: "Prepare this application again? The fit read, resume and drafts are written again." })
       : isOpen ? claudeButton(`/o/${o.id}/build`, "Prepare my application", `/o/${o.id}`) : "",
     `<span class="spacer"></span>`,
+    !isClosed && o.status !== "offer" && postingLinks(o).length ? postButton(`/o/${o.id}/check`, "Check if still open", { variant: "quiet" }) : "",
+    !isClosed && o.status !== "offer" ? postButton(`/o/${o.id}/closed`, "Posting closed", { variant: "quiet", confirm: `Mark ${o.role} at ${o.company} as closed? ${isOpen ? "It leaves your list" : "The application is closed"} and its reminders stop.` }) : "",
     isClosed ? "" : postButton(`/o/${o.id}/drop`, "Drop role", { variant: "danger", confirm: `Drop ${o.role} at ${o.company}? Its reminders close too.` }),
   ].join("");
 
@@ -645,6 +690,7 @@ function detail(id: number, q: URLSearchParams) {
     ...(o.date_applied ? [["Applied", day(o.date_applied)] as [string, string]] : []),
     ...(o.who_can_apply ? [["Who can apply", esc(o.who_can_apply)] as [string, string]] : []),
     ...(o.hard_gate ? [["Could rule you out", esc(o.hard_gate)] as [string, string]] : []),
+    ...(!isClosed ? [["Posting", esc(postingLine(o))] as [string, string]] : []),
     ["Source", o.source_url ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(sourceLabel(o.source))}</a>` : esc(sourceLabel(o.source))],
     ["Added", day(o.created_at)],
   ];
@@ -1030,12 +1076,13 @@ function back(referer: string | undefined, flash: string) {
 }
 
 const ACTION_MSG: Record<string, string> = { done: "Marked as done.", drop: "Reminder removed.", snooze: "We will remind you tomorrow.", undo: "Back on your list." };
-const OPP_MSG: Record<string, string> = { research: "Researching who's hiring. Reload in a few minutes.", remind: "The reminder is back on your list.", applied: "Marked as applied. Follow-up reminders start now.", drop: "Role dropped.", repack: "Preparing your application again. It arrives in a few minutes.", build: "Preparing your application. It arrives in a few minutes." };
+const OPP_MSG: Record<string, string> = { closed: "Marked as closed. It's off your list and its reminders stopped.", research: "Researching who's hiring. Reload in a few minutes.", remind: "The reminder is back on your list.", applied: "Marked as applied. Follow-up reminders start now.", drop: "Role dropped.", repack: "Preparing your application again. It arrives in a few minutes.", build: "Preparing your application. It arrives in a few minutes." };
 const OUTREACH_MSG: Record<string, string> = { note_sent: "Marked note sent.", dm_sent: "Marked DM sent.", replied: "Marked as replied.", skipped: "Skipped.", conversation: "Marked as in conversation." };
 
 let warnedNoSecret = false;
 
 export function startServer(port = env.port, hooks?: Hooks) {
+  canCheckAll = !!hooks?.checkAll;
   setShellPort(port);
   setNavCounts(() => ({
     pending: dueActions().filter((a) => dueLabel(a.due_at).tone === "danger").length,
@@ -1113,6 +1160,14 @@ export function startServer(port = env.port, hooks?: Hooks) {
           else if (verb === "repack") updateOpportunity(id, { pack_status: "queued" }, { byUser: true });
           else if (verb === "build") updateOpportunity(id, { pack_status: "approved", status: "found" }, { byUser: true });
           else if (verb === "remind") remindAgain(id);
+          else if (verb === "closed") markPostingClosed(id);
+          else if (verb === "check") {
+            const r = await checkPostings({ ids: [id], force: true });
+            const now = getOpportunity(id);
+            msg = now?.posting_state === "closed" ? `The posting has closed (${r.closed[0]?.reason ?? "gone from the site"}). ${r.closed[0]?.applied ? "Your application stays as it is." : "It's off your list."}`
+              : now?.posting_state === "open" ? "The posting is still open."
+              : r.checked ? "The posting couldn't be checked from its link. If you know it's closed, mark it closed." : "There's no link to check.";
+          }
           else if (verb === "followup") {
             const opp = getOpportunity(id);
             const today = nowIso().slice(0, 10);
@@ -1130,7 +1185,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
               void hooks.research(id).catch(() => false).finally(() => researchingRoles.delete(id));
             }
           }
-          msg = OPP_MSG[verb] ?? "";
+          msg ||= OPP_MSG[verb] ?? "";
         } else if (scope === "r" && ["note_sent", "dm_sent", "replied", "skipped", "conversation"].includes(verb)) {
           run(`UPDATE outreach SET status = $s,
                  sent_at = CASE WHEN $s IN ('note_sent','dm_sent') THEN $now ELSE sent_at END,
@@ -1267,6 +1322,32 @@ export function startServer(port = env.port, hooks?: Hooks) {
         const n = clearStaleDrafts();
         const msg = n ? `${plural(n, "old draft")} removed.` : "No old drafts to remove.";
         if (inline) return json(200, { ok: true, message: msg, reload: true });
+        return redirect(back(req.headers.referer, msg));
+      }
+      if (req.method === "POST" && url.pathname === "/roles/check-all") {
+        if (hooks?.checkAll && !checkingAll) {
+          checkingAll = true;
+          void hooks.checkAll().catch(() => {}).finally(() => { checkingAll = false; });
+        }
+        return redirect(back(req.headers.referer, "Checking every posting now. Closed ones leave your list as they're found; Telegram gets the summary."));
+      }
+      if (req.method === "POST" && url.pathname === "/roles/bulk") {
+        const form = await body(req);
+        const ids = form.getAll("id").map(Number).filter((n) => n > 0).slice(0, 200);
+        const op = form.get("op");
+        let msg = "Pick at least one role first.";
+        if (ids.length && op === "closed") {
+          for (const id of ids) markPostingClosed(id);
+          msg = `${plural(ids.length, "role")} marked as closed. Their reminders stopped.`;
+        } else if (ids.length && op === "drop") {
+          for (const id of ids) updateOpportunity(id, { status: "dropped" }, { byUser: true });
+          msg = `${plural(ids.length, "role")} dropped.`;
+        } else if (ids.length && op === "check") {
+          const r = await checkPostings({ ids, force: true });
+          const closed = r.closed.length;
+          msg = `Checked ${plural(r.checked, "posting")}. ${closed ? `${closed} had closed and left your list.` : "None had closed."}${r.checked < ids.length ? ` ${ids.length - r.checked} had no link to check.` : ""}`;
+        }
+        reconcileActions();
         return redirect(back(req.headers.referer, msg));
       }
       if (url.pathname === "/list") return htmlOut(list(url.searchParams));
