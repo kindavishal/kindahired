@@ -372,9 +372,10 @@ function lifecycleSection(l: LifecycleInsight, peopleCount: number): string {
   const top = l.stages[0].count;
   const stages = `<ol class="funnel">${l.stages.map((s, i) => {
     const prev = i ? l.stages[i - 1].count : 0;
-    return `<li><div class="f-row"><span class="f-label">${esc(s.label)}</span><span class="f-num">${s.count}${i ? `<span class="muted"> · ${rate(s.count, prev)} of previous</span>` : ""}</span></div>
+    return `<li><div class="f-row"><span class="f-label">${esc(s.label)}</span><span class="f-num">${s.count}${i ? `<span class="muted"> · ${s.count <= prev ? `${rate(s.count, prev)} of previous` : `${rate(s.count, top)} of found`}</span>` : ""}</span></div>
 <div class="f-track"><div class="f-bar" style="width:${top ? Math.max(s.count ? 1 : 0, pct(s.count, top)) : 0}%"></div></div></li>`;
   }).join("")}</ol>
+<p class="sub note">Some roles skip a stage (an application from the tracker sheet has no pack), so a stage can be bigger than the one before it.</p>
 <p class="sub note">Ended: ${l.ends.rejected} rejected · ${l.ends.dropped} dropped by the person · ${l.ends.skipped} skipped by the automation</p>`;
   const timings = `<table><thead><tr><th>Step</th><th class="num">Median</th><th class="num">Slowest quarter</th><th class="num">Roles</th></tr></thead><tbody>${l.timings.map((t) =>
     `<tr><td>${esc(t.label)}</td><td class="num">${hours(t.median)}</td><td class="num">${t.p75 === null ? "–" : `over ${hours(t.p75)}`}</td><td class="num">${t.count}</td></tr>`).join("")}</tbody></table>`;

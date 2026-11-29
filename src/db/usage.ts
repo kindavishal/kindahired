@@ -5,7 +5,7 @@ import { all, db, get, run } from "./index.ts";
  * Which features a person uses, counted per day and channel. Only the feature's name is kept,
  * never which role, page or person it was used on. The dashboard counts here as it serves each
  * request; the desktop app sends its menu clicks in batches (POST /worker/usage); Telegram button taps were already logged as `telegram.button` events (their code, such
- * as `o:build:12`), so those are read from the event log, which also gives them history.
+ * as `o:build:12`, is the event's ref), so those are read from the event log, which also gives them history.
  */
 
 export type Channel = "dashboard" | "telegram" | "desktop";
@@ -176,7 +176,7 @@ export function usageSince(since: string): UsageRow[] {
     "SELECT feature, channel, sum(n) AS n, max(day) AS last FROM feature_usage WHERE day >= $day GROUP BY feature, channel", { day: since.slice(0, 10) })) {
     add(r.feature, r.channel, Number(r.n), r.last);
   }
-  for (const r of all<{ code: string | null; at: string }>("SELECT detail AS code, at FROM events WHERE kind = 'telegram.button' AND at >= $since", { since })) {
+  for (const r of all<{ code: string | null; at: string }>("SELECT coalesce(ref, detail) AS code, at FROM events WHERE kind = 'telegram.button' AND at >= $since", { since })) {
     if (r.code) add(buttonFeature(r.code), "telegram", 1, r.at.slice(0, 10));
   }
   return [...rows.values()];

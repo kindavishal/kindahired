@@ -115,7 +115,8 @@ test("usage merges dashboard counts with Telegram taps from the event log", () =
   recordUse("pack.build", "dashboard");
   recordUse("pack.build", "dashboard");
   recordUse("view.home", "dashboard");
-  logEvent("telegram.button", null, "o:build:7");
+  // As handleIncoming logs it: the button code is the ref.
+  logEvent("telegram.button", "o:build:7");
   const rows = usageSince(new Date(Date.now() - 30 * D).toISOString());
   const build = rows.filter((r) => r.feature === "pack.build");
   assert.deepEqual(build.map((r) => [r.channel, r.n]).sort(), [["dashboard", 2], ["telegram", 1]]);
