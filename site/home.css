@@ -125,8 +125,6 @@
 /* ---------- Platforms strip ---------- */
 .platforms { padding: 80px 24px 0; }
 .platforms-h { text-align: center; font-size: 15px; color: var(--ink-2); }
-.logos { list-style: none; margin: 24px auto 0; padding-block: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 48px; }
-.logos li { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
 
 /* ---------- Problem to solution ---------- */
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 64px; align-items: start; }
@@ -453,8 +451,6 @@
   .ping-float { align-self: stretch; max-width: none; }
   .app-detail .thread-head, .app-detail .thread-items li, .app-detail .next { padding-inline: 16px; }
   .platforms { padding-top: 64px; }
-  .logos { gap: 16px 28px; }
-  .logos li { font-size: 15px; }
   .h2 { font-size: 34px; }
   .scene-box { height: 420px; }
   .scene { padding: 20px; }
@@ -479,7 +475,6 @@
 /* ---------- Round 2 polish ---------- */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .platforms { padding-top: 72px; }
-.logos { margin-top: 0; }
 .h2 .ln { display: inline-block; }
 .tile h3, .brain small, .pipe-col > p { text-wrap: balance; }
 /* Tools pipeline: every column has a card, cards stretch to one height, captions share a baseline. */
@@ -493,33 +488,14 @@
 .term { overflow-x: auto; text-overflow: clip; scrollbar-width: none; }
 @media (max-width: 900px) {
   .get-c .get-grid { grid-template-columns: minmax(0, 1fr); }
-  .logos { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; gap: 16px 40px; }
 }
 @media (max-width: 720px) {
   .closing-in .row .btn, .get-card .row .btn { flex: 1 1 100%; }
-  .logos { gap: 16px 24px; }
 }
 
-/* Official platform lockups: shown as supplied, never paired with our own text. */
-.logos { align-items: center; gap: 20px 56px; }
-.logos li { display: flex; align-items: center; }
-.logos img { display: block; width: auto; }
-.logos img[alt="Gmail"] { height: 32px; }
-.logos img[alt="LinkedIn"], .logos img[alt="Greenhouse"], .logos img[alt="Indeed"] { height: 26px; }
-.logos img[alt="X"] { height: 24px; }
-.logos img[alt="Wellfound"] { height: 17px; }
 @media (prefers-color-scheme: dark) {
-  /* Lockups are full-colour artwork for light backgrounds: give them a light plate. */
-  .logos { background: #fafafa; border-radius: 20px; padding: 20px 32px; max-width: 1100px; }
+  /* Small full-colour source icons (Gmail, Greenhouse…) keep a light plate in dark mode. */
   .src, .pipe-logos li, .tok-src { background: #fafafa; }
-}
-@media (max-width: 900px) { .logos { gap: 20px 36px; } }
-@media (max-width: 720px) {
-  .logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px 28px; padding-inline: 16px; }
-  .logos img[alt="Gmail"] { height: 26px; }
-  .logos img[alt="LinkedIn"], .logos img[alt="Greenhouse"], .logos img[alt="Indeed"] { height: 21px; }
-  .logos img[alt="X"] { height: 20px; }
-  .logos img[alt="Wellfound"] { height: 14px; }
 }
 
 /* ---------- Step tabs: one panel. Tabs on top, the visual beneath, its sentence under the visual. ---------- */

@@ -45,6 +45,21 @@
     })
     .catch(() => { /* the button keeps pointing at the releases page */ });
 
+  // ---------- Shared with the search (look.js) ----------
+  // Ask for early access. Resolves when the hub has the request; throws with a sentence to show.
+  window.khHub = hub;
+  window.khAsk = async (data) => {
+    let res;
+    try {
+      res = await fetch(`${hub}/early-access`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+    } catch {
+      throw new Error("Couldn't reach kindahired. Check your connection and try again.");
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Try again in a minute.");
+    setTimeout(refresh, 1500);
+  };
+
   // ---------- Early access ----------
   const form = document.getElementById("ask");
   const note = form.querySelector(".form-note");
@@ -66,9 +81,7 @@
     button.disabled = true;
     say("Sending…");
     try {
-      const res = await fetch(`${hub}/early-access`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Try again in a minute.");
+      await window.khAsk(data);
       const done = document.createElement("div");
       done.className = "get-done";
       const h = document.createElement("h3");
@@ -80,7 +93,7 @@
       form.replaceChildren(done);
     } catch (err) {
       button.disabled = false;
-      say(err instanceof TypeError ? "Couldn't reach kindahired. Check your connection and try again." : err.message, true);
+      say(err.message, true);
     }
   });
 
@@ -102,6 +115,8 @@
   const line = (...parts) => { const s = document.createElement("span"); s.append(...parts); return s; };
   const render = ({ waitlist, seatsLeft }) => {
     if (!Number.isFinite(waitlist)) return;
+    window.khStats = { waitlist, seatsLeft };
+    document.dispatchEvent(new CustomEvent("kh:stats", { detail: window.khStats }));
     const seats = Number.isFinite(seatsLeft) ? seatsLeft : null;
     const people = waitlist === 1 ? " person" : " people";
     if (slots.announce) {
@@ -124,10 +139,10 @@
       slots.get.hidden = false;
     }
   };
-  const refresh = () => fetch(`${hub}/early-access/stats`, { cache: "no-store" })
+  function refresh() { return fetch(`${hub}/early-access/stats`, { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .then((c) => c && render(c))
-    .catch(() => { /* keep the plain wording */ });
+    .catch(() => { /* keep the plain wording */ }); }
   refresh();
   setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30_000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
@@ -136,6 +151,4 @@
   document.querySelector("[data-join]")?.addEventListener("click", () => {
     setTimeout(() => form.querySelector('input[name="email"]')?.focus({ preventScroll: true }), 600);
   });
-  // Someone who just joined sees the count go up.
-  form.addEventListener("submit", () => setTimeout(refresh, 1500));
 })();

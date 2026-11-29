@@ -21,7 +21,7 @@ import { realDeps, type ProvisionDeps } from "./provision.ts";
  *   POST /telegram/webhook                  Telegram's webhook (checks the secret header)
  *   POST /relay/bot<relaySecret>/<method>   the Bot API stand-in, for engines on this machine
  *   POST /relay/bot<relaySecret>/jhLinkCode a one-time code and t.me link for linking a chat
- *   POST /early-access, GET /early-access/stats, /admin...           early access and the operator's page (early-access-routes.ts)
+ *   POST /early-access, GET /early-access/stats and /peek, /admin...           early access and the operator's page (early-access-routes.ts)
  */
 
 export interface RouterOptions {
@@ -270,6 +270,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
       if (url.pathname === "/healthz") { res.writeHead(200); return res.end("ok"); }
       if (url.pathname === "/early-access") return await ea.publicRoute(req, res);
       if (url.pathname === "/early-access/stats") return ea.statsRoute(req, res);
+      if (url.pathname === "/early-access/peek") return await ea.peekRoute(req, res, url);
       if (url.pathname.startsWith("/early-access/")) return await ea.internalRoute(req, res, url);
       if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return await ea.adminRoute(req, res, url);
       res.writeHead(404);
@@ -308,7 +309,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
 
 /**
  * Loads `<JH_HUB_DIR>/.env` and `<JH_HUB_DIR>/hub.env` when they exist, without overriding variables
- * already set. hub.env holds the early-access settings (ADMIN_EMAILS, EARLY_ACCESS_SEATS, Cloudflare, SMTP) and the
+ * already set. hub.env holds the early-access settings (ADMIN_EMAILS, EARLY_ACCESS_SEATS to override the seat count, Cloudflare, SMTP) and the
  * gateway secret the admin page checks.
  */
 export function loadHubEnv() {

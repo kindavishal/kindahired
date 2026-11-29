@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { addRequest, initRequests, personIdFor, recordDecision, requestCounts, validateRequest } from "../src/hub/early-access.ts";
+import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
+import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
 import { inviteText, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
@@ -140,16 +141,25 @@ test("a request is stored once and the operator gets Approve and Decline in Tele
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 1);
 });
 
-test("the landing page's counts: the waitlist, and seats left once a round size is set", () => {
+test("the waitlist counts only requests still waiting for a decision", () => {
   const db = new DatabaseSync(":memory:");
   initRequests(db);
   for (const name of ["a", "b", "c"]) addRequest(db, { email: `${name}@example.com`, linkedin: "https://www.linkedin.com/in/x", ip: name });
   recordDecision(db, 1, { status: "approved" });
   recordDecision(db, 2, { status: "declined" });
-  assert.deepEqual(requestCounts(db, null), { waitlist: 1, seatsLeft: null });
-  assert.deepEqual(requestCounts(db, 10), { waitlist: 1, seatsLeft: 9 });
-  assert.deepEqual(requestCounts(db, 0), { waitlist: 1, seatsLeft: 0 });
+  assert.equal(waitlistCount(db), 1);
   db.close();
+});
+
+test("seats: the smaller of Google's 100-person cap and what memory fits, unless overridden", () => {
+  const GB = 1024 ** 3;
+  assert.equal(machineCapacity(24 * GB), 61);
+  assert.equal(hubCapacity({}, 24 * GB), 61);
+  assert.equal(hubCapacity({}, 64 * GB), 100);
+  assert.equal(hubCapacity({ EARLY_ACCESS_SEATS: "20" }, 64 * GB), 20);
+  assert.equal(hubCapacity({ EARLY_ACCESS_SEATS: "junk" }, 8 * GB), 20);
+  assert.equal(seatsLeft(61, 3), 58);
+  assert.equal(seatsLeft(2, 3), 0);
 });
 
 test("GET /early-access/stats: public counts, nothing about anyone", async () => {
@@ -157,7 +167,10 @@ test("GET /early-access/stats: public counts, nothing about anyone", async () =>
   const res = await fetch(`${base}/early-access/stats`, { headers: { origin: "https://anywhere.example" } });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
-  assert.deepEqual(await res.json(), { waitlist: 1, seatsLeft: null });
+  const body = await res.json();
+  assert.equal(body.waitlist, 1);
+  // Two people have accounts in this hub (boss and ana).
+  assert.equal(body.seatsLeft, hubCapacity({}) - 2);
   assert.equal((await fetch(`${base}/early-access/stats`, { method: "POST" })).status, 405);
 });
 

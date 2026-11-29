@@ -2,7 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
-import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, requestCounts, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
+import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
+import { hubCapacity, seatsLeft } from "./capacity.ts";
+import { peekService } from "./peek.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
 import type { EngineStats } from "../worker/stats.ts";
@@ -10,6 +12,7 @@ import type { EngineStats } from "../worker/stats.ts";
 /**
  * The router's early-access and admin routes:
  *   POST /early-access                     the landing page's form (public; CORS for the landing page)
+ *   GET  /early-access/peek?q=…            the landing page's search: a quick look at a company or job link (public)
  *   GET  /early-access/stats               seats left and the waitlist size, for the landing page (public)
  *   GET  /early-access/status              where a signed-in email's request stands (gateway only)
  *   POST /early-access/verified            a request from someone signed in (gateway only)
@@ -186,13 +189,29 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     reply(200, { ok: true });
   }
 
+  /** GET /early-access/peek?q=: what the landing page's search shows. Job boards' public data only. */
+  const peeker = peekService();
+  async function peekRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); return void res.end(); }
+    if (req.method !== "GET") { res.writeHead(405, cors); return void res.end(); }
+    const ip = String(req.headers["cf-connecting-ip"] ?? req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+    const answer = await peeker.ask(url.searchParams.get("q") ?? "", ip);
+    if (answer === "slow down") {
+      res.writeHead(429, { "content-type": "application/json", ...cors });
+      return void res.end(JSON.stringify({ error: "That's a lot of searches. Try again in a minute." }));
+    }
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=300", ...cors });
+    res.end(JSON.stringify(answer));
+  }
+
   /** GET /early-access/stats: two counts, nothing about anyone. Cached briefly, readable from any page. */
   function statsRoute(req: http.IncomingMessage, res: http.ServerResponse): void {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET" };
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return void res.end(); }
     if (req.method !== "GET") { res.writeHead(405, cors); return void res.end(); }
-    const raw = Number.parseInt(env.EARLY_ACCESS_SEATS ?? "", 10);
-    const counts = requestCounts(ctx.db, Number.isFinite(raw) && raw >= 0 ? raw : null);
+    // Seats: what this hub can hold (capacity.ts) minus everyone who already has an account.
+    const counts = { waitlist: waitlistCount(ctx.db), seatsLeft: seatsLeft(hubCapacity(env), loadPeople(ctx.dir).length) };
     res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=15", ...cors });
     res.end(JSON.stringify(counts));
   }
@@ -261,5 +280,5 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     res.end(adminPage({ requests, people, flash: url.searchParams.get("flash") ?? undefined }));
   }
 
-  return { publicRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };
+  return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };
 }
