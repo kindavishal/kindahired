@@ -21,6 +21,7 @@ import { monthlyBudget, spentThisMonth, xConfigured } from "./sources/x.ts";
 import { LinkedInUnavailable } from "./sources/linkedin.ts";
 import { checkPostings, tidyStaleRoles, type CheckSummary } from "./pipeline/liveness.ts";
 import { syncLinkedInMessages } from "./pipeline/dms.ts";
+import { reviewConversations } from "./pipeline/review.ts";
 import { researchHiring, rolesNeedingResearch } from "./pipeline/hiring.ts";
 import { calendarReady, syncCalendar } from "./pipeline/interviews.ts";
 import { addCompany, autoAddCompanies, BOARD_LABEL, describeCompanyScan, dueCompanies, getCompany, parseCompanyLines, scanCompany, type CompanyScan } from "./pipeline/companies.ts";
@@ -244,6 +245,11 @@ export async function linkedinMessagesTick() {
   if (!existsSync(PATHS.browserProfile)) return null;
   try {
     const r = await syncLinkedInMessages(loadProfile().name);
+    // Roles with new LinkedIn messages get their whole conversation, email included, re-read.
+    if (r.roles.length) {
+      const changed = await reviewConversations(r.roles);
+      if (changed.length) logEvent("status.corrected", null, changed);
+    }
     if (r.needsReply && telegramReady()) await sendUrgentPings();
     return r.opened ? r : null;
   } catch (err) {

@@ -630,6 +630,11 @@ code{font:var(--t-xs)/1 var(--mono);padding:2px 4px;border-radius:var(--r-xs);ba
 .tl-dot{position:absolute;left:0;top:5px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--chart-strong)}
 .tl-dot.later{border-color:var(--chart-mid)}
 .tl-date{display:block;font-size:var(--t-xs);color:var(--ink-3)}
+.convo-summary{padding:var(--s5);display:grid;gap:var(--s4)}
+.convo-headline{font-weight:600;font-size:var(--t-lg);line-height:24px;max-width:68ch}
+.convo-moments{padding-top:var(--s1)}
+.convo-threads{margin-top:var(--s4)}
+.convo-threads>.panel{margin-top:var(--s3)}
 
 /* charts */
 .meter{display:block;height:8px;border-radius:var(--r-full);background:var(--chart-track)}

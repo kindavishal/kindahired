@@ -40,6 +40,8 @@ export interface Opportunity {
   hiring_brief: string | null;
   hiring_brief_at: string | null;
   company_category: string | null;
+  conversation_summary: string | null;
+  conversation_summary_at: string | null;
   created_at: string;
   updated_at: string;
 }

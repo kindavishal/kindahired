@@ -16,6 +16,7 @@ import { breakdown, categoryOf, upcomingActions } from "../loops/breakdown.ts";
 import { DEFAULT_TIMERS, getTimers, resetTimers, setTimers, TIMER_SPECS, type TimerKey } from "../loops/timers.ts";
 import { NOT_A_POSTING } from "../notify/messages.ts";
 import { rebuildResume } from "../pipeline/pack.ts";
+import { conversationSummary } from "../pipeline/review.ts";
 import { applyEdits, blanksIn, type Edits } from "../resume/edit.ts";
 import { renderResumePdf, resumeHtml } from "../resume/render.ts";
 import type { Resume } from "../resume/schema.ts";
@@ -699,6 +700,28 @@ function postingLine(o: Opportunity): string {
   return "Not checked yet. It's checked once a day.";
 }
 
+const CHANNEL_LABEL: Record<string, string> = { email: "Email", linkedin: "LinkedIn", x: "X", calendar: "Calendar" };
+
+/**
+ * The role's conversations: one summary across every channel (what happened, who owes what,
+ * the turning points), then the threads themselves folded underneath.
+ */
+function conversationSection(o: Opportunity, threads: { channel: string; subject: string; last_from: string; last_message_at: string; last_snippet: string }[]): string {
+  if (!threads.length) return "";
+  const list = `<ul class="list">${threads.map((t) => `<li class="item"><div class="item-main"><span class="item-title">${esc(t.subject)}</span>
+<p class="item-detail clamp">${esc(t.last_snippet)}</p><div class="item-meta"><span>${CHANNEL_LABEL[t.channel] ?? "Email"}</span><span>${t.last_from === "me" ? "You wrote last" : "They wrote last"}</span><span>${day(t.last_message_at)}</span></div></div></li>`).join("")}</ul>`;
+  const s = conversationSummary(o);
+  const channels = [...new Set(threads.map((t) => CHANNEL_LABEL[t.channel] ?? "Email"))];
+  const head = `<div class="section-head"><h2>Conversation</h2><span class="count">${threads.length} thread${threads.length === 1 ? "" : "s"} · ${esc(channels.join(", "))}</span></div>`;
+  if (!s) return `<section class="block" id="conversation">${head}<div class="panel">${list}</div><p class="small muted" style="margin-top:8px">A summary of the whole conversation is written the next time your messages are read.</p></section>`;
+  const moments = s.moments.length ? `<ol class="timeline convo-moments">${s.moments.map((m, i) => `<li class="tl-item"><span class="tl-dot${i < s.moments.length - 1 ? " later" : ""}"></span><span class="tl-date">${esc(day(m.date))} · ${esc(CHANNEL_LABEL[m.channel] ?? m.channel)}</span><span class="mini-title">${esc(m.what)}</span></li>`).join("")}</ol>` : "";
+  return `<section class="block" id="conversation">${head}
+<div class="panel convo-summary"><p class="convo-headline">${esc(s.headline)}</p><p class="prose">${esc(s.story)}</p>
+${s.waiting_on ? `<div class="callout accent"><p><b>Waiting on:</b> ${esc(s.waiting_on)}</p></div>` : ""}${moments}
+<p class="small muted">Read across ${esc(channels.join(" and "))}, up to the message of ${esc(day(o.conversation_summary_at!))}.</p></div>
+<details class="fold convo-threads"><summary>Threads <span class="count num">${threads.length}</span></summary><div class="panel">${list}</div></details></section>`;
+}
+
 let checkingAll = false;
 /** Set when the daemon gives the dashboard a way to check every posting. */
 let canCheckAll = false;
@@ -792,8 +815,7 @@ ${r.reply ? `<div class="callout" style="margin-top:14px"><b>Their reply:</b> ${
     copyBlock("Form answers", o.form_answers),
     `<section class="block" id="people"><div class="section-head"><h2>People to contact</h2><span class="count num">${people.length}</span></div>
 <div class="panel">${people.length ? `<ul class="list">${peopleHtml}</ul>` : emptyState("No one to contact yet", o.pack_status === "ready" ? "kindahired didn't find anyone worth contacting for this role." : "People to contact come with your prepared application.")}</div></section>`,
-    threads.length ? `<section class="block"><div class="section-head"><h2>Conversations</h2><span class="count num">${threads.length}</span></div><div class="panel"><ul class="list">${threads.map((t) => `<li class="item"><div class="item-main"><span class="item-title">${esc(t.subject)}</span>
-<p class="item-detail clamp">${esc(t.last_snippet)}</p><div class="item-meta"><span>${t.channel === "linkedin" ? "LinkedIn" : t.channel === "x" ? "X" : "Email"}</span><span>${t.last_from === "me" ? "You wrote last" : "They wrote last"}</span><span>${day(t.last_message_at)}</span></div></div></li>`).join("")}</ul></div></section>` : "",
+    conversationSection(o, threads),
     fold("Job description", o.jd_text),
     fold("About the company", o.company_brief),
   ].filter(Boolean).join("");
