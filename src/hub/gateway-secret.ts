@@ -19,3 +19,13 @@ export function fromGateway(req: IncomingMessage, secret = gatewaySecret()): boo
   const hash = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(hash(got), hash(secret));
 }
+
+/**
+ * Set by the gateway on a request it let through with the Android app's sign-in token (a bearer
+ * token, never a cookie), after removing any copy a client sent. The engine answers /api/mobile/*
+ * only with it. A browser can't send a custom header to another site without a preflight the
+ * engine never answers, so a web page can't forge one either.
+ */
+export const MOBILE_HEADER = "x-kindahired-mobile";
+
+export const fromMobileApp = (req: IncomingMessage): boolean => req.headers[MOBILE_HEADER] === "1";

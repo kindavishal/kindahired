@@ -173,7 +173,7 @@ export async function sendMatchList(ids: number[]) {
 
 const FILL = /\[FILL IN[^\]]*\]/gi;
 
-function applicationText(o: Opportunity): { text: string; questions: string[] } {
+export function applicationText(o: Opportunity): { text: string; questions: string[] } {
   const questions = [...`${o.cover_note ?? ""}\n${o.form_answers ?? ""}`.matchAll(FILL)].map((m) => m[0].replace(/^\[FILL IN:?\s*|\]$/gi, "") || "Your answer");
   const text = [
     `<b>Application</b> · ${html(o.company)}`,
@@ -537,7 +537,13 @@ export async function sendCompanies(messageId?: number) {
   else await send(text, companyButtons(list), { silent: true });
 }
 
-export async function handleIncoming(msg: Incoming, hooks: Hooks) {
+let registeredHooks: Hooks | null = null;
+/** The daemon registers the bot's hooks once, so the app's API can run the same handler. */
+export const setMessageHooks = (h: Hooks) => { registeredHooks = h; };
+export const messageHooks = () => registeredHooks;
+
+/** Handles a typed message or a button tap. For a tap, returns the short reply shown to the person. */
+export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<string | undefined> {
   if (msg.kind === "button") {
     const [scope, verb, idText] = msg.text.split(":");
     const id = Number(idText);
@@ -725,8 +731,8 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
     }
     reconcileActions();
     if (msg.callbackId) await ackButton(msg.callbackId, reply);
-    logEvent("telegram.button", msg.text);
-    return;
+    logEvent(msg.chatId === "app" ? "app.button" : "telegram.button", msg.text);
+    return reply;
   }
 
   const text = msg.text.trim();
@@ -734,10 +740,10 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
   const fillFor = msg.replyTo ? kvGet(`fill:${msg.replyTo}`) : undefined;
   const feature = telegramTextFeature(text, Boolean(fillFor));
   if (feature) recordUse(feature, "telegram");
-  if (fillFor) return fillIn(Number(fillFor), text);
+  if (fillFor) { await fillIn(Number(fillFor), text); return; }
 
-  if (text === "/today" || text === "/start") return sendDigest();
-  if (/^\/tidy\b/.test(text)) return sendTidy();
+  if (text === "/today" || text === "/start") { await sendDigest(); return; }
+  if (/^\/tidy\b/.test(text)) { await sendTidy(); return; }
   if (/^\/check\b/.test(text)) {
     if (!hooks.checkAll) return void await send("Checking postings isn't available here.", undefined, { silent: true });
     await send("Checking every posting still on your list. This takes a minute or two.", undefined, { silent: true, replyTo: msg.messageId });
@@ -746,8 +752,8 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
       : `Checked ${r.checked} posting${r.checked === 1 ? "" : "s"}. ${r.closed.length ? `${r.closed.length} had closed (listed above).` : "None had closed."}\nRoles with no link that can be checked stay until you close them: send /tidy.`, undefined, { silent: true });
     return;
   }
-  if (/^\/sources\b/.test(text)) return sendSources();
-  if (/^\/companies\b/.test(text)) return sendCompanies();
+  if (/^\/sources\b/.test(text)) { await sendSources(); return; }
+  if (/^\/companies\b/.test(text)) { await sendCompanies(); return; }
   const company = text.match(/^\/company(?:@\w+)?\s*([\s\S]*)$/);
   if (company) {
     if (!company[1].trim() || !hooks.addCompanies) {
@@ -769,7 +775,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
     await send(html(r.text), r.id ? [[{ text: "All watched pages", data: `s:list:${r.id}` }]] : undefined, { silent: true, replyTo: msg.messageId });
     return;
   }
-  if (/^\/x(@\w+)?$/.test(text)) return sendXStatus();
+  if (/^\/x(@\w+)?$/.test(text)) { await sendXStatus(); return; }
   const follow = text.match(/^\/x(un)?follow(?:@\w+)?\s+(\S+)/);
   if (follow) {
     try {
@@ -807,7 +813,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks) {
   // Answers to an application's questions, sent as a plain message.
   if (!text.startsWith("/")) {
     const open = openFills();
-    if (open.length === 1) return fillIn(open[0], text);
+    if (open.length === 1) { await fillIn(open[0], text); return; }
     if (open.length > 1) {
       const n = Number(kvGet("filltext.next") ?? 1);
       kvSet("filltext.next", String(n + 1));

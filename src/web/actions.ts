@@ -6,8 +6,8 @@
  * while it waits for that signal.
  */
 
-import { all, get, logEvent, run } from "../db/index.ts";
-import type { ActionRow } from "../loops/engine.ts";
+import { all, get, logEvent, nowIso, run } from "../db/index.ts";
+import { completeAction, reconcileActions, type ActionRow } from "../loops/engine.ts";
 
 export type Direct = {
   label: string;
@@ -124,3 +124,20 @@ export function openedTasks(): Map<number, string> {
 export const markOpened = (id: number) => logEvent("action.opened", id);
 export const clearOpened = (id: number) => run("DELETE FROM events WHERE kind = 'action.opened' AND ref = $id", { id: String(id) });
 export const isTask = (id: number) => !!get<{ id: number }>("SELECT id FROM actions WHERE id = $id", { id });
+
+/**
+ * A task's main button was used. It's set aside under "Waiting to confirm" until the sync sees it
+ * done; a LinkedIn connection note counts as sent at once (LinkedIn shows nothing until they accept).
+ */
+export function openTask(id: number): { counted: boolean; message: string } {
+  markOpened(id);
+  const task = get<ActionRow>("SELECT * FROM actions WHERE id = $id", { id });
+  const d = task ? directActions([task]).get(id) : undefined;
+  if (task && d?.countsOnOpen) {
+    if (task.outreach_id) run("UPDATE outreach SET status = 'note_sent', sent_at = coalesce(sent_at, $now) WHERE id = $o AND status = 'drafted'", { now: nowIso(), o: task.outreach_id });
+    else completeAction(id, "done");
+    reconcileActions();
+    return { counted: true, message: "Counted as sent. You will see when they accept." };
+  }
+  return { counted: false, message: "Opened. It clears on its own once it is seen to be done." };
+}
