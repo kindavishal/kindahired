@@ -282,6 +282,8 @@ const ADDED_COLUMNS = [
   "ALTER TABLE contacts ADD COLUMN stay_in_touch INTEGER",
   // When a LinkedIn connection note was accepted (the conversation appeared in my inbox).
   "ALTER TABLE outreach ADD COLUMN accepted_at TEXT",
+  // What kind of company the role is at (src/pipeline/categories.ts). Null until the posting is read.
+  "ALTER TABLE opportunities ADD COLUMN company_category TEXT",
 ];
 function migrate(d: DatabaseSync) {
   for (const sql of ADDED_COLUMNS) {

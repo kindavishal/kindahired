@@ -26,6 +26,7 @@ import { connectX, monthlyBudget, spentThisMonth, xConfigured, xUserConnected } 
 import { creditsUsed, firecrawlAvailable, monthlyCredits } from "./sources/firecrawl.ts";
 import { followAccount, readThreadLink, scanX, unfollowAccount, xStatus } from "./pipeline/x.ts";
 import { startServer } from "./web/server.ts";
+import { categorizeRoles } from "./pipeline/categories.ts";
 
 const [cmd = "help", ...args] = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -186,6 +187,7 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     await runSummaries();
   }],
   unwatch: ["Stop watching a page: unwatch <id>", async () => removeSource(Number(args[0]))],
+  categorize: ["Give roles read before company categories existed a category", async () => console.log(`${await categorizeRoles(1000)} roles categorized`)],
   serve: ["Open the dashboard without the daemon", async () => {
     startServer(undefined, { addLink, watchPage, scanNow, addCompanies, scanCompany: scanCompanyNow, research: researchNow, checkAll: checkAllPostings });
     await new Promise(() => {});

@@ -6,6 +6,7 @@ import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTic
 import { handleIncoming } from "./notify/messages.ts";
 import { poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
+import { categorizeRoles } from "./pipeline/categories.ts";
 
 /**
  * The always-on process. Every few minutes it checks Gmail, builds any queued packs and sends
@@ -80,6 +81,8 @@ every("companies", 10 * MIN, companiesTick, { startAfter: 75_000 });
 every("companies-auto", 6 * 60 * MIN, companiesAutoTick, { startAfter: 3 * MIN });
 // Postings close after they're read: each role's links are re-checked about once a day.
 every("postings", 60 * MIN, () => postingsTick({ limit: 15 }), { jitter: 10 * MIN, startAfter: 4 * MIN });
+// Company categories for roles read before they existed; new roles get one from the posting read.
+every("categories", 6 * 60 * MIN, () => categorizeRoles(), { startAfter: 6 * MIN });
 every("x", 4 * 60 * MIN, xTick, { jitter: 20 * MIN, startAfter: 3 * MIN });
 // LinkedIn messages more often than jobs: a reply to a DM shouldn't wait six hours.
 every("linkedin-messages", 90 * MIN, linkedinMessagesTick, { jitter: 20 * MIN, startAfter: 6 * MIN });

@@ -9,6 +9,7 @@ import { renderResumePdf } from "../resume/render.ts";
 import { ResumeSchema, stripPlaceholders, validateResume, type Resume, type ResumeIssue } from "../resume/schema.ts";
 import { evidenceBlock } from "./evidence.ts";
 import { isGenericJobsLink } from "./liveness.ts";
+import { CATEGORIES, CATEGORY_HINT } from "./categories.ts";
 import { getBrief } from "./hiring-brief.ts";
 import { findLinkedInProfile, linkedInSearchUrl } from "./profiles.ts";
 import { readPage } from "../sources/web.ts";
@@ -42,6 +43,7 @@ const Posting = z.object({
   form_questions: z.array(z.string()).describe("Questions on the application form, word for word where possible."),
   jd_summary: z.string().describe("The job description: responsibilities, must-haves, nice-to-haves, years, reporting line."),
   company_brief: z.string().describe("What the company does, stage, recent news worth knowing, and who leads the team."),
+  company_category: z.enum(CATEGORIES).nullable().describe(CATEGORY_HINT),
 });
 type Posting = z.infer<typeof Posting>;
 
@@ -227,6 +229,7 @@ export async function buildSummary(opportunityId: number, opts: { context?: stri
       closes_on: posting.closes_on,
       jd_text: posting.jd_summary,
       company_brief: posting.company_brief,
+      company_category: posting.company_category ?? null,
       form_questions: JSON.stringify(posting.form_questions),
     });
     const { text: evidence } = evidenceBlock();

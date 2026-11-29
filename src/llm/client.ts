@@ -114,7 +114,7 @@ async function apiResearch(
  */
 const MODE = (process.env.JH_AI ?? "hybrid") as "hybrid" | "claude" | "api";
 // The fit read stays on Claude: it's the decision I act on, and smaller models misapply the playbook.
-const QUICK_STEPS = new Set(["company.screen", "gmail.classify", "status.review", "x.screen", "identify.parse", "posting.parse", "profile.parse", "source.extract"]);
+const QUICK_STEPS = new Set(["company.category", "company.screen", "gmail.classify", "status.review", "x.screen", "identify.parse", "posting.parse", "profile.parse", "source.extract"]);
 /** The steps that decide whether a newly found role is worth a look. */
 const SCREEN_STEPS = new Set(["company.screen", "gmail.classify", "x.screen", "source.extract"]);
 const QUICK_RESEARCH = new Set(["posting", "identify", "people", "profile"]);

@@ -39,6 +39,7 @@ export interface Opportunity {
   posting_state: string | null;
   hiring_brief: string | null;
   hiring_brief_at: string | null;
+  company_category: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -51,7 +52,7 @@ const WRITABLE = new Set<string>([
   "form_answers", "company_brief", "jd_text", "next_step", "date_applied", "resume_path",
   "resume_url", "linkedin_job_id", "saved_on_linkedin", "pack_status", "pack_error", "pack_ready_at",
   "user_locked", "form_questions", "visa", "card_message_id", "check_notes",
-  "posting_checked_at", "posting_state",
+  "posting_checked_at", "posting_state", "company_category",
 ]);
 
 /**
