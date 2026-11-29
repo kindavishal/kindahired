@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { logEvent, run, useMemoryDb } from "../src/db/index.ts";
-import { upsertOpportunity } from "../src/db/opportunities.ts";
+import { updateOpportunity, upsertOpportunity } from "../src/db/opportunities.ts";
+import { buttonFeature, dashboardFeature, recordUse, telegramTextFeature, usageSince } from "../src/db/usage.ts";
 import { engineStats, type EngineStats } from "../src/worker/stats.ts";
 import { adminInsights, adminPage, type PersonRow } from "../src/hub/admin-page.ts";
 import type { AccessRequest } from "../src/hub/early-access.ts";
@@ -91,4 +92,92 @@ test("an engine without /worker/stats still shows, without counts", () => {
   const html = adminPage({ requests: [], people: [{ id: "old", email: "old@example.com", telegram: true, app: { lastSeen: null, queued: 0 } }], now: NOW });
   assert.match(html, /App not installed/);
   assert.match(html, /1 of 1 engines sent no counts/);
+});
+
+test("features are named from dashboard routes, Telegram buttons and typed messages", () => {
+  assert.equal(dashboardFeature("POST", "/o/12/build"), "pack.build");
+  assert.equal(dashboardFeature("POST", "/a/3/snooze"), "action.snooze");
+  assert.equal(dashboardFeature("GET", "/o/12"), "view.role");
+  assert.equal(dashboardFeature("GET", "/resume/12"), "resume.download");
+  assert.equal(dashboardFeature("GET", "/setup/profile"), "view.setup");
+  assert.equal(dashboardFeature("GET", "/worker/status"), null);
+  assert.equal(dashboardFeature("GET", "/favicon.ico"), null);
+  assert.equal(buttonFeature("o:applied:4"), "role.applied");
+  assert.equal(buttonFeature("r:dm_sent:9"), "outreach.mark");
+  assert.equal(telegramTextFeature("/today", false), "digest");
+  assert.equal(telegramTextFeature("look https://jobs.example/1", false), "role.add");
+  assert.equal(telegramTextFeature("my answer", true), "pack.fill_in");
+  assert.equal(telegramTextFeature("hello", false), null);
+});
+
+test("usage merges dashboard counts with Telegram taps from the event log", () => {
+  const today = new Date().toISOString();
+  recordUse("pack.build", "dashboard");
+  recordUse("pack.build", "dashboard");
+  recordUse("view.home", "dashboard");
+  logEvent("telegram.button", null, "o:build:7");
+  const rows = usageSince(new Date(Date.now() - 30 * D).toISOString());
+  const build = rows.filter((r) => r.feature === "pack.build");
+  assert.deepEqual(build.map((r) => [r.channel, r.n]).sort(), [["dashboard", 2], ["telegram", 1]]);
+  assert.equal(build[0].last, today.slice(0, 10));
+});
+
+test("lifecycle follows each role through its stages, without naming anything", () => {
+  const a = upsertOpportunity("Acme", "Developer Advocate", { source: "watch:My secret board", fit_verdict: "apply" });
+  const b = upsertOpportunity("Bolt", "Solutions Engineer", { source: "gmail", fit_verdict: "stretch" });
+  upsertOpportunity("Cora", "Support Lead", { source: "gmail", fit_verdict: "skip", status: "skipped" });
+  run("UPDATE opportunities SET created_at = $c, pack_ready_at = $p WHERE id = $id", { c: new Date(Date.now() - 10 * H).toISOString(), p: new Date(Date.now() - 8 * H).toISOString(), id: a.id });
+  updateOpportunity(a.id, { status: "applied", date_applied: new Date().toISOString().slice(0, 10) }, { byUser: true });
+  // Marking applied locks the status against the automation, so the person moves it on.
+  updateOpportunity(a.id, { status: "interviewing" }, { byUser: true });
+  updateOpportunity(b.id, { status: "ready" });
+  updateOpportunity(b.id, { status: "dropped" }, { byUser: true });
+
+  const l = engineStats().lifecycle!;
+  assert.equal(l.reached.found, 3);
+  assert.equal(l.reached.packBuilt, 1);
+  assert.equal(l.reached.applied, 1);
+  assert.equal(l.reached.interviewing, 1);
+  assert.equal(l.reached.dropped, 1);
+  assert.equal(l.reached.skipped, 1);
+  assert.equal(l.hours.foundToPack.length, 1);
+  assert.ok(Math.abs(l.hours.foundToPack[0] - 2) < 0.2);
+  assert.equal(l.hours.packToApplied.length, 1);
+  assert.deepEqual(l.bySource.watched, { found: 1, applied: 1, interviews: 1 });
+  assert.deepEqual(l.bySource.email, { found: 2, applied: 0, interviews: 0 });
+  assert.deepEqual(l.byFit.apply, { found: 1, applied: 1, interviews: 1 });
+  assert.equal(l.changes.byPerson, 3);
+  assert.equal(l.changes.byAutomation, 1);
+  assert.doesNotMatch(JSON.stringify(engineStats()), /secret board|Acme|Bolt/);
+});
+
+test("/admin adds up lifecycle and usage across engines and lists unused features", () => {
+  const withLife = (found: number, usage: { feature: string; channel: "dashboard" | "telegram"; n: number; last: string }[]): EngineStats => ({
+    ...stats(),
+    lifecycle: {
+      reached: { found, fitRead: found, packBuilt: 2, applied: 1, interviewing: 1, offer: 0, rejected: 0, dropped: 1, skipped: 0 },
+      hours: { foundToPack: [2, 4], packToApplied: [24], appliedToInterview: [], outreachReply: [10] },
+      leaks: { packNotApplied: 1, closedWhileWaiting: 0 },
+      bySource: { email: { found, applied: 1, interviews: 1 } }, byFit: { apply: { found: 2, applied: 1, interviews: 1 } },
+      outreach: { drafted: 4, sent: 2, accepted: 1, replied: 1 }, changes: { byPerson: 3, byAutomation: 1, corrections: 0 },
+    },
+    usage30d: usage,
+  });
+  const people: PersonRow[] = [
+    { id: "a", email: "a@example.com", telegram: true, app: { lastSeen: new Date(NOW).toISOString(), queued: 0 }, stats: withLife(5, [{ feature: "pack.build", channel: "telegram", n: 4, last: "2026-11-28" }, { feature: "view.home", channel: "dashboard", n: 9, last: "2026-11-29" }]) },
+    { id: "b", email: "b@example.com", telegram: true, app: { lastSeen: new Date(NOW).toISOString(), queued: 0 }, stats: withLife(3, [{ feature: "pack.build", channel: "dashboard", n: 1, last: "2026-11-20" }]) },
+  ];
+  const ins = adminInsights({ requests: [], people, now: NOW });
+  assert.equal(ins.lifecycle.stages[0].count, 8);
+  assert.equal(ins.lifecycle.timings[0].median, 3);
+  assert.deepEqual(ins.lifecycle.bySource, [{ kind: "email", found: 8, applied: 2, interviews: 2 }]);
+  const build = ins.usage.features.find((f) => f.feature === "pack.build")!;
+  assert.equal(build.people, 2);
+  assert.deepEqual(build.byChannel, { dashboard: 1, telegram: 4 });
+  assert.equal(ins.usage.features[0].feature, "pack.build");
+  assert.ok(ins.usage.unused.some((f) => f.feature === "view.interviews"));
+  const html = adminPage({ requests: [], people, now: NOW });
+  assert.match(html, /Job lifecycle/);
+  assert.match(html, /Feature usage/);
+  assert.match(html, /Not used by anyone in 30 days/);
 });

@@ -23,6 +23,7 @@ import {
 } from "./ui.ts";
 import { isLink, searchAll, searchPageBody } from "./search.ts";
 import { handleWorker } from "../worker/routes.ts";
+import { dashboardFeature, recordUse } from "../db/usage.ts";
 import { interviewCard, interviewPage, interviewsPage, upcomingCount, upcomingInterviews } from "./interviews.ts";
 import { clearOpened, directActions, markOpened, openedTasks, type Direct } from "./actions.ts";
 import { telegramConnectRoute } from "./telegram-connect.ts";
@@ -1066,6 +1067,10 @@ export function startServer(port = env.port, hooks?: Hooks) {
       if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) {
         if (inline) return json(403, { ok: false, error: "That request came from another site. Nothing was changed." });
         return refuseCrossOrigin(res);
+      }
+      if (req.method === "GET" || req.method === "POST") {
+        const feature = dashboardFeature(req.method, url.pathname);
+        if (feature) recordUse(feature, "dashboard");
       }
       if (await telegramConnectRoute(req, res, url)) return;
       if (desktopConnectRoute(req, res, url)) return;
