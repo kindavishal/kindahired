@@ -165,6 +165,26 @@ font-variant-numeric:tabular-nums;box-sizing:border-box;-webkit-font-smoothing:a
 .bar i{display:block;height:100%;background:var(--chart-strong);border-radius:999px}
 .copy{background:var(--surface-2);border-radius:8px;padding:12px 14px;font-family:var(--mono);font-size:13px;line-height:20px;color:var(--ink);white-space:pre-line}
 
+/* thumb zone: the screen's main action sits at the bottom */
+.actionbar{flex:none;display:flex;gap:8px;padding:12px 16px 16px;background:var(--surface);border-top:1px solid var(--line)}
+.bottom{display:flex;flex-direction:column;gap:12px;flex:none}
+
+/* swipe: a row pulled aside shows what letting go does */
+.swipe{position:relative;overflow:hidden;border-top:1px solid var(--line)}
+.list .swipe:first-child{border-top:0}
+.swipe .row{position:relative;background:var(--surface);border-top:0}
+.under{position:absolute;inset:0;display:flex;align-items:center;gap:8px;padding:0 20px;font-size:14px;font-weight:600}
+.under.done{background:var(--ok-dot);color:#fff}
+.under.later{background:var(--warn-dot);color:#1a1a1a;justify-content:flex-end}
+.under.skip{background:var(--ink-2);color:var(--bg);justify-content:flex-end}
+.under.go{background:var(--accent);color:var(--accent-ink)}
+
+/* notices and steps */
+.callout{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:var(--warn-soft);border:1px solid var(--warn-dot)}
+.callout .ic{color:var(--warn);margin-top:1px}
+.stepnum{width:28px;height:28px;flex:none;border-radius:999px;border:1.5px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--ink-2)}
+.stepnum.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
 /* overlays */
 .scrim{position:absolute;inset:0;background:var(--overlay)}
 .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:var(--shadow-lg);padding:8px 16px 24px;display:flex;flex-direction:column;gap:12px}

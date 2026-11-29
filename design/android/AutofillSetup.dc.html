@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Turn on autofill</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar"><span class="title" style="font-size: 14px; font-weight: 500; color: var(--ink-3)">Step 3 of 3</span></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 class="t-xl">Fill job forms in one tap</h1>
+<p class="t-md ink2">On a company's application form, kindahired fills your name, resume and answers from that role's pack.</p>
+</div>
+<div class="card" style="gap: 10px">
+<span class="t-sm ink3">Why Kestrel?</span>
+<div class="input area" style="background: var(--info-soft); min-height: 72px">Your free tier is how half my meetup started with serverless Postgres…</div>
+<span class="t-sm ink3" style="display: flex; gap: 6px; align-items: center"><span class="ic ic-check s16" style="color: var(--ok)"></span>Filled from your Kestrel pack</span>
+</div>
+<p class="t-sm ink2">It never presses Submit. You check the form and send it yourself.</p>
+<div style="flex: 1"></div>
+<div class="bottom">
+<p class="t-sm ink3">Android opens Settings › Autofill service. Choose kindahired there.</p>
+<button class="btn primary block" type="button">Turn on autofill</button>
+<a class="btn quiet block" href="Today.dc.html">Not now</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

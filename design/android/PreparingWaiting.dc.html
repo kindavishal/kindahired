@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Waiting for your computer</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="Role.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title">Developer Advocate</span>
+</div>
+<div class="screen">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-xl">Waiting for your computer</h1>
+<p class="t-md ink2">Your application is queued. It starts as soon as kindahired is open on your MacBook Air.</p>
+</div>
+<div class="card">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="lead"><span class="ic ic-laptop"></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5">MacBook Air</span><span class="t-sm ink3">Last seen 3 h ago</span></div>
+<span class="badge warn">Asleep or closed</span>
+</div>
+<div class="hr"></div>
+<p class="t-sm ink2" style="display: flex; gap: 8px; align-items: flex-start"><span class="ic ic-bell s16" style="margin-top: 2px"></span>We've also put a reminder on your computer, so you'll see it when you're back there.</p>
+</div>
+</div>
+<div class="actionbar" style="flex-direction: column">
+<button class="btn primary block" type="button">Notify me when it starts</button>
+<a class="btn quiet block" href="Computer.dc.html">Using a different computer?</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

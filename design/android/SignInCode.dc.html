@@ -14,10 +14,16 @@
 </helmet>
 <div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
 <div class="appbar back"><a class="icon-btn" href="SignInEmail.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a></div>
-<div style="flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 16px 24px 32px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 16px 24px 24px">
 <div style="display: flex; flex-direction: column; gap: 8px">
 <h1 class="t-xl">Check your email</h1>
 <p class="t-md ink2">We sent a code to <span class="w5" style="color: var(--ink)">you@example.com</span>. It works for 10 minutes.</p>
+</div>
+<div style="flex: 1"></div>
+<div class="bottom">
+<div class="btn-row" style="justify-content: space-between; margin: 0 -8px">
+<button class="btn quiet sm" type="button"><span class="ic ic-refresh s16"></span>Send a new code</button>
+<a class="btn quiet sm" href="SignInEmail.dc.html">Use another email</a>
 </div>
 <div class="field">
 <label for="c1">6-digit code</label>
@@ -31,10 +37,7 @@
 </div>
 <span class="t-sm ink3">Android fills this in from the email when it can.</span>
 </div>
-<a class="btn primary block" href="Alerts.dc.html">Sign in</a>
-<div class="btn-row" style="justify-content: space-between">
-<button class="btn quiet sm" type="button"><span class="ic ic-refresh s16"></span>Send a new code</button>
-<a class="btn quiet sm" href="SignInEmail.dc.html">Use another email</a>
+<a class="btn primary block" href="Computer.dc.html">Sign in</a>
 </div>
 </div>
 </div>

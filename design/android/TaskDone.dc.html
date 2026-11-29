@@ -14,7 +14,7 @@
 </helmet>
 <div class="kh" style="width: 412px; height: 915px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--bg)">
 <div class="appbar">
-<span class="title">Today</span>
+<span class="title">Home</span>
 <span class="icon-btn" aria-hidden="true"><span class="ic ic-search s24"></span></span>
 <span class="icon-btn" aria-hidden="true"><span class="ic ic-plus s24"></span></span>
 </div>
@@ -23,18 +23,18 @@
 <span class="t-sm ink3">Sunday, 29 Nov</span>
 <p class="t-md">Next: <span class="w6">the note to Priya</span>. It's due today.</p>
 </div>
-<div class="card" style="gap: 14px">
+<div class="card" style="gap: 12px">
 <div style="display: flex; align-items: center; gap: 8px">
 <span class="badge info">Note</span>
 <span class="t-sm ink3">Due today</span>
+<span class="t-sm w5 ink3" style="margin-left: auto">First</span>
 </div>
 <div style="display: flex; flex-direction: column; gap: 4px">
 <h2 class="t-lg">Send the note to Priya Nair</h2>
 <p class="t-sm ink2">Engineering Manager, Kestrel Cloud · Developer Advocate</p>
 </div>
 <div class="copy">Hi Priya, I saw Kestrel is hiring a Developer Advocate. I've run the Bengaluru Postgres meetup for two years and would love to hear how your team thinks about community. Open to a quick chat?</div>
-<button class="btn primary block" type="button"><span class="ic ic-copy s16"></span>Copy the note, open LinkedIn</button>
-<p class="t-sm ink3" style="margin-top: -6px">Opening it counts as sent: LinkedIn shows nothing until she accepts.</p>
+<p class="t-sm ink3">Opening it counts as sent: LinkedIn shows nothing until she accepts.</p>
 </div>
 <div class="list">
 <div class="row" style="min-height: 56px">
@@ -44,12 +44,16 @@
 </div>
 </div>
 </div>
-<div class="snack" role="status">
+<div class="snack" role="status" style="bottom: 168px">
 <span style="flex: 1">Set aside until Gmail shows your reply.</span>
 <button class="btn" type="button"><span class="ic ic-undo s16"></span>Undo</button>
 </div>
-<nav class="navbar" aria-label="Main">
-<span class="nav-item on"><span class="pill"><span class="ic ic-home s24"></span></span>Today<span class="count">4</span></span>
+<div class="actionbar">
+<button class="btn primary" type="button" style="flex: 1"><span class="ic ic-copy s16"></span>Copy note, open LinkedIn</button>
+<span class="split"><span class="btn">Later</span><span class="btn" aria-hidden="true"><span class="ic ic-down s16"></span></span></span>
+</div>
+<nav class="navbar" aria-label="Main" style="border-top: 0">
+<span class="nav-item on"><span class="pill"><span class="ic ic-home s24"></span></span>Home<span class="count">4</span></span>
 <span class="nav-item"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></span>
 <span class="nav-item"><span class="pill"><span class="ic ic-users s24"></span></span>People</span>
 <span class="nav-item"><span class="pill"><span class="ic ic-menu s24"></span></span>More</span>

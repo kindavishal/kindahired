@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your computer is connected</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar"><span class="title" style="font-size: 14px; font-weight: 500; color: var(--ink-3)">Step 1 of 3</span></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 class="t-xl">Your computer is connected</h1>
+<p class="t-md ink2">Applications are prepared there and arrive here, ready to act on.</p>
+</div>
+<div class="card">
+<div style="display: flex; align-items: center; gap: 12px">
+<span class="lead" style="background: var(--ok-soft); color: var(--ok)"><span class="ic ic-laptop"></span></span>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5">MacBook Air</span><span class="t-sm ink3">kindahired 0.5.0 · seen just now</span></div>
+<span class="badge ok">Ready</span>
+</div>
+</div>
+<p class="t-sm ink2">Keep the app signed in there. When the computer sleeps, work waits and starts as soon as it wakes.</p>
+<div style="flex: 1"></div>
+<div class="bottom">
+<a class="btn primary block" href="Alerts.dc.html">Continue</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

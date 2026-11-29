@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Your computer app</title>
+<title>Set up your computer first</title>
 <script src="./support.js"></script>
 <link rel="stylesheet" href="./kh.css">
 </head>
@@ -13,29 +13,23 @@
 <style>body{margin:0}</style>
 </helmet>
 <div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
-<div class="appbar"><span class="title" style="font-size: 14px; font-weight: 500; color: var(--ink-3)">Step 2 of 2</span></div>
-<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 32px">
+<div class="appbar"><span class="title" style="font-size: 14px; font-weight: 500; color: var(--ink-3)">Step 1 of 3</span></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 20px; padding: 8px 24px 24px">
 <div style="display: flex; flex-direction: column; gap: 8px">
-<h1 class="t-xl">Your computer does the heavy work</h1>
-<p class="t-md ink2">Resumes, cover notes and research are made by the kindahired app on your computer, with your own Claude plan. The phone sends it the work.</p>
+<h1 class="t-xl">Set up kindahired on your computer</h1>
+<p class="t-md ink2">The computer app runs the AI that reads roles and prepares your applications. This app needs it to work.</p>
 </div>
-<div class="card">
-<div style="display: flex; align-items: center; gap: 12px">
-<span class="lead"><span class="ic ic-laptop"></span></span>
-<div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5">MacBook Air</span><span class="t-sm ink3">kindahired 0.5.0 · seen 2 min ago</span></div>
-<span class="badge ok">Ready</span>
-</div>
-<div class="hr"></div>
-<p class="t-sm ink2">When it's closed, Prepare my application waits and starts as soon as you open it.</p>
-</div>
-<p class="t-sm w5 ink2" style="margin-bottom: -8px">The other states</p>
 <div class="list">
-<div class="row"><span class="badge warn">Closed</span><span class="body t-sm ink2">"It starts when the kindahired app is open on your computer."</span></div>
-<div class="row"><span class="badge danger">Not installed</span><span class="body t-sm ink2">"Install it on your computer and it starts on its own." Shows a link to send yourself.</span></div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px"><span class="stepnum">1</span><span class="body"><span class="w5">Download the app</span><span class="t-sm ink3">For Mac, Windows or Linux</span></span></div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px"><span class="stepnum">2</span><span class="body"><span class="w5">Install Claude Code and sign in</span><span class="t-sm ink3">The app uses your own Claude account</span></span></div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px"><span class="stepnum">3</span><span class="body"><span class="w5">Open the app and sign in</span><span class="t-sm ink3">With you@example.com</span></span></div>
 </div>
 <div style="flex: 1"></div>
-<a class="btn primary block" href="Today.dc.html">Go to Today</a>
-<button class="btn quiet block" type="button"><span class="ic ic-send s16"></span>Email me the download link</button>
+<div class="bottom">
+<div style="display: flex; align-items: center; gap: 8px"><span class="badge warn">Not connected yet</span><span class="t-sm ink3">This page moves on by itself once it is</span></div>
+<button class="btn primary block" type="button"><span class="ic ic-send s16"></span>Email me the download link</button>
+<a class="btn block" href="ComputerReady.dc.html"><span class="ic ic-refresh s16"></span>I've set it up, check again</a>
+</div>
 </div>
 </div>
 </x-dc>

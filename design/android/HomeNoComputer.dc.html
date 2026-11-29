@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home: computer not connected</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar">
+<span class="title">Home</span>
+<span class="icon-btn" aria-hidden="true"><span class="ic ic-search s24"></span></span>
+<span class="icon-btn" aria-hidden="true"><span class="ic ic-plus s24"></span></span>
+</div>
+<div class="screen">
+<div class="callout">
+<span class="ic ic-laptop"></span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 4px">
+<span class="w6">Your computer isn't connected</span>
+<span class="t-sm ink2">New roles are still found, but nothing is prepared until the kindahired app on your computer is signed in. Last seen 3 days ago.</span>
+</div>
+</div>
+<div class="sec"><h2>Up next</h2><span class="t-sm ink3">3</span></div>
+<div class="list">
+<div class="row"><span class="lead"><span class="ic ic-mail"></span></span><div class="body"><span class="w5 clip">Reply to Ananya Rao</span><span class="t-sm ink3 clip">Northwind Labs · 2 days</span></div><span class="ic ic-chevron ink3"></span></div>
+<div class="row"><span class="lead"><span class="ic ic-chat"></span></span><div class="body"><span class="w5 clip">Follow up with Karan Shah</span><span class="t-sm ink3 clip">Lumen Data · 8 days</span></div><span class="ic ic-chevron ink3"></span></div>
+</div>
+<div class="sec"><h2>Waiting for your computer</h2><span class="t-sm ink3">4</span></div>
+<div class="list">
+<div class="row"><span class="lead"><span class="ic ic-clock"></span></span><div class="body"><span class="w5 clip">Developer Advocate · Kestrel Cloud</span><span class="t-sm ink3 clip">Application queued</span></div></div>
+<div class="row"><span class="lead"><span class="ic ic-clock"></span></span><div class="body"><span class="w5 clip">3 new roles to read</span><span class="t-sm ink3 clip">Fit reads queued</span></div></div>
+</div>
+</div>
+<div class="actionbar">
+<button class="btn primary" type="button" style="flex: 1"><span class="ic ic-send s16"></span>Email me the setup link</button>
+<a class="btn" href="Computer.dc.html">Steps</a>
+</div>
+<nav class="navbar" aria-label="Main" style="border-top: 0">
+<span class="nav-item on"><span class="pill"><span class="ic ic-home s24"></span></span>Home<span class="count">3</span></span>
+<span class="nav-item"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles</span>
+<span class="nav-item"><span class="pill"><span class="ic ic-users s24"></span></span>People</span>
+<span class="nav-item"><span class="pill"><span class="ic ic-menu s24"></span></span>More</span>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

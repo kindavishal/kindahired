@@ -13,31 +13,35 @@
 <style>body{margin:0}</style>
 </helmet>
 <div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
-<div style="flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 4px; border-bottom: 1px solid var(--line); background: var(--surface)">
+<div class="appbar back">
 <a class="icon-btn" href="Today.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
-<label for="q" style="position: absolute; left: -9999px">Search</label>
-<input id="q" class="input" value="kestrel" style="border: 0; padding: 0 4px; flex: 1; height: 48px; background: transparent">
-<button class="icon-btn" type="button" aria-label="Clear"><span class="ic ic-x"></span></button>
+<span class="title">Search</span>
 </div>
-<div class="screen" style="padding-top: 16px">
-<p class="t-sm w5 ink3">Roles</p>
+<div class="screen" style="justify-content: flex-end; padding-bottom: 12px">
+<p class="t-sm w5 ink3">Tasks</p>
 <div class="list">
-<div class="row"><span class="lead"><span class="ic ic-briefcase"></span></span><span class="body"><span class="w5 clip">Developer Advocate</span><span class="t-sm ink3">Kestrel Cloud · Ready to apply</span></span></div>
-<div class="row"><span class="lead"><span class="ic ic-briefcase"></span></span><span class="body"><span class="w5 clip">Solutions Architect</span><span class="t-sm ink3">Kestrel Cloud · Skipped</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-linkedin"></span></span><span class="body"><span class="w5 clip">Send the note to Priya Nair</span><span class="t-sm ink3">Due today</span></span></div>
+</div>
+<p class="t-sm w5 ink3">Companies</p>
+<div class="list">
+<div class="row"><span class="lead"><span class="ic ic-building"></span></span><span class="body"><span class="w5">Kestrel Cloud</span><span class="t-sm ink3">3 roles found · checked 1 h ago</span></span></div>
 </div>
 <p class="t-sm w5 ink3">People</p>
 <div class="list">
 <div class="row"><span class="avatar">PN</span><span class="body"><span class="w5">Priya Nair</span><span class="t-sm ink3">Engineering Manager · note due today</span></span></div>
 <div class="row"><span class="avatar">DS</span><span class="body"><span class="w5">Dev Sinha</span><span class="t-sm ink3">Recruiter · not contacted</span></span></div>
 </div>
-<p class="t-sm w5 ink3">Companies</p>
+<p class="t-sm w5 ink3">Roles</p>
 <div class="list">
-<div class="row"><span class="lead"><span class="ic ic-building"></span></span><span class="body"><span class="w5">Kestrel Cloud</span><span class="t-sm ink3">Watched · 3 roles found · checked 1 h ago</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-briefcase"></span></span><span class="body"><span class="w5 clip">Developer Advocate</span><span class="t-sm ink3">Kestrel Cloud · Ready to apply</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-briefcase"></span></span><span class="body"><span class="w5 clip">Solutions Architect</span><span class="t-sm ink3">Kestrel Cloud · Skipped</span></span></div>
 </div>
-<p class="t-sm w5 ink3">Tasks</p>
-<div class="list">
-<div class="row"><span class="lead"><span class="ic ic-linkedin"></span></span><span class="body"><span class="w5 clip">Send the note to Priya Nair</span><span class="t-sm ink3">Due today</span></span></div>
 </div>
+<div class="actionbar" style="align-items: center; padding: 10px 12px 14px">
+<span class="ic ic-search ink3" style="margin-left: 8px"></span>
+<label for="q" style="position: absolute; left: -9999px">Search or paste a link</label>
+<input id="q" class="input focus" value="kestrel" style="flex: 1">
+<button class="icon-btn" type="button" aria-label="Clear"><span class="ic ic-x"></span></button>
 </div>
 </div>
 </x-dc>
