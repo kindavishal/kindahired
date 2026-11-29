@@ -7,6 +7,7 @@ import { handleIncoming } from "./notify/messages.ts";
 import { poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
 import { categorizeRoles } from "./pipeline/categories.ts";
+import { reviewConversations } from "./pipeline/review.ts";
 
 /**
  * The always-on process. Every few minutes it checks Gmail, builds any queued packs and sends
@@ -84,6 +85,9 @@ every("postings", 60 * MIN, () => postingsTick({ limit: 15 }), { jitter: 10 * MI
 // Company categories for roles read before they existed; new roles get one from the posting read.
 every("categories", 6 * 60 * MIN, () => categorizeRoles(), { startAfter: 6 * MIN });
 every("x", 4 * 60 * MIN, xTick, { jitter: 20 * MIN, startAfter: 3 * MIN });
+// Conversations with no summary yet, or newer than theirs (roles from before summaries existed),
+// re-read a few at a time: status corrected and summary written. New mail is re-read as it lands.
+every("conversations", 60 * MIN, () => reviewConversations(undefined, { limit: 10 }).then((c) => (c.length ? { corrected: c } : null)), { startAfter: 8 * MIN });
 // LinkedIn messages more often than jobs: a reply to a DM shouldn't wait six hours.
 every("linkedin-messages", 90 * MIN, linkedinMessagesTick, { jitter: 20 * MIN, startAfter: 6 * MIN });
 every("linkedin", 6 * 60 * MIN, linkedinTick, { jitter: 45 * MIN, startAfter: 2 * MIN });

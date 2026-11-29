@@ -12,7 +12,7 @@ import { PlanUnavailableError, siteOf } from "../llm/providers.ts";
 import { backfillQuery, getMessages, listMessageIds, RECENT_QUERY, type MailMessage } from "../sources/gmail.ts";
 import { readLinkedInJob, syncLinkedInJobs, type SavedJob } from "../sources/linkedin.ts";
 import { readPage } from "../sources/web.ts";
-import { reviewInFlight } from "./review.ts";
+import { reviewConversations } from "./review.ts";
 import { CLOSE_CALL, screenTitle, titleSignal } from "./titles.ts";
 import { knownCategory, skippedCategories, TYPE_CLOSE_CALL } from "./categories.ts";
 
@@ -36,7 +36,7 @@ const SCREENING_RULES = `How to sort each message:
 - kind "application_update": an automated email from a company or applicant tracking system (Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters, LinkedIn "application sent") about an application I made: confirmation, rejection, interview or assessment invite, offer.
 - kind "job_alert": an automated list or newsletter of open roles not addressed to me personally (LinkedIn, Indeed, Wellfound, Naukri alerts, job newsletters).
 - kind "other": anything else (shopping, banking, social notifications).
-- update: what the message means for my application, for an application_update or a conversation with the company or its recruiter: "applied" for a confirmation, "interview" for an interview or call invite, "rejected" for a no, "offer" for an offer. Use "closed" when they say the role isn't open to me even without the word rejection: it's limited to another country or region (for example "this role is located in Singapore", "we can't relocate you", "we can't hire in India"), there's a visa or work-permit block, the role is filled, paused or cancelled, or they won't move forward. Otherwise "none".
+- update: what the message means for my application, for an application_update or a conversation with the company or its recruiter: "applied" for a confirmation, "interview" for an interview or call invite, "rejected" for a no, "offer" for an offer. Use "closed" when they say the role isn't open to me even without the word rejection: it's limited to another country or region (for example "this role is located in Singapore", "we can't relocate you", "we can't hire in India"), there's a visa or work-permit block, the role is filled, paused or cancelled, or they won't move forward. Use "rejected" for a polite no from a person, too: "the team has decided to move forward with another candidate", "we'll keep your resume on file". A recruiter setting up a call, screen or round with me (even a reminder or a reschedule) is "interview". Otherwise "none".
 - update_reason: for "rejected" or "closed", the reason in their words, under 15 words (for example "Role is Singapore-based; can't relocate due to visa limits"). Otherwise null.
 - jobs: every role named. For a conversation or update, list the one role it's about.
 - about_company and about_role: only the company name and the role title, for conversations and updates. Never a description. Null for alerts and other.
@@ -263,10 +263,10 @@ export async function syncGmail(opts: { backfill?: boolean } = {}) {
     }
     fileMessages(batch, classified, stats);
   }
-  // A new email on an application in flight gets the whole conversation re-read, so a status the
-  // screener couldn't judge from one message ("we can't relocate you") is still corrected.
+  // A new email on a role gets its whole conversation re-read, so a status the screener couldn't
+  // judge from one message ("we can't relocate you") is still corrected and the summary stays current.
   if (stats.touchedOpportunityIds?.length) {
-    const changed = await reviewInFlight(stats.touchedOpportunityIds);
+    const changed = await reviewConversations(stats.touchedOpportunityIds);
     if (changed.length) logEvent("status.corrected", null, changed);
   }
   kvSet("gmail.lastSync", new Date().toISOString());
