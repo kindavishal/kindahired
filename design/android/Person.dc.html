@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Person: send the note</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="People.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title"></span>
+<button class="icon-btn" type="button" aria-label="More"><span class="ic ic-more s24"></span></button>
+</div>
+<div class="screen" style="gap: 20px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span class="avatar" style="width: 56px; height: 56px; font-size: 18px">PN</span>
+<div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+<h1 class="t-xl">Priya Nair</h1>
+<span class="t-sm ink2">Engineering Manager, Kestrel Cloud</span>
+</div>
+</div>
+<div style="display: flex; gap: 6px; flex-wrap: wrap"><span class="badge plain">2nd connection</span><span class="badge plain">Warm</span><span class="badge warn">Note due today</span></div>
+
+<div class="card" style="gap: 12px">
+<div class="sec"><h2 class="t-md w6" style="font-size: 16px">Connection note</h2><span class="t-sm ink3">187 of 200</span></div>
+<div class="copy">Hi Priya, I saw Kestrel is hiring a Developer Advocate. I've run the Bengaluru Postgres meetup for two years and would love to hear how your team thinks about community. Open to a quick chat?</div>
+<button class="btn primary block" type="button"><span class="ic ic-copy s16"></span>Copy the note, open LinkedIn</button>
+<p class="t-sm ink3" style="margin-top: -4px">Opens her profile in the LinkedIn app. Paste in "Add a note".</p>
+</div>
+
+<div class="sec"><h2>If she accepts</h2></div>
+<div class="card" style="gap: 10px">
+<p class="t-sm ink2">A longer message is drafted for when she accepts. We'll remind you then.</p>
+<button class="btn sm" type="button" style="align-self: flex-start"><span class="ic ic-eye s16"></span>Read the message</button>
+</div>
+
+<div class="sec"><h2>History</h2></div>
+<div class="list">
+<div class="row" style="min-height: 52px"><span class="body t-sm"><span>Found as a contact for Developer Advocate</span><span class="ink3">Today</span></span></div>
+<div class="row" style="min-height: 52px"><span class="body t-sm"><span>You both went to the PGConf India 2025 meetup</span><span class="ink3">From LinkedIn</span></span></div>
+</div>
+
+<div class="btn-row">
+<button class="btn sm" type="button">They replied</button>
+<button class="btn sm quiet" type="button"><span class="ic ic-bell s16"></span>Stop reminders for her</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

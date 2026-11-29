@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="More.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title">Settings</span>
+</div>
+<div class="screen" style="gap: 12px">
+<p class="t-sm w5 ink3" style="margin-top: 4px">Alerts</p>
+<div class="list">
+<div class="row"><span class="body"><span class="w5">Where alerts go</span><span class="t-sm ink3">This phone</span></span><span class="ic ic-chevron ink3"></span></div>
+<div class="row"><span class="body"><span class="w5">New roles</span><span class="t-sm ink3">Strong and good fits only</span></span><span class="switch on" role="switch" aria-checked="true" aria-label="New roles"></span></div>
+<div class="row"><span class="body"><span class="w5">Morning summary</span><span class="t-sm ink3">8:30 AM</span></span><span class="switch on" role="switch" aria-checked="true" aria-label="Morning summary"></span></div>
+<div class="row"><span class="body"><span class="w5">Quiet hours</span><span class="t-sm ink3">11 PM to 7:30 AM, no sound</span></span><span class="switch on" role="switch" aria-checked="true" aria-label="Quiet hours"></span></div>
+</div>
+
+<p class="t-sm w5 ink3" style="margin-top: 8px">This phone</p>
+<div class="list">
+<div class="row"><span class="body"><span class="w5">Autofill job forms</span><span class="t-sm ink3">Off · set kindahired as your autofill service</span></span><span class="switch" role="switch" aria-checked="false" aria-label="Autofill job forms"></span></div>
+<div class="row"><span class="body"><span class="w5">Theme</span><span class="t-sm ink3">Follow the system</span></span><span class="ic ic-chevron ink3"></span></div>
+<div class="row"><span class="body"><span class="w5">Lock with fingerprint</span><span class="t-sm ink3">When opening the app</span></span><span class="switch" role="switch" aria-checked="false" aria-label="Lock with fingerprint"></span></div>
+</div>
+
+<p class="t-sm w5 ink3" style="margin-top: 8px">Your computer app</p>
+<div class="list">
+<div class="row"><span class="lead"><span class="ic ic-laptop"></span></span><span class="body"><span class="w5">MacBook Air</span><span class="t-sm ink3">0.5.0 · seen 2 min ago</span></span><span class="badge ok">Ready</span></div>
+</div>
+
+<p class="t-sm w5 ink3" style="margin-top: 8px">Account</p>
+<div class="list">
+<div class="row"><span class="body"><span class="w5">you@example.com</span><span class="t-sm ink3">Signed in on 2 devices</span></span></div>
+<div class="row"><span class="body"><span class="w5">kindahired for Android</span><span class="t-sm ink3">Version 0.1.0 · up to date</span></span></div>
+<div class="row"><span class="body w5" style="color: var(--danger)">Sign out of this phone</span></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

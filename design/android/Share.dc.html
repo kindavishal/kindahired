@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Share from another app</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.tgt{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;line-height:16px;text-align:center;color:var(--ink-2)}
+.tgt .dot{width:56px;height:56px;border-radius:999px;background:var(--surface-2);display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.tgt.k .dot{background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:20px}
+.tgt.k{color:var(--ink);font-weight:500}
+</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; position: relative; overflow: hidden; background: var(--surface-2)">
+<div style="padding: 32px 20px; display: flex; flex-direction: column; gap: 12px">
+<span class="t-sm ink3">A job posting open in the browser</span>
+<div style="height: 24px; width: 70%; border-radius: 6px; background: var(--line-strong)"></div>
+<div style="height: 14px; width: 90%; border-radius: 6px; background: var(--line)"></div>
+<div style="height: 14px; width: 80%; border-radius: 6px; background: var(--line)"></div>
+</div>
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-label="Share" style="border-radius: 24px 24px 0 0; gap: 16px">
+<div class="handle"></div>
+<div class="muted" style="display: flex; align-items: center; gap: 12px">
+<span class="lead" style="background: var(--surface)"><span class="ic ic-globe"></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5 clip">DevRel Lead · Paperplane</span><span class="t-sm ink3 clip">jobs.paperplane.dev/roles/devrel-lead</span></span>
+</div>
+<p class="t-sm w5 ink3">Shortcuts</p>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<div class="tgt k"><span class="dot">k</span>Make a pack</div>
+<div class="tgt k"><span class="dot">k</span>Watch this page</div>
+<div class="tgt k"><span class="dot">k</span>Save for later</div>
+<div class="tgt"><span class="dot"><span class="ic ic-copy"></span></span>Copy</div>
+</div>
+<div class="hr"></div>
+<p class="t-sm w5 ink3">Apps</p>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<div class="tgt k"><span class="dot">k</span>kindahired</div>
+<div class="tgt"><span class="dot"><span class="ic ic-mail"></span></span>Mail</div>
+<div class="tgt"><span class="dot"><span class="ic ic-chat"></span></span>Messages</div>
+<div class="tgt"><span class="dot"><span class="ic ic-file"></span></span>Notes</div>
+</div>
+</div>
+<div class="snack" role="status" style="top: 24px; bottom: auto">
+<span class="ic ic-check"></span><span style="flex: 1">Added to kindahired. The fit arrives in a few minutes.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar">
+<span class="title">People</span>
+<button class="icon-btn" type="button" aria-label="Search people"><span class="ic ic-search s24"></span></button>
+</div>
+<div class="screen">
+<div class="tiles">
+<div class="tile on"><span class="t-stat">5</span><span class="t-sm ink2">Notes due</span></div>
+<div class="tile"><span class="t-stat">7</span><span class="t-sm ink2">No reply yet</span></div>
+<div class="tile"><span class="t-stat">12</span><span class="t-sm ink2">Warm</span></div>
+<div class="tile"><span class="t-stat">4</span><span class="t-sm ink2">Close</span></div>
+</div>
+
+<div class="sec"><h2>Notes due this week</h2><span class="t-sm ink3">5</span></div>
+<div class="list">
+<a class="row" href="Person.dc.html">
+<span class="avatar">PN</span>
+<span class="body"><span class="w5 clip">Priya Nair</span><span class="t-sm ink3 clip">Kestrel Cloud · first note · due today</span></span>
+<span class="badge warn">Today</span>
+</a>
+<a class="row" href="Person.dc.html">
+<span class="avatar">KS</span>
+<span class="body"><span class="w5 clip">Karan Shah</span><span class="t-sm ink3 clip">Lumen Data · follow-up · no reply 8 days</span></span>
+<span class="badge danger">Late</span>
+</a>
+<a class="row" href="Person.dc.html">
+<span class="avatar">MI</span>
+<span class="body"><span class="w5 clip">Meera Iyer</span><span class="t-sm ink3 clip">Paperplane · referral ask</span></span>
+<span class="t-sm ink3">Wed</span>
+</a>
+<a class="row" href="Person.dc.html">
+<span class="avatar">AG</span>
+<span class="body"><span class="w5 clip">Arjun Gupta</span><span class="t-sm ink3 clip">Former colleague · keep in touch</span></span>
+<span class="t-sm ink3">Fri</span>
+</a>
+</div>
+
+<div class="sec"><h2>Everyone</h2><span class="t-sm ink3">86</span></div>
+<div class="list">
+<a class="row" href="Person.dc.html"><span class="avatar">AR</span><span class="body"><span class="w5 clip">Ananya Rao</span><span class="t-sm ink3 clip">Recruiter, Northwind Labs · in touch today</span></span><span class="ic ic-chevron ink3"></span></a>
+<a class="row" href="Person.dc.html"><span class="avatar">DS</span><span class="body"><span class="w5 clip">Dev Sinha</span><span class="t-sm ink3 clip">Recruiter, Kestrel Cloud · not contacted</span></span><span class="ic ic-chevron ink3"></span></a>
+<a class="row" href="Person.dc.html"><span class="avatar">RM</span><span class="body"><span class="w5 clip">Rohan Mehta</span><span class="t-sm ink3 clip">Head of DevRel, Fieldnote · interview Tue</span></span><span class="ic ic-chevron ink3"></span></a>
+</div>
+</div>
+<nav class="navbar" aria-label="Main">
+<a class="nav-item" href="Today.dc.html"><span class="pill"><span class="ic ic-home s24"></span></span>Today<span class="count">5</span></a>
+<a class="nav-item" href="Roles.dc.html"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></a>
+<a class="nav-item on" href="People.dc.html"><span class="pill"><span class="ic ic-users s24"></span></span>People</a>
+<a class="nav-item" href="More.dc.html"><span class="pill"><span class="ic ic-menu s24"></span></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notifications</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.n{background:var(--surface);border-radius:20px;padding:14px 16px 8px;display:flex;flex-direction:column;gap:6px}
+.n-head{display:flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--ink-3)}
+.n-app{width:20px;height:20px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.n-acts{display:flex;gap:4px;margin:2px -10px 0;flex-wrap:wrap}
+.n-acts span{height:40px;padding:0 10px;display:inline-flex;align-items:center;font-size:14px;font-weight:600;color:var(--ink);border-radius:999px}
+</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; gap: 8px; padding: 24px 12px; background: #2b2b2b">
+<p class="t-sm" style="color: #e5e5e5; padding: 0 8px 8px">Sunday, 29 Nov</p>
+
+<div class="n" style="border: 2px solid var(--ok-dot)">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · Interview</span><span>· now</span></div>
+<span class="w6">Fieldnote interview in 10 minutes</span>
+<span class="t-sm ink2">Round 2 with Rohan Mehta. Rings even in quiet hours.</span>
+<div class="n-acts"><span>Join the call</span><span>Open prep</span></div>
+</div>
+
+<div class="n">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · New role</span><span>· 2 min</span></div>
+<span class="w6">Developer Advocate · Kestrel Cloud</span>
+<span class="t-sm ink2">Strong fit. Remote, India. They want meetup experience, which you have; Go is the gap.</span>
+<div class="n-acts"><span>Prepare my application</span><span>Skip</span><span>Closed</span></div>
+</div>
+
+<div class="n">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · Reply</span><span>· 1 h</span></div>
+<span class="w6">Reply to Ananya Rao</span>
+<span class="t-sm ink2">Northwind Labs asked for your notice period. Pending for 2 days.</span>
+<div class="n-acts"><span>Open Gmail</span><span>Later</span><span>Replied</span></div>
+</div>
+
+<div class="n">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · Question</span><span>· 1 h</span></div>
+<span class="w6">The Kestrel form asks your expected salary</span>
+<span class="t-sm ink2">Your last answer was ₹ 32 L a year.</span>
+<div style="display: flex; align-items: center; gap: 8px; margin: 6px 0 8px">
+<label for="reply" style="position: absolute; left: -9999px">Your answer</label>
+<input id="reply" class="input" value="₹ 32,00,000" style="height: 44px; border-radius: 999px; flex: 1">
+<button class="icon-btn" type="button" aria-label="Send answer" style="background: var(--accent); color: var(--accent-ink); width: 44px; height: 44px"><span class="ic ic-send"></span></button>
+</div>
+</div>
+
+<div class="n">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · Ready</span><span>· 3 h</span></div>
+<span class="w6">Your Paperplane application is ready</span>
+<span class="t-sm ink2">Resume, cover note, 3 form answers and 2 people to contact.</span>
+<div class="n-acts"><span>Open the pack</span><span>Open the application</span></div>
+</div>
+
+<div class="n">
+<div class="n-head"><span class="n-app">k</span><span>kindahired · Morning summary</span><span>· 8:30 AM</span></div>
+<span class="w6">5 tasks today, 1 interview this week</span>
+<span class="t-sm ink2" style="white-space: pre-line">3 conversations are waiting for your reply
+2 notes are yet to be sent
+Paperplane closes in 3 days</span>
+<div class="n-acts"><span>Open Today</span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

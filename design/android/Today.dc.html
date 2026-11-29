@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh {{mode}}" style="width: 412px; height: 1280px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar">
+<span class="title">Today</span>
+<a class="icon-btn" href="Search.dc.html" aria-label="Search"><span class="ic ic-search s24"></span></a>
+<a class="icon-btn" href="Add.dc.html" aria-label="Add a link"><span class="ic ic-plus s24"></span></a>
+</div>
+<div class="screen">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span class="t-sm ink3">Sunday, 29 Nov</span>
+<p class="t-md">Good evening. Start with <span class="w6">your reply to Ananya</span>; she wrote 2 days ago.</p>
+</div>
+
+<a class="card emph" href="Interview.dc.html" style="gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="badge ok">Interview</span>
+<span class="t-sm ink2 w5">Tue 1 Dec · 3:30 PM IST</span>
+<span class="t-sm ink3" style="margin-left: auto">in 2 days</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span class="t-md w6">Developer Advocate · Fieldnote</span>
+<span class="t-sm ink2">Round 2 with Rohan Mehta, Head of DevRel</span>
+</div>
+<span class="btn sm" style="align-self: flex-start"><span class="ic ic-form s16"></span>Open interview prep</span>
+</a>
+
+<div class="card" style="gap: 14px">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="badge danger">Reply</span>
+<span class="t-sm ink3">Pending for 2 days</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-lg">Reply to Ananya Rao</h2>
+<p class="t-sm ink2">Recruiter, Northwind Labs · Community Lead</p>
+</div>
+<div class="muted t-sm ink2">First because she asked for your notice period, and the role closes on Friday.</div>
+<div style="display: flex; gap: 8px">
+<a class="btn primary" href="TaskDone.dc.html" style="flex: 1"><span class="ic ic-mail s16"></span>Open the Gmail thread</a>
+<span class="split"><a class="btn" href="TaskSheet.dc.html">Later</a><a class="btn" href="TaskSheet.dc.html" aria-label="Later options"><span class="ic ic-down s16"></span></a></span>
+</div>
+</div>
+
+<div class="sec"><h2>Next</h2><span class="t-sm ink3">Swipe right for Done, left for Later</span></div>
+<div class="list">
+<div class="row">
+<span class="lead"><span class="ic ic-linkedin"></span></span>
+<div class="body"><span class="w5 clip">Send the note to Priya Nair</span><span class="t-sm ink3 clip">Kestrel Cloud · due today</span></div>
+<span class="btn sm"><span class="ic ic-copy s16"></span>Copy, open</span>
+</div>
+<div class="row">
+<span class="lead"><span class="ic ic-external"></span></span>
+<div class="body"><span class="w5 clip">Apply: Developer Programs Manager</span><span class="t-sm ink3 clip">Paperplane · closes in 3 days</span></div>
+<span class="btn sm">Apply</span>
+</div>
+<div class="row">
+<span class="lead"><span class="ic ic-chat"></span></span>
+<div class="body"><span class="w5 clip">Follow up with Karan Shah</span><span class="t-sm ink3 clip">Lumen Data · no reply for 8 days</span></div>
+<span class="btn sm">Open</span>
+</div>
+<div class="row">
+<span class="lead"><span class="ic ic-briefcase"></span></span>
+<div class="body"><span class="w5 clip">Decide: Community Manager</span><span class="t-sm ink3 clip">Tidewater · pack ready since Friday</span></div>
+<span class="btn sm">Review</span>
+</div>
+</div>
+
+<div class="sec"><h2>When you're done</h2></div>
+<div class="list">
+<a class="row" href="Roles.dc.html" style="min-height: 52px"><span class="body w5">More tasks</span><span class="t-sm ink3">12</span><span class="ic ic-chevron ink3"></span></a>
+<a class="row" href="Roles.dc.html" style="min-height: 52px"><span class="body w5">Roles closing soon</span><span class="t-sm ink3">3</span><span class="ic ic-chevron ink3"></span></a>
+<a class="row" href="People.dc.html" style="min-height: 52px"><span class="body w5">No reply yet</span><span class="t-sm ink3">7</span><span class="ic ic-chevron ink3"></span></a>
+<a class="row" href="Interview.dc.html" style="min-height: 52px"><span class="body w5">This week</span><span class="t-sm ink3">2 interviews</span><span class="ic ic-chevron ink3"></span></a>
+</div>
+</div>
+<nav class="navbar" aria-label="Main">
+<a class="nav-item on" href="Today.dc.html"><span class="pill"><span class="ic ic-home s24"></span></span>Today<span class="count">5</span></a>
+<a class="nav-item" href="Roles.dc.html"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></a>
+<a class="nav-item" href="People.dc.html"><span class="pill"><span class="ic ic-users s24"></span></span>People</a>
+<a class="nav-item" href="More.dc.html"><span class="pill"><span class="ic ic-menu s24"></span></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":412,"height":1280}}'>
+class Component extends DCLogic {
+renderVals() { return { mode: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

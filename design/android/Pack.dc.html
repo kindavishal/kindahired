@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Application pack</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh {{mode}}" style="width: 412px; height: 2000px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="Roles.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title"></span>
+<button class="icon-btn" type="button" aria-label="Share the pack"><span class="ic ic-share"></span></button>
+<button class="icon-btn" type="button" aria-label="More"><span class="ic ic-more s24"></span></button>
+</div>
+<div class="screen" style="gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="t-sm ink3">Kestrel Cloud · Remote, India</span>
+<h1 class="t-xl">Developer Advocate</h1>
+<div style="display: flex; gap: 6px; margin-top: 4px"><span class="badge info">Ready to apply</span><span class="badge ok">Strong fit</span></div>
+</div>
+
+<a class="card" href="Questions.dc.html" style="flex-direction: row; align-items: center; gap: 12px; border-color: var(--warn-dot)">
+<span class="lead" style="background: var(--warn-soft); color: var(--warn)"><span class="ic ic-form"></span></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span class="w5">1 question needs your answer</span><span class="t-sm ink3">Expected salary, before you apply</span></span>
+<span class="ic ic-chevron ink3"></span>
+</a>
+
+<div class="sec"><h2>Resume</h2><span class="t-sm ink3">Tailored today</span></div>
+<div class="list">
+<div class="row">
+<span class="lead"><span class="ic ic-file"></span></span>
+<span class="body"><span class="w5 clip">Resume_Kestrel_DevAdvocate.pdf</span><span class="t-sm ink3">2 pages · 142 KB</span></span>
+<button class="btn sm" type="button">Open</button>
+</div>
+<div class="row" style="min-height: 52px">
+<span class="body t-sm ink2">Ready to attach: the job form's upload button shows it under kindahired.</span>
+</div>
+</div>
+
+<div class="sec"><h2>Cover note</h2><button class="btn quiet sm" type="button"><span class="ic ic-copy s16"></span>Copy</button></div>
+<div class="copy">Hi Kestrel team,
+
+I've spent two years running the Bengaluru Postgres meetup, from 30 people to 400, and the last eighteen months writing the docs and sample apps for a database SDK. Your posting asks for both, plus someone who can turn developer feedback into product changes: that's the part of my work I'm proudest of.
+
+I'd love to talk about how I'd grow Kestrel's community in India.</div>
+
+<div class="sec"><h2>Form answers</h2><span class="t-sm ink3">3 ready</span></div>
+<div class="list">
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 4px"><span class="t-sm ink3">Why Kestrel?</span><span class="t-sm">Your free tier is how half my meetup started with serverless Postgres; I'd like to help the next half.</span></span>
+<button class="icon-btn" type="button" aria-label="Copy answer"><span class="ic ic-copy"></span></button>
+</div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 4px"><span class="t-sm ink3">Notice period</span><span class="t-sm">30 days</span></span>
+<button class="icon-btn" type="button" aria-label="Copy answer"><span class="ic ic-copy"></span></button>
+</div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 4px"><span class="t-sm ink3">A talk or post you're proud of</span><span class="t-sm">"Indexing for people who hate indexes", PGConf India 2025</span></span>
+<button class="icon-btn" type="button" aria-label="Copy answer"><span class="ic ic-copy"></span></button>
+</div>
+</div>
+
+<div class="sec"><h2>People to contact</h2><span class="t-sm ink3">2</span></div>
+<div class="list">
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="avatar">PN</span>
+<span class="body" style="gap: 8px">
+<span style="display: flex; flex-direction: column"><span class="w5">Priya Nair</span><span class="t-sm ink3">Engineering Manager · 2nd connection</span></span>
+<button class="btn sm" type="button" style="align-self: flex-start"><span class="ic ic-copy s16"></span>Copy note, open LinkedIn</button>
+</span>
+</div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="avatar">DS</span>
+<span class="body" style="gap: 8px">
+<span style="display: flex; flex-direction: column"><span class="w5">Dev Sinha</span><span class="t-sm ink3">Recruiter · email found</span></span>
+<button class="btn sm" type="button" style="align-self: flex-start"><span class="ic ic-mail s16"></span>Open the email draft</button>
+</span>
+</div>
+</div>
+
+<div class="sec"><h2>Fit</h2></div>
+<div class="list">
+<div class="row" style="min-height: 52px"><span class="body w5">Why it fits</span><span class="t-sm ink3">3 reasons</span><span class="ic ic-down ink3"></span></div>
+<div class="row" style="min-height: 52px"><span class="body w5">Gaps, and how the note answers them</span><span class="t-sm ink3">2</span><span class="ic ic-down ink3"></span></div>
+</div>
+</div>
+<div style="flex: none; display: flex; gap: 8px; padding: 12px 16px 20px; background: var(--surface); border-top: 1px solid var(--line)">
+<button class="btn primary" type="button" style="flex: 1"><span class="ic ic-external s16"></span>Open the application</button>
+<button class="btn" type="button">Applied</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"$preview":{"width":412,"height":2000}}'>
+class Component extends DCLogic {
+renderVals() { return { mode: this.props.dark ? 'dark' : '' }; }
+}
+</script>
+</body>
+</html>

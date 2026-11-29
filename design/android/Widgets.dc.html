@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home-screen widgets</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.w{background:var(--surface);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.wl{font-size:12px;line-height:16px;color:#e5e5e5;text-align:center;margin-top:6px}
+</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; gap: 20px; padding: 48px 16px; background: #3a3a3a">
+<div>
+<div class="w">
+<div style="display: flex; align-items: center; gap: 8px"><span class="w6">Today</span><span class="badge danger">5</span><span class="t-sm ink3" style="margin-left: auto">Updated 2 min ago</span></div>
+<div class="muted" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5 clip">Reply to Ananya Rao</span><span class="t-sm ink3 clip">Northwind Labs · 2 days</span></span>
+<span class="btn sm primary"><span class="ic ic-mail s16"></span>Open</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 0 4px">
+<span class="t-sm clip">Send the note to Priya Nair</span>
+<span class="t-sm clip">Apply: Developer Programs Manager</span>
+</div>
+</div>
+<p class="wl">kindahired · Today (4 x 2)</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<div>
+<div class="w" style="height: 172px; justify-content: space-between">
+<span class="t-sm ink3">kindahired</span>
+<div style="display: flex; flex-direction: column"><span class="t-stat">5</span><span class="t-sm ink2">tasks today</span></div>
+<span class="t-sm" style="display: flex; align-items: center; gap: 6px"><span class="ic ic-calendar s16"></span>Interview Tue</span>
+</div>
+<p class="wl">Count (2 x 2)</p>
+</div>
+<div>
+<div class="w" style="height: 172px; justify-content: space-between">
+<span class="t-sm ink3">Next interview</span>
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="w6">Fieldnote</span><span class="t-sm ink2">Tue · 3:30 PM</span></div>
+<span class="badge ok" style="align-self: flex-start">in 2 days</span>
+</div>
+<p class="wl">Interview (2 x 2)</p>
+</div>
+</div>
+
+<div>
+<div class="w" style="flex-direction: row; align-items: center; padding: 8px 8px 8px 18px; border-radius: 999px">
+<span class="ic ic-plus ink2"></span>
+<span class="ink3" style="flex: 1">Add a job link</span>
+<span class="icon-btn" aria-hidden="true" style="background: var(--surface-2)"><span class="ic ic-search"></span></span>
+</div>
+<p class="wl">Quick add (4 x 1)</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

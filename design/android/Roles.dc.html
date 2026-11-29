@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roles</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar">
+<span class="title">Roles</span>
+<a class="icon-btn" href="Search.dc.html" aria-label="Search roles"><span class="ic ic-search s24"></span></a>
+<a class="icon-btn" href="Add.dc.html" aria-label="Add a link"><span class="ic ic-plus s24"></span></a>
+</div>
+<div class="chips" style="padding: 0 16px 12px">
+<span class="chip on">New · 4</span>
+<span class="chip">Ready · 3</span>
+<span class="chip">Applied · 9</span>
+<span class="chip">Interviewing · 2</span>
+</div>
+<div class="screen">
+<div class="sec"><h2>New matches</h2><span class="t-sm ink3">From 3 sources today</span></div>
+<div class="list">
+<a class="row" href="Role.dc.html" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 6px">
+<span class="w5">Developer Advocate</span>
+<span class="t-sm ink3">Kestrel Cloud · Remote, India · via Kestrel's job board</span>
+<span style="display: flex; gap: 6px"><span class="badge ok">Strong fit</span><span class="badge plain">Found 2 h ago</span></span>
+</span>
+<span class="ic ic-chevron ink3" style="margin-top: 2px"></span>
+</a>
+<a class="row" href="Role.dc.html" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 6px">
+<span class="w5">Community Lead</span>
+<span class="t-sm ink3">Northwind Labs · Bengaluru · via your email</span>
+<span style="display: flex; gap: 6px"><span class="badge ok">Strong fit</span><span class="badge warn">Closes Friday</span></span>
+</span>
+<span class="ic ic-chevron ink3" style="margin-top: 2px"></span>
+</a>
+<a class="row" href="Role.dc.html" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 6px">
+<span class="w5">Developer Programs Manager</span>
+<span class="t-sm ink3">Paperplane · Remote · via LinkedIn</span>
+<span style="display: flex; gap: 6px"><span class="badge info">Good fit</span></span>
+</span>
+<span class="ic ic-chevron ink3" style="margin-top: 2px"></span>
+</a>
+<a class="row" href="Role.dc.html" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 6px">
+<span class="w5">Technical Community Manager</span>
+<span class="t-sm ink3">Lumen Data · Pune · via X</span>
+<span style="display: flex; gap: 6px"><span class="badge info">Good fit</span><span class="badge plain">Found yesterday</span></span>
+</span>
+<span class="ic ic-chevron ink3" style="margin-top: 2px"></span>
+</a>
+</div>
+
+<div class="sec"><h2>Close calls</h2><span class="t-sm ink3">2 skipped, worth a look</span></div>
+<div class="list">
+<div class="row">
+<span class="body"><span class="w5 clip">Solutions Engineer · Tidewater</span><span class="t-sm ink3 clip">Skipped: more sales than community</span></span>
+<button class="btn sm" type="button">Read it</button>
+</div>
+<div class="row">
+<span class="body"><span class="w5 clip">DevRel Intern · Fieldnote</span><span class="t-sm ink3 clip">Skipped: below your level</span></span>
+<button class="btn sm" type="button">Read it</button>
+</div>
+</div>
+
+<a class="card" href="Tidy.dc.html" style="flex-direction: row; align-items: center; gap: 12px">
+<span class="lead" style="background: var(--warn-soft); color: var(--warn)"><span class="ic ic-x"></span></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span class="w5">3 postings look closed</span><span class="t-sm ink3">Close them in one go</span></span>
+<span class="ic ic-chevron ink3"></span>
+</a>
+</div>
+<nav class="navbar" aria-label="Main">
+<a class="nav-item" href="Today.dc.html"><span class="pill"><span class="ic ic-home s24"></span></span>Today<span class="count">5</span></a>
+<a class="nav-item on" href="Roles.dc.html"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></a>
+<a class="nav-item" href="People.dc.html"><span class="pill"><span class="ic ic-users s24"></span></span>People</a>
+<a class="nav-item" href="More.dc.html"><span class="pill"><span class="ic ic-menu s24"></span></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Not in yet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back"><a class="icon-btn" href="Main.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 16px 24px 32px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 class="t-xl">Ask for early access</h1>
+<p class="t-md ink2">kindahired is in early access. Tell us who you are and we'll email you when you're in, usually within a day.</p>
+</div>
+<div class="field">
+<label for="ea-email">Email</label>
+<input id="ea-email" class="input" type="email" value="you@example.com">
+</div>
+<div class="field">
+<label for="ea-li">LinkedIn profile</label>
+<input id="ea-li" class="input focus" type="url" value="linkedin.com/in/">
+<span class="t-sm ink3">So we can see the roles you're looking for.</span>
+</div>
+<button class="btn primary block" type="button">Ask for access</button>
+<div style="flex: 1"></div>
+<div class="card" style="gap: 8px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="badge warn">Waiting</span><span class="t-sm ink3">After you ask</span></div>
+<p class="t-sm ink2">You asked on 29 Nov. We'll email you@example.com when you're approved; then sign in here with that email.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

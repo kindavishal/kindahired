@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task: Later and more</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; position: relative; overflow: hidden; background: var(--bg)">
+<dc-import name="Today" hint-size="412px,1280px"></dc-import>
+<div class="scrim"></div>
+<div class="sheet" role="dialog" aria-label="Task options">
+<div class="handle"></div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h2 class="t-lg">Reply to Ananya Rao</h2>
+<span class="t-sm ink3">Northwind Labs · pending for 2 days</span>
+</div>
+<p class="t-sm w5 ink2" style="margin-top: 4px">Remind me</p>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button class="btn" type="button">Tomorrow</button>
+<button class="btn" type="button">After 3 days</button>
+<button class="btn" type="button">Next Monday</button>
+<button class="btn" type="button"><span class="ic ic-calendar s16"></span>Pick a date</button>
+</div>
+<div class="hr" style="margin: 4px 0"></div>
+<div style="display: flex; flex-direction: column; margin: 0 -8px">
+<button class="btn quiet block" type="button" style="justify-content: flex-start"><span class="ic ic-check"></span>I already did this</button>
+<button class="btn quiet block" type="button" style="justify-content: flex-start"><span class="ic ic-bell"></span>Stop reminders for Ananya</button>
+<button class="btn quiet block danger" type="button" style="justify-content: flex-start"><span class="ic ic-trash"></span>Drop this task</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

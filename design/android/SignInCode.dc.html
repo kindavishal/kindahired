@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in: code</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back"><a class="icon-btn" href="SignInEmail.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 24px; padding: 16px 24px 32px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h1 class="t-xl">Check your email</h1>
+<p class="t-md ink2">We sent a code to <span class="w5" style="color: var(--ink)">you@example.com</span>. It works for 10 minutes.</p>
+</div>
+<div class="field">
+<label for="c1">6-digit code</label>
+<div class="otp">
+<input id="c1" class="input" value="4" aria-label="Digit 1">
+<input class="input" value="8" aria-label="Digit 2">
+<input class="input" value="1" aria-label="Digit 3">
+<input class="input focus" value="" aria-label="Digit 4">
+<input class="input" value="" aria-label="Digit 5">
+<input class="input" value="" aria-label="Digit 6">
+</div>
+<span class="t-sm ink3">Android fills this in from the email when it can.</span>
+</div>
+<a class="btn primary block" href="Alerts.dc.html">Sign in</a>
+<div class="btn-row" style="justify-content: space-between">
+<button class="btn quiet sm" type="button"><span class="ic ic-refresh s16"></span>Send a new code</button>
+<a class="btn quiet sm" href="SignInEmail.dc.html">Use another email</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

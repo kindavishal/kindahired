@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form questions</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="Pack.dc.html" aria-label="Close"><span class="ic ic-x s24"></span></a>
+<span class="title">Before you apply</span></div>
+<div class="screen" style="gap: 20px">
+<p class="t-md ink2">The Kestrel form asks two things we couldn't answer for you. Your answers are saved for the next form that asks.</p>
+<div class="field">
+<label for="q1">Expected salary (per year)</label>
+<input id="q1" class="input focus" value="₹ 32,00,000">
+<span class="t-sm ink3">Your last two answers: ₹ 30 L, ₹ 32 L</span>
+</div>
+<div class="field">
+<label for="q2">Are you open to travel up to 25%?</label>
+<div class="seg" id="q2"><span class="on">Yes</span><span>No</span><span>Ask me each time</span></div>
+</div>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px">
+<button class="btn quiet" type="button">Skip for now</button>
+<button class="btn primary" type="button" style="flex: 1">Save answers</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

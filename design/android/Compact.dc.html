@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compact phone: Today</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 360px; height: 800px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar" style="height: 56px">
+<span class="title">Today</span>
+<span class="icon-btn" aria-hidden="true"><span class="ic ic-search s24"></span></span>
+<span class="icon-btn" aria-hidden="true"><span class="ic ic-plus s24"></span></span>
+</div>
+<div class="screen" style="gap: 12px; padding: 0 12px 16px">
+<div class="card emph" style="flex-direction: row; align-items: center; gap: 10px; padding: 12px">
+<span class="ic ic-calendar" style="color: var(--ok)"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span class="w5 clip">Fieldnote interview</span><span class="t-sm ink3">Tue · 3:30 PM · in 2 days</span></span>
+<span class="ic ic-chevron ink3"></span>
+</div>
+<div class="card" style="gap: 12px; padding: 14px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="badge danger">Reply</span><span class="t-sm ink3">2 days</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="t-lg">Reply to Ananya Rao</h2><p class="t-sm ink2">Northwind Labs · Community Lead</p></div>
+<p class="t-sm ink2">She asked for your notice period; the role closes Friday.</p>
+<button class="btn primary block" type="button"><span class="ic ic-mail s16"></span>Open the Gmail thread</button>
+<button class="btn block" type="button">Later</button>
+</div>
+<div class="sec"><h2>Next</h2><span class="t-sm ink3">4</span></div>
+<div class="list">
+<div class="row" style="min-height: 56px; padding-left: 14px"><span class="body"><span class="w5 clip">Note to Priya Nair</span><span class="t-sm ink3 clip">Due today</span></span><span class="ic ic-chevron ink3"></span></div>
+<div class="row" style="min-height: 56px; padding-left: 14px"><span class="body"><span class="w5 clip">Apply: Paperplane</span><span class="t-sm ink3 clip">Closes in 3 days</span></span><span class="ic ic-chevron ink3"></span></div>
+<div class="row" style="min-height: 56px; padding-left: 14px"><span class="body"><span class="w5 clip">Follow up with Karan</span><span class="t-sm ink3 clip">No reply 8 days</span></span><span class="ic ic-chevron ink3"></span></div>
+</div>
+</div>
+<nav class="navbar" aria-label="Main" style="height: 72px; padding: 10px 0 12px">
+<span class="nav-item on"><span class="pill" style="width: 56px"><span class="ic ic-home s24"></span></span>Today<span class="count">5</span></span>
+<span class="nav-item"><span class="pill" style="width: 56px"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></span>
+<span class="nav-item"><span class="pill" style="width: 56px"><span class="ic ic-users s24"></span></span>People</span>
+<span class="nav-item"><span class="pill" style="width: 56px"><span class="ic ic-menu s24"></span></span>More</span>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

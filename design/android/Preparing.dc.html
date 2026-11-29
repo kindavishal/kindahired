@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Preparing the application</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="Role.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title">Developer Advocate</span>
+</div>
+<div class="screen">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-xl">Preparing your application</h1>
+<p class="t-md ink2">On your MacBook Air. Usually 2 to 4 minutes. You can leave; we'll notify you when it's ready.</p>
+</div>
+<div class="list">
+<div class="row"><span class="lead" style="background: var(--ok-soft); color: var(--ok)"><span class="ic ic-check"></span></span><span class="body"><span class="w5">Read the posting</span><span class="t-sm ink3">Done</span></span></div>
+<div class="row"><span class="lead" style="background: var(--ok-soft); color: var(--ok)"><span class="ic ic-check"></span></span><span class="body"><span class="w5">Tailored resume</span><span class="t-sm ink3">2 pages, PDF</span></span></div>
+<div class="row"><span class="lead" style="color: var(--ink)"><span class="ic ic-refresh"></span></span><span class="body"><span class="w5">Cover note and form answers</span><span class="t-sm ink3">Writing now</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-users"></span></span><span class="body"><span class="w5 ink2">People to contact</span><span class="t-sm ink3">Next</span></span></div>
+</div>
+<div class="bar" role="progressbar" aria-label="Progress" aria-valuenow="55" aria-valuemin="0" aria-valuemax="100"><i style="width: 55%"></i></div>
+
+<p class="t-sm w5 ink2" style="margin-top: 8px">When your computer app isn't running</p>
+<div class="card" style="gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><span class="badge warn">Waiting</span><span class="t-sm ink3">Queued 4 min ago</span></div>
+<p class="t-sm ink2">It starts when the kindahired app is open on your computer.</p>
+<button class="btn sm" type="button" style="align-self: flex-start"><span class="ic ic-laptop s16"></span>Remind me on the computer</button>
+</div>
+<div style="flex: 1"></div>
+<a class="btn block" href="Pack.dc.html">See the finished pack</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

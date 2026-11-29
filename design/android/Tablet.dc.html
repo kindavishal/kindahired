@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tablet: Today and the pack</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 1280px; height: 800px; display: flex; background: var(--bg)">
+<nav class="rail" aria-label="Main">
+<span class="nav-item on"><span class="pill"><span class="ic ic-home s24"></span></span>Today<span class="count">5</span></span>
+<span class="nav-item"><span class="pill"><span class="ic ic-briefcase s24"></span></span>Roles<span class="count">4</span></span>
+<span class="nav-item"><span class="pill"><span class="ic ic-users s24"></span></span>People</span>
+<span class="nav-item"><span class="pill"><span class="ic ic-building s24"></span></span>Companies</span>
+<span class="nav-item"><span class="pill"><span class="ic ic-chart s24"></span></span>Insights</span>
+<span class="nav-item"><span class="pill"><span class="ic ic-sliders s24"></span></span>Settings</span>
+</nav>
+<div style="width: 400px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line)">
+<div class="appbar"><span class="title">Today</span><span class="icon-btn" aria-hidden="true"><span class="ic ic-search"></span></span><span class="icon-btn" aria-hidden="true"><span class="ic ic-plus"></span></span></div>
+<div class="screen" style="gap: 12px">
+<div class="card emph" style="flex-direction: row; align-items: center; gap: 10px; padding: 12px 14px">
+<span class="badge ok">Interview</span><span class="t-sm w5 clip" style="flex: 1">Fieldnote · Tue 3:30 PM</span><span class="t-sm ink3">2 days</span>
+</div>
+<div class="list">
+<div class="row" style="background: var(--selected); border-top: 0"><span class="lead"><span class="ic ic-briefcase"></span></span><span class="body"><span class="w5 clip">Decide: Developer Advocate</span><span class="t-sm ink3 clip">Kestrel Cloud · pack ready</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-mail"></span></span><span class="body"><span class="w5 clip">Reply to Ananya Rao</span><span class="t-sm ink3 clip">Northwind Labs · 2 days</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-linkedin"></span></span><span class="body"><span class="w5 clip">Send the note to Priya Nair</span><span class="t-sm ink3 clip">Kestrel Cloud · due today</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-external"></span></span><span class="body"><span class="w5 clip">Apply: Developer Programs Manager</span><span class="t-sm ink3 clip">Paperplane · 3 days left</span></span></div>
+<div class="row"><span class="lead"><span class="ic ic-chat"></span></span><span class="body"><span class="w5 clip">Follow up with Karan Shah</span><span class="t-sm ink3 clip">Lumen Data · 8 days</span></span></div>
+</div>
+</div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface)">
+<div class="appbar" style="background: var(--surface); padding-left: 24px"><span class="title">Developer Advocate · Kestrel Cloud</span><span class="icon-btn" aria-hidden="true"><span class="ic ic-share"></span></span><span class="icon-btn" aria-hidden="true"><span class="ic ic-more s24"></span></span></div>
+<div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding: 4px 24px 20px; overflow: hidden">
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; gap: 6px"><span class="badge info">Ready to apply</span><span class="badge ok">Strong fit</span></div>
+<div class="sec"><h2>Cover note</h2><button class="btn quiet sm" type="button"><span class="ic ic-copy s16"></span>Copy</button></div>
+<div class="copy">Hi Kestrel team,
+
+I've spent two years running the Bengaluru Postgres meetup, from 30 people to 400, and the last eighteen months writing the docs and sample apps for a database SDK. Your posting asks for both.</div>
+<div class="list"><div class="row"><span class="lead"><span class="ic ic-file"></span></span><span class="body"><span class="w5 clip">Resume_Kestrel_DevAdvocate.pdf</span><span class="t-sm ink3">2 pages</span></span><button class="btn sm" type="button">Open</button></div></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div class="sec"><h2>Form answers</h2><span class="t-sm ink3">3 ready, 1 needs you</span></div>
+<div class="list">
+<div class="row"><span class="body"><span class="t-sm ink3">Why Kestrel?</span><span class="t-sm clip">Your free tier is how half my meetup started…</span></span><span class="ic ic-copy ink3"></span></div>
+<div class="row"><span class="body"><span class="t-sm ink3">Notice period</span><span class="t-sm">30 days</span></span><span class="ic ic-copy ink3"></span></div>
+<div class="row"><span class="body"><span class="t-sm ink3">Expected salary</span><span class="t-sm" style="color: var(--warn)">Needs your answer</span></span><span class="ic ic-chevron ink3"></span></div>
+</div>
+<div class="sec"><h2>People to contact</h2></div>
+<div class="list">
+<div class="row"><span class="avatar">PN</span><span class="body"><span class="w5">Priya Nair</span><span class="t-sm ink3">Engineering Manager</span></span><button class="btn sm" type="button">Copy, open</button></div>
+</div>
+</div>
+</div>
+<div style="flex: none; display: flex; gap: 8px; justify-content: flex-end; padding: 12px 24px 16px; border-top: 1px solid var(--line)">
+<button class="btn" type="button">Skip</button>
+<button class="btn" type="button">Applied</button>
+<button class="btn primary" type="button"><span class="ic ic-external s16"></span>Open the application</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

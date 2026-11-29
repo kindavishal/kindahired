@@ -1,0 +1,89 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-29T20:10:00Z"},
+  "title": "kindahired Android app",
+  "launch": {"view": "canvas", "page": "flows"},
+  "pages": [
+    {"id": "flows", "name": "Phone flows"},
+    {"id": "android", "name": "Android surfaces"},
+    {"id": "sizes", "name": "Screen sizes"},
+    {"id": "dark", "name": "Dark theme"}
+  ],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 412, "h": 915, "title": "Welcome", "page": "flows", "is_interactive": true},
+    "SignInEmail.dc.html": {"x": 492, "y": 0, "w": 412, "h": 915, "title": "Sign in: email", "page": "flows", "is_interactive": true},
+    "SignInCode.dc.html": {"x": 984, "y": 0, "w": 412, "h": 915, "title": "Sign in: code", "page": "flows", "is_interactive": true},
+    "NotInYet.dc.html": {"x": 1476, "y": 0, "w": 412, "h": 915, "title": "Not in yet: ask for access", "page": "flows"},
+    "Alerts.dc.html": {"x": 1968, "y": 0, "w": 412, "h": 915, "title": "Where alerts go", "page": "flows", "is_interactive": true},
+    "Computer.dc.html": {"x": 2460, "y": 0, "w": 412, "h": 915, "title": "Your computer app", "page": "flows", "is_interactive": true},
+
+    "Today.dc.html": {"x": 0, "y": 1340, "w": 412, "h": 1280, "title": "Today","page": "flows", "is_interactive": true},
+    "TaskSheet.dc.html": {"x": 492, "y": 1340, "w": 412, "h": 915, "title": "Task: Later and more", "page": "flows"},
+    "TaskDone.dc.html": {"x": 984, "y": 1340, "w": 412, "h": 915, "title": "Task done, with Undo", "page": "flows"},
+    "Interview.dc.html": {"x": 1476, "y": 1340, "w": 412, "h": 1300, "title": "Interview prep", "page": "flows"},
+    "TodayClear.dc.html": {"x": 1968, "y": 1340, "w": 412, "h": 915, "title": "Today: all clear", "page": "flows"},
+
+    "Roles.dc.html": {"x": 0, "y": 3020, "w": 412, "h": 1180, "title": "Roles", "page": "flows", "is_interactive": true},
+    "Role.dc.html": {"x": 492, "y": 3020, "w": 412, "h": 1180, "title": "New match", "page": "flows", "is_interactive": true},
+    "Preparing.dc.html": {"x": 984, "y": 3020, "w": 412, "h": 915, "title": "Preparing the application", "page": "flows", "is_interactive": true},
+    "Pack.dc.html": {"x": 1476, "y": 3020, "w": 412, "h": 2000, "title": "Application pack", "page": "flows"},
+    "Questions.dc.html": {"x": 1968, "y": 3020, "w": 412, "h": 915, "title": "Form questions", "page": "flows"},
+    "Tidy.dc.html": {"x": 2460, "y": 3020, "w": 412, "h": 915, "title": "Postings that look closed", "page": "flows"},
+
+    "People.dc.html": {"x": 0, "y": 5400, "w": 412, "h": 1180, "title": "People", "page": "flows", "is_interactive": true},
+    "Person.dc.html": {"x": 492, "y": 5400, "w": 412, "h": 1180, "title": "Person: send the note", "page": "flows"},
+
+    "Add.dc.html": {"x": 0, "y": 6960, "w": 412, "h": 915, "title": "Add a link", "page": "flows"},
+    "Search.dc.html": {"x": 492, "y": 6960, "w": 412, "h": 915, "title": "Search", "page": "flows"},
+
+    "More.dc.html": {"x": 0, "y": 8255, "w": 412, "h": 915, "title": "More", "page": "flows", "is_interactive": true},
+    "Companies.dc.html": {"x": 492, "y": 8255, "w": 412, "h": 1180, "title": "Companies and watched pages", "page": "flows"},
+    "Insights.dc.html": {"x": 984, "y": 8255, "w": 412, "h": 1180, "title": "What is working", "page": "flows"},
+    "Settings.dc.html": {"x": 1476, "y": 8255, "w": 412, "h": 1180, "title": "Settings", "page": "flows"},
+
+    "Notifications.dc.html": {"x": 0, "y": 0, "w": 412, "h": 1180, "title": "Notifications", "page": "android"},
+    "Widgets.dc.html": {"x": 492, "y": 0, "w": 412, "h": 915, "title": "Home-screen widgets", "page": "android"},
+    "Share.dc.html": {"x": 984, "y": 0, "w": 412, "h": 915, "title": "Share from another app", "page": "android"},
+    "Autofill.dc.html": {"x": 1476, "y": 0, "w": 412, "h": 915, "title": "Autofill on a job form", "page": "android"},
+
+    "Compact.dc.html": {"x": 0, "y": 0, "w": 360, "h": 800, "title": "Compact phone, 360 x 800", "page": "sizes"},
+    "Fold.dc.html": {"x": 440, "y": 0, "w": 720, "h": 880, "title": "Foldable open, 720 x 880", "page": "sizes"},
+    "Tablet.dc.html": {"x": 1240, "y": 0, "w": 1280, "h": 800, "title": "Tablet, 1280 x 800", "page": "sizes"},
+
+    "TodayDark.dc.html": {"x": 0, "y": 0, "w": 412, "h": 1280, "title": "Today, dark", "page": "dark"},
+    "PackDark.dc.html": {"x": 492, "y": 0, "w": 412, "h": 2000, "title": "Application pack, dark", "page": "dark"}
+  },
+  "order": [
+    "Main.dc.html", "SignInEmail.dc.html", "SignInCode.dc.html", "NotInYet.dc.html", "Alerts.dc.html", "Computer.dc.html",
+    "Today.dc.html", "TaskSheet.dc.html", "TaskDone.dc.html", "Interview.dc.html", "TodayClear.dc.html",
+    "Roles.dc.html", "Role.dc.html", "Preparing.dc.html", "Pack.dc.html", "Questions.dc.html", "Tidy.dc.html",
+    "People.dc.html", "Person.dc.html",
+    "Add.dc.html", "Search.dc.html",
+    "More.dc.html", "Companies.dc.html", "Insights.dc.html", "Settings.dc.html",
+    "Notifications.dc.html", "Widgets.dc.html", "Share.dc.html", "Autofill.dc.html",
+    "Compact.dc.html", "Fold.dc.html", "Tablet.dc.html",
+    "TodayDark.dc.html", "PackDark.dc.html"
+  ],
+  "notes": {
+    "t-signin": {"x": 0, "y": -260, "text": "Sign in and setup", "kind": "title1", "maxW": 2872, "page": "flows"},
+    "t-today": {"x": 0, "y": 1080, "text": "Today: what do I do now", "kind": "title1", "maxW": 2380, "page": "flows"},
+    "t-roles": {"x": 0, "y": 2760, "text": "Roles: from new match to application", "kind": "title1", "maxW": 2872, "page": "flows"},
+    "t-people": {"x": 0, "y": 5140, "text": "People and outreach", "kind": "title1", "maxW": 904, "page": "flows"},
+    "t-add": {"x": 0, "y": 6700, "text": "Add a link, search", "kind": "title1", "maxW": 904, "page": "flows"},
+    "t-more": {"x": 0, "y": 7995, "text": "More: companies, insights, settings", "kind": "title1", "maxW": 1888, "page": "flows"},
+    "t-android": {"x": 0, "y": -260, "text": "Android surfaces: where the bot's work moves", "kind": "title1", "maxW": 1888, "page": "android"},
+    "t-sizes": {"x": 0, "y": -260, "text": "Every screen size", "kind": "title1", "maxW": 2520, "page": "sizes"},
+    "t-dark": {"x": 0, "y": -260, "text": "Dark theme", "kind": "title1", "maxW": 904, "page": "dark"},
+
+    "s-signin": {"x": 2952, "y": 0, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: sign-in and setup.\n\nWhat: the hub's email-code sign-in, then where alerts go (app, Telegram or both), then the computer app's status.\n\nWhy: the same account as the dashboard, so nobody types a hub address or token. The phone is paired like the desktop app (/desktop/pair), token kept in Android Keystore.\n\nOpen question: should 'Not in yet' send the early-access form from the phone, or point to the website?"},
+    "s-today": {"x": 2460, "y": 1340, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: Today.\n\nWhat: the dashboard's Home on a phone. Interview card first, then the first task as a large card with its reason, then the next four as rows. The main button does the task (opens Gmail, copies the note and opens LinkedIn).\n\nWhy: one question per screen: what do I do now. Swipe a row right for Done, left for Later.\n\nOpen question: keep swipe gestures, or only buttons?"},
+    "s-roles": {"x": 2952, "y": 3020, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: Roles.\n\nWhat: the Telegram match card becomes a full screen (fit, gaps, Prepare my application / Skip / Posting closed). The pack is one long screen with copy buttons and the resume PDF.\n\nWhy: Telegram cuts packs into 4096-character messages; here it reads as one page.\n\nOpen question: Preparing still needs the computer app. Show 'Open the app on your computer' as a notification to the desktop too?"},
+    "s-people": {"x": 984, "y": 5400, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: People.\n\nWhat: tiles (close, warm, due, no reply), notes due this week, and a person screen whose main button copies the note and opens their LinkedIn profile in the LinkedIn app.\n\nWhy: that direct action is the one Telegram cannot do.\n\nOpen question: none."},
+    "s-add": {"x": 984, "y": 6960, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: Add a link and Search.\n\nWhat: a pasted or shared link becomes its next step, as in the dashboard's search: a posting makes a pack, a job board adds the company, a careers page is watched.\n\nOpen question: none."},
+    "s-more": {"x": 1968, "y": 8255, "w": 380, "fill": "blue", "page": "flows", "text": "NEW: More.\n\nWhat: Companies, What is working and Settings, behind the fourth tab so the bar keeps four items.\n\nWhy: the phone is for acting; deep review stays on the computer.\n\nOpen question: is Progress needed on the phone, or only What is working?"},
+    "s-android": {"x": 1968, "y": 0, "w": 380, "fill": "blue", "page": "android", "text": "NEW: Android surfaces.\n\nWhat: notifications with the bot's buttons on them and an inline reply, a Today widget, the share target, and Autofill on job forms.\n\nWhy: these replace the Telegram chat, and add what a bot can't. Autofill fills; the person still presses Submit, so 'the tool prepares, the person acts' holds.\n\nOpen question: Autofill needs the user to pick kindahired as their autofill service in Android settings. Worth it in 0.1, or later?"},
+    "s-sizes": {"x": 2600, "y": 0, "w": 380, "fill": "blue", "page": "sizes", "text": "NEW: screen sizes.\n\nWhat: compact phones keep one column and drop secondary text; an open foldable shows list and detail side by side; a tablet adds a navigation rail and three panes.\n\nWhy: Android window classes: compact under 600, medium 600 to 840, expanded over 840.\n\nOpen question: none."},
+    "s-dark": {"x": 984, "y": 0, "w": 380, "fill": "blue", "page": "dark", "text": "NEW: dark theme.\n\nWhat: the dashboard's own dark tokens, following the system setting.\n\nOpen question: none."}
+  },
+  "designSystems": []
+}

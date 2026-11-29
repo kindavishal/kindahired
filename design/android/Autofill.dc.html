@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Autofill on a job form</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--surface)">
+<div style="flex: none; height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: var(--surface-2); border-bottom: 1px solid var(--line)">
+<span class="ic ic-lock s16 ink3"></span>
+<span class="t-sm ink2 clip" style="flex: 1">jobs.kestrel.cloud/apply/developer-advocate</span>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px">
+<span class="t-sm ink3">The company's own application form, in the browser</span>
+<h1 class="t-lg">Apply: Developer Advocate</h1>
+<div class="field"><label for="f1">Full name</label><input id="f1" class="input" value="Your name" style="background: var(--info-soft)"></div>
+<div class="field"><label for="f2">Resume</label>
+<div class="input" id="f2" style="gap: 8px; background: var(--info-soft)"><span class="ic ic-file s16"></span><span class="t-sm clip">Resume_Kestrel_DevAdvocate.pdf</span></div></div>
+<div class="field"><label for="f3">Why Kestrel?</label><textarea id="f3" class="input area focus" style="resize: none">Your free tier is how half my meetup started with serverless Postgres; I'd like to help the next half.</textarea></div>
+<div class="field"><label for="f4">Notice period</label><input id="f4" class="input" value=""></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="width: 28px; height: 28px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center">k</span>
+<span style="flex: 1; display: flex; flex-direction: column"><span class="w5">Fill from your Kestrel pack</span><span class="t-sm ink3">3 of 4 fields filled · 1 left: notice period</span></span>
+</div>
+<div style="display: flex; gap: 8px; overflow: hidden">
+<span class="chip on">30 days</span>
+<span class="chip">Immediately</span>
+<span class="chip">60 days</span>
+</div>
+<p class="t-sm ink3">Filled fields are tinted. Check them, then press Submit yourself.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

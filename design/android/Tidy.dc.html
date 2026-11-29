@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Postings that look closed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 915px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="Roles.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title">Look closed</span>
+</div>
+<div class="screen">
+<p class="t-md ink2">3 postings no longer load, or say they're filled. Close them and their tasks go too.</p>
+<div class="list">
+<div class="row">
+<span class="body"><span class="w5 clip">Community Manager · Tidewater</span><span class="t-sm ink3 clip">Page says "no longer accepting" · 2 tasks</span></span>
+<button class="btn sm" type="button">Close</button>
+</div>
+<div class="row">
+<span class="body"><span class="w5 clip">DevRel Engineer · Fieldnote</span><span class="t-sm ink3 clip">Page not found since 26 Nov</span></span>
+<button class="btn sm" type="button">Close</button>
+</div>
+<div class="row">
+<span class="body"><span class="w5 clip">Developer Educator · Lumen Data</span><span class="t-sm ink3 clip">Removed from their job board</span></span>
+<button class="btn sm" type="button">Close</button>
+</div>
+</div>
+<p class="t-sm ink3">Applied roles stay open: a closed posting doesn't mean they've decided.</p>
+<div style="flex: 1"></div>
+<button class="btn primary block" type="button">Close all 3</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":915}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

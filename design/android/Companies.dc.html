@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Companies and watched pages</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Roboto+Mono&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<div class="kh" style="width: 412px; height: 1180px; display: flex; flex-direction: column; background: var(--bg)">
+<div class="appbar back">
+<a class="icon-btn" href="More.dc.html" aria-label="Back"><span class="ic ic-back s24"></span></a>
+<span class="title">Companies</span>
+<button class="icon-btn" type="button" aria-label="Add companies"><span class="ic ic-plus s24"></span></button>
+</div>
+<div class="seg" style="margin: 0 16px 12px"><span class="on">Companies · 32</span><span>Watched pages · 14</span></div>
+<div class="screen">
+<div class="sec"><h2>Need your help</h2><span class="t-sm ink3">2</span></div>
+<div class="list">
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 8px">
+<span style="display: flex; flex-direction: column"><span class="w5">Tidewater</span><span class="t-sm ink3">We guessed their job board. Is it right?</span></span>
+<span class="t-sm mono ink2 clip">boards.tidewater.io/careers</span>
+<span class="btn-row"><button class="btn sm" type="button">Yes, watch it</button><button class="btn sm quiet" type="button">Paste the right link</button></span>
+</span>
+</div>
+<div class="row" style="align-items: flex-start; padding-top: 14px; padding-bottom: 14px">
+<span class="body" style="gap: 8px">
+<span style="display: flex; flex-direction: column"><span class="w5">Fieldnote</span><span class="t-sm ink3">No job board found</span></span>
+<span class="btn-row"><button class="btn sm" type="button">Paste a careers link</button></span>
+</span>
+</div>
+</div>
+
+<div class="sec"><h2>Watched</h2><button class="btn quiet sm" type="button"><span class="ic ic-refresh s16"></span>Check all</button></div>
+<div class="list">
+<div class="row"><span class="body"><span class="w5">Kestrel Cloud</span><span class="t-sm ink3">3 roles found · checked 1 h ago</span></span><button class="icon-btn" type="button" aria-label="Kestrel Cloud options"><span class="ic ic-more"></span></button></div>
+<div class="row"><span class="body"><span class="w5">Northwind Labs</span><span class="t-sm ink3">1 role found · checked 3 h ago</span></span><button class="icon-btn" type="button" aria-label="Northwind Labs options"><span class="ic ic-more"></span></button></div>
+<div class="row"><span class="body"><span class="w5">Paperplane</span><span class="t-sm ink3">2 roles found · checked 3 h ago</span></span><button class="icon-btn" type="button" aria-label="Paperplane options"><span class="ic ic-more"></span></button></div>
+<div class="row"><span class="body"><span class="w5 ink2">Lumen Data</span><span class="t-sm ink3">Paused since 20 Nov</span></span><span class="badge plain">Paused</span></div>
+</div>
+<div class="menu" style="position: relative; align-self: flex-end; margin-top: -196px; margin-right: 8px">
+<span><span class="ic ic-refresh"></span>Check Kestrel now</span>
+<span><span class="ic ic-pause"></span>Pause</span>
+<span style="color: var(--danger)"><span class="ic ic-trash"></span>Remove</span>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":412,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
