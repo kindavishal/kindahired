@@ -54,6 +54,14 @@ import com.kindavishal.kindahired.ui.theme.KhIcons
 import com.kindavishal.kindahired.ui.theme.LocalKh
 import com.kindavishal.kindahired.ui.theme.T
 
+/** True from 600dp wide: tabs become a rail, so nothing sits under a screen's bottom bar. */
+val LocalWide = staticCompositionLocalOf { false }
+
+/** "2026-12-02" as "2 Dec". */
+fun shortDate(iso: String?): String? = iso?.let {
+    runCatching { java.time.LocalDate.parse(it.take(10)).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.UK)) }.getOrNull() ?: it.take(10)
+}
+
 /** Toasts for the whole app: "Marked as done." with Undo. */
 val LocalSnack = staticCompositionLocalOf<SnackbarHostState> { error("no snackbar host") }
 
@@ -262,9 +270,10 @@ fun CopyBlock(text: String) {
 
 /** The screen's main action, at the bottom where a thumb reaches it. */
 @Composable
-fun ActionBar(content: @Composable RowScope.() -> Unit) {
+fun ActionBar(aboveTabs: Boolean = false, content: @Composable RowScope.() -> Unit) {
     val kh = LocalKh.current
-    Column(Modifier.fillMaxWidth().background(kh.surface)) {
+    // On a full screen the bar sits above Android's gesture bar; above the tabs, the tabs take that space.
+    Column(Modifier.fillMaxWidth().background(kh.surface).then(if (aboveTabs) Modifier else Modifier.navigationBarsPadding())) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(kh.line))
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }

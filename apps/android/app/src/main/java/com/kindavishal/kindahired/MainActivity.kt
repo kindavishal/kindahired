@@ -164,7 +164,7 @@ private fun Root(shared: androidx.compose.runtime.MutableState<String?>, file: a
     CompositionLocalProvider(LocalSnack provides snack) {
         Box(Modifier.fillMaxSize().background(LocalKh.current.bg)) {
             AppNav(nav, start, resumed)
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp, start = 16.dp, end = 16.dp)) { data ->
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 160.dp, start = 16.dp, end = 16.dp)) { data ->
                 val kh = LocalKh.current
                 Snackbar(data, containerColor = kh.ink, contentColor = kh.bg, actionColor = kh.bg, shape = RoundedCornerShape(8.dp))
             }
@@ -258,7 +258,7 @@ private fun Main(nav: NavHostController, resumed: Int) {
             }
         }
         val badge = { t: Tab -> when (t) { Tab.Home -> counts.data?.first; Tab.Roles -> counts.data?.second; else -> null } }
-        if (wide) {
+        if (wide) CompositionLocalProvider(com.kindavishal.kindahired.ui.LocalWide provides true) {
             Row(Modifier.fillMaxSize()) {
                 Rail(tab, badge) { tab = it }
                 val detail = selected.takeIf { tab == Tab.Home || tab == Tab.Roles }

@@ -93,6 +93,7 @@ export const dismissAlert = (id: number) => run("UPDATE app_alerts SET dismissed
 /** Telegram HTML to the plain text a notification shows. */
 export function plainText(htmlText: string): string {
   return htmlText
+    .replace(/\s*\(tap to expand\)/gi, "") // Telegram's folding hint; a notification expands on its own
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|blockquote|pre)>/gi, "\n")
     .replace(/<[^>]+>/g, "")

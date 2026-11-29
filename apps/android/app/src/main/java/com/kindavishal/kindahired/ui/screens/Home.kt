@@ -21,6 +21,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -118,7 +119,8 @@ private fun HomeBody(home: Home, nav: HomeNav, doer: Doer, onMore: (Task) -> Uni
             KhText(home.date, style = T.sm, color = kh.ink3)
             KhText(
                 when {
-                    first != null -> "${home.greeting}. Start with ${first.title.replaceFirstChar { it.lowercase() }}."
+                    home.counts.due > 1 -> "${home.greeting}. ${home.counts.due} tasks are due. Start with the one below."
+                    first != null -> "${home.greeting}. One task is due: the one below."
                     else -> "${home.greeting}. Nothing needs you right now."
                 },
                 style = T.md,
@@ -159,7 +161,7 @@ private fun HomeBody(home: Home, nav: HomeNav, doer: Doer, onMore: (Task) -> Uni
         val next = home.tasks.drop(1)
         if (next.isNotEmpty()) {
             Section("Up next", "Swipe right: done · left: later")
-            KhList(next.map { t -> { SwipeTask(t, doer, onOpen = { onMore(t) }) } })
+            KhList(next.map { t -> { key(t.id) { SwipeTask(t, doer, onOpen = { onMore(t) }) } } })
         }
         if (home.waiting.isNotEmpty()) {
             KhList(listOf {
@@ -268,7 +270,7 @@ private fun shortLabel(label: String) = when {
 
 @Composable
 private fun FirstTaskBar(t: Task, doer: Doer, onLater: () -> Unit) {
-    ActionBar {
+    ActionBar(aboveTabs = !com.kindavishal.kindahired.ui.LocalWide.current) {
         val a = t.action
         if (a != null) KhButton(a.label, variant = Variant.Primary, icon = if (a.copy != null) KhIcons.copy else if (a.url.contains("mail.google")) KhIcons.mail else KhIcons.external, modifier = Modifier.weight(1f), onClick = { doer.doTask(t) })
         else KhButton("Done", variant = Variant.Primary, icon = KhIcons.check, modifier = Modifier.weight(1f), onClick = { doer.done(t) })

@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,7 +104,7 @@ fun RolesScreen(stage: String, onStage: (String) -> Unit, onRole: (Int) -> Unit,
                 if (r.roles.isEmpty()) KhCard { KhText(if (stage == "new") "No new matches right now. New roles arrive as your job pages and companies are checked." else "Nothing here yet.", style = T.sm, color = kh.ink2) }
                 else {
                     Section(if (stage == "new") "New matches" else STAGES.first { it.first == r.stage }.second, if (stage == "new") "Swipe right: prepare · left: skip" else null)
-                    KhList(r.roles.map { role -> { RoleSwipeRow(role, stage == "new", doer, selected == role.id) { onRole(role.id) } } })
+                    KhList(r.roles.map { role -> { key(role.id) { RoleSwipeRow(role, stage == "new", doer, selected == role.id) { onRole(role.id) } } } })
                 }
                 if (stage == "new" && r.closeCalls.isNotEmpty()) {
                     Section("Close calls", "${r.closeCalls.size} skipped, worth a look")
@@ -142,7 +143,7 @@ private fun RoleSwipeRow(role: RoleRow, swipe: Boolean, doer: Doer, selected: Bo
             extra = {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FitBadge(role.fit)
-                    role.closesOn?.let { Badge("Closes ${it.take(10)}", Tone.Warn) }
+                    role.closesOn?.let { Badge("Closes ${com.kindavishal.kindahired.ui.shortDate(it)}", Tone.Warn) }
                     if (role.packStatus == "approved" || role.packStatus == "building") Badge("Preparing", Tone.Info)
                 }
             },
@@ -209,7 +210,7 @@ fun RoleScreen(id: Int, onBack: () -> Unit, onQuestions: (Int) -> Unit, onComput
                                 r.pack != null -> Badge("Ready to apply", Tone.Info)
                             }
                             FitBadge(r.fit)
-                            r.closesOn?.let { Badge("Closes ${it.take(10)}", Tone.Warn) }
+                            r.closesOn?.let { Badge("Closes ${com.kindavishal.kindahired.ui.shortDate(it)}", Tone.Warn) }
                         }
                     }
                     when {
@@ -320,10 +321,12 @@ private fun PackBody(r: RoleDetail, doer: Doer, onQuestions: (Int) -> Unit) {
         CopyBlock(note)
     }
     if (pack.answers.isNotEmpty()) {
-        Section("Form answers", "${pack.answers.size} ready")
+        val blank = { a: String -> a.contains("[FILL IN", ignoreCase = true) }
+        Section("Form answers", "${pack.answers.count { !blank(it.a) }} ready")
         KhList(pack.answers.map { qa ->
             {
-                KhRow(qa.a, qa.q, titleColor = kh.ink, trailing = {
+                if (blank(qa.a)) KhRow("Needs your answer", qa.q, titleColor = kh.warn, onClick = { onQuestions(r.id) })
+                else KhRow(qa.a, qa.q, titleColor = kh.ink, trailing = {
                     BarIcon(KhIcons.copy, "Copy answer") { Links.copy(ctx, qa.q, qa.a) }
                 })
             }
