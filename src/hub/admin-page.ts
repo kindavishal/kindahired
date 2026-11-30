@@ -10,9 +10,9 @@ import type { SentMessage } from "./admin-messages.ts";
 import { personView, stageOf } from "./admin-person.ts";
 import { TEMPLATES, segments, setupNudges, templateOf } from "./admin-nudges.ts";
 import { BULK_MAX, composeView, messagesView, type ComposeGroup } from "./admin-bulk.ts";
-import { challengeLine, challengeNudges, challengeRows, challengeView, type ChallengeRow } from "./admin-challenge.ts";
+import { activityLine, activityNudges, activityRows, activityView, type ActivityRow } from "./admin-activity.ts";
 import { DEFAULT_SETTINGS, type AdminSettings } from "./admin-settings.ts";
-import { NUDGE_RULES, type ChallengeVars } from "./admin-nudges.ts";
+import { NUDGE_RULES, type ActivityVars } from "./admin-nudges.ts";
 
 /**
  * The operator's /admin pages, served by the router behind the gateway's sign-in, with a sidebar
@@ -380,7 +380,7 @@ const HEALTH: Record<Health, { label: string; tone: string }> = {
   down: { label: "Engine not answering", tone: "bad" },
 };
 
-function personRow(p: PersonInsight, now: number, ch?: ChallengeRow): string {
+function personRow(p: PersonInsight, now: number, ch?: ActivityRow): string {
   const s = p.stats;
   const h = HEALTH[p.health];
   const seen = p.app?.lastSeen ? `seen ${ago(p.app.lastSeen, now)}` : "";
@@ -389,7 +389,7 @@ function personRow(p: PersonInsight, now: number, ch?: ChallengeRow): string {
   const replyRate = s && s.outreach.sent ? `${pct(s.outreach.replied, s.outreach.sent)}% replied` : "";
   const jobs = s ? s.jobs24h.done + s.jobs24h.failed : 0;
   return `<tr id="p-${esc(p.id)}" data-f-health="${esc(h.label)}" data-f-telegram="${p.telegram ? "Linked" : "Not linked"}">
-<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><label class="pick"><input type="checkbox" name="ids" value="${esc(p.id)}" form="pick" aria-label="Select ${esc(p.email)}"></label><a class="who" href="/admin/people/${encodeURIComponent(p.id)}">${esc(p.email)}</a><span class="sub">${stageOf(p)}${ch?.day ? ` · day ${ch.day}` : ""}${ch && ch.status !== "off" && ch.status !== "setting-up" ? ` · ${ch.met}/${ch.of || 0} challenge` : ""}</span></td>
+<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><label class="pick"><input type="checkbox" name="ids" value="${esc(p.id)}" form="pick" aria-label="Select ${esc(p.email)}"></label><a class="who" href="/admin/people/${encodeURIComponent(p.id)}">${esc(p.email)}</a><span class="sub">${stageOf(p)}${ch?.day ? ` · day ${ch.day}` : ""}${ch && ch.of ? ` · applied ${ch.met} of ${ch.of} days` : ""}</span></td>
 <td data-label="App" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="health"><span class="dot t-${h.tone}"></span>${h.label}</span><span class="sub">${[
     p.health === "offline" || p.health === "online" ? seen : "",
     p.app?.queued ? `${p.app.queued} queued` : "",
@@ -486,9 +486,9 @@ document.addEventListener("toggle",e=>{const d=e.target;if(d.matches&&d.matches(
 document.addEventListener("click",e=>open().forEach(o=>{if(!o.contains(e.target))o.open=false}));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")open().forEach(o=>{o.open=false;o.querySelector("summary").focus()})})})();`;
 
-export type AdminView = "today" | "people" | "access" | "insights" | "person" | "messages" | "compose" | "challenge";
-export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose", "/admin/challenge": "challenge" };
-const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people", challenge: "Challenge" };
+export type AdminView = "today" | "people" | "access" | "insights" | "person" | "messages" | "compose" | "activity";
+export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose", "/admin/activity": "activity" };
+const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people", activity: "Activity" };
 
 export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links;
   /** Everything sent from /admin, last message per person (Today shows it). */
@@ -501,7 +501,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   stopped?: Set<string>;
   /** For the compose view: who to write to, from the address. */
   compose?: { nudges?: boolean; segment?: string; ids?: string[]; note?: string };
-  /** The operator's switches: automatic nudges, the daily challenge. */
+  /** The operator's switches: automatic nudges. */
   settings?: AdminSettings;
 }): string {
   const now = o.now ?? Date.now();
@@ -509,17 +509,17 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
   const stopped = o.stopped ?? new Set<string>();
   const settings = o.settings ?? DEFAULT_SETTINGS;
-  const chRows = challengeRows({ people: ins.people, requests: o.requests, settings, now });
+  const chRows = activityRows({ people: ins.people, requests: o.requests, now });
   const chOf = new Map(chRows.map((r) => [r.person, r]));
-  const chVars = new Map<string, ChallengeVars>(chRows.map((r) => [r.person, { target: settings.challengeTarget, running: Boolean(settings.challengeStart), met: r.met, of: r.of || 7, streak: r.streak }]));
+  const chVars = new Map<string, ActivityVars>(chRows.map((r) => [r.person, { met: r.met, of: r.of || 7, streak: r.streak }]));
   const setup = setupNudges({ people: ins.people, requests: o.requests, sent: o.sent ?? [], stopped, now });
-  const nudges = { states: setup.states, due: [...setup.due, ...(settings.challengeStart ? challengeNudges({ rows: chRows, people: ins.people, sent: o.sent ?? [], stopped, now, quietDays: NUDGE_RULES.quietDays }) : [])] };
-  const notKeepingUp = chRows.filter((r) => r.status === "not-keeping-up").map((r) => r.person);
-  const segs = segments(ins.people, ins.attention, notKeepingUp);
+  const nudges = { states: setup.states, due: [...setup.due, ...activityNudges({ rows: chRows, people: ins.people, sent: o.sent ?? [], stopped, now, quietDays: NUDGE_RULES.quietDays })] };
+  const quiet = chRows.filter((r) => r.status === "quiet").map((r) => r.person);
+  const segs = segments(ins.people, ins.attention, quiet);
   const today = todayItems({ ins, requests: o.requests, seatsLeft: o.seatsLeft ?? null, snoozes: o.snoozes ?? [], links: o.links ?? links(), now, lastSent: o.lastSent,
     // Automatic nudges need nothing from the operator; paused ones wait on Today.
     nudgesDue: settings.autoNudges ? [] : nudges.due,
-    notKeepingUp: notKeepingUp.map((id) => chOf.get(id)!).filter(Boolean) });
+    quiet: quiet.map((id) => chOf.get(id)!).filter(Boolean) });
   const who = o.person ? ins.people.find((p) => p.id === o.person!.id) ?? null : null;
   const requestOf = (p: PersonInsight) => o.requests.find((r) => r.person === p.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
   const t = ins.totals, su = ins.signups;
@@ -562,7 +562,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   };
   const views: Record<AdminView, () => string> = {
     messages: () => messagesView({ people: ins.people, due: nudges.due, states: nudges.states, segments: segs, sent: o.sent ?? [], now, auto: settings.autoNudges }),
-    challenge: () => challengeView({ rows: chRows, settings, now }),
+    activity: () => activityView({ rows: chRows, now }),
     compose: () => {
       const { title, groups } = composeGroups();
       return groups.length
@@ -571,7 +571,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
     },
     person: () => who
       ? personView({ p: who, ins, now, request: requestOf(who),
-        messages: o.person!.messages, note: o.person!.note, notes: notesFor(who, o.links ?? links(), now, requestOf(who), chVars.get(who.id)), picked: o.person!.picked, challenge: challengeLine(chOf.get(who.id)) })
+        messages: o.person!.messages, note: o.person!.note, notes: notesFor(who, o.links ?? links(), now, requestOf(who), chVars.get(who.id)), picked: o.person!.picked, activity: activityLine(chOf.get(who.id)) })
       : `<header class="page-head"><h1>Not found</h1><p class="lede">Nobody on the hub has that id. <a href="/admin/people">Back to People</a></p></header>`,
     today: () => todayView({ ins, items: today.items, hidden: today.hidden, now }),
     people: () => `<header class="page-head"><h1>People</h1><p class="lede">How everyone on the hub is doing, the ones needing you first.</p></header>
@@ -663,7 +663,7 @@ details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webki
 .msg details{margin-top:4px;font-size:13px}.msg summary{cursor:pointer}.msg-body{white-space:pre-wrap;font:inherit;font-size:13px;margin:6px 0 0;padding:10px;background:var(--track);border-radius:6px}
 .flash.soft{background:var(--track);color:var(--ink-2)}a.who{text-decoration:none}a.who:hover{text-decoration:underline}
 .tbl{overflow-x:auto;margin:0 -16px -16px}.states td:first-child{overflow-wrap:anywhere}.states th:first-child,.states td:first-child{padding-left:16px}.pick{margin-right:6px}.pick input{vertical-align:-2px}h2 .btn{margin-left:auto}.lede-sm{margin:0}.plain{margin:0;padding-left:18px}.rules{margin-top:6px;color:var(--ink-2)}.chip-link.off{opacity:.5}.recipients{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.recipient{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.recipient details{flex-basis:100%;font-size:13px}.recipient.skipped label{color:var(--ink-3)}.preview{margin-top:6px}.group legend{padding:0 6px;margin-left:-6px}.send-bar{position:sticky;bottom:12px;box-shadow:0 4px 12px rgb(0 0 0 / .08)}
-.strip{display:inline-flex;gap:2px;vertical-align:middle}.strip i{width:12px;height:16px;border-radius:2px;background:var(--track);display:block}.strip i.met{background:var(--bar)}.strip i.used{background:var(--bar-2)}.strip i.pre{opacity:.35}.challenge td{vertical-align:middle}.challenge td:first-child{max-width:240px;overflow-wrap:anywhere}@container (max-width:900px){.challenge thead{display:none}.challenge tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line)}.challenge td{border:0;padding:0;max-width:none}.challenge td:first-child{flex-basis:100%}.challenge td:nth-child(3){flex-basis:100%}.challenge td.num:nth-child(2)::before{content:"Day "}.challenge td.num:nth-child(4)::before{content:"Streak "}.challenge td.num:nth-child(5)::before{content:"Last 7: "}.challenge td.num::before{color:var(--ink-3)}}.settings label{display:inline-flex;gap:6px;align-items:center;font-size:13px}.settings input{font:inherit;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}.settings input[type=number]{width:64px}.auto-on{color:var(--ok);font-weight:600}
+.strip{display:inline-flex;gap:2px;vertical-align:middle}.strip i{width:12px;height:16px;border-radius:2px;background:var(--track);display:block}.strip i.met{background:var(--bar)}.strip i.used{background:var(--bar-2)}.strip i.pre{opacity:.35}.activity-table td{vertical-align:middle}.activity-table td:first-child{max-width:240px;overflow-wrap:anywhere}@container (max-width:900px){.activity-table thead{display:none}.activity-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line)}.activity-table td{border:0;padding:0;max-width:none}.activity-table td:first-child{flex-basis:100%}.activity-table td:nth-child(3){flex-basis:100%}.activity-table td.num:nth-child(2)::before{content:"Day "}.activity-table td.num:nth-child(4)::before{content:"Streak "}.activity-table td.num:nth-child(5)::before{content:"Last 7: "}.activity-table td.num::before{color:var(--ink-3)}}.auto-on{color:var(--ok);font-weight:600}
 .done-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.empty-state{color:var(--ink-2)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}
@@ -708,7 +708,7 @@ ${nav("today", "/admin", "Today", urgent || today.items.length, urgent > 0)}
 ${nav(view === "person" ? "person" : "people", "/admin/people", "People", ins.people.length)}
 ${nav("access", "/admin/access", "Access", pending.length, pending.some((r) => now - r.created_at >= 24 * HOUR))}
 ${nav(view === "compose" ? "compose" : "messages", "/admin/messages", "Messages", settings.autoNudges ? null : nudges.due.length)}
-${nav("challenge", "/admin/challenge", "Challenge", notKeepingUp.length || null, notKeepingUp.length > 0)}
+${nav("activity", "/admin/activity", "Activity", quiet.length || null, quiet.length > 0)}
 ${nav("insights", "/admin/insights", "Insights", null)}
 </nav><div class="sidebar-foot">Updated ${new Date(now).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}<br><a href="/admin/insights.json">Numbers as JSON</a></div></aside>
 <main>

@@ -10,8 +10,8 @@ import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
 import { adminReplyTo, declinedMail, links, noteMail, stopUrl } from "./emails.ts";
 import { allSent, initMessages, lastSent, logMessage, messagesFor, noteOf, recentDuplicate, saveNote, type Channel } from "./admin-messages.ts";
-import { NUDGE_RULES, fill, setupNudges, templateOf, varsFor, type ChallengeVars } from "./admin-nudges.ts";
-import { challengeNudges, challengeRows } from "./admin-challenge.ts";
+import { NUDGE_RULES, fill, setupNudges, templateOf, varsFor, type ActivityVars } from "./admin-nudges.ts";
+import { activityNudges, activityRows } from "./admin-activity.ts";
 import { initSettings, readSettings, writeSetting } from "./admin-settings.ts";
 import { BULK_MAX } from "./admin-bulk.ts";
 import { existsSync } from "node:fs";
@@ -39,8 +39,8 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/messages                   setup nudges due, groups to write to, everything sent
  *   GET  /admin/messages/new?nudges=1 | segment=<key> | ids=<id>&ids=…[&note=<template>]   write to several
  *   POST /admin/messages/send              send it: one email each, filled in, with a stop link
- *   GET  /admin/challenge                  the daily challenge: who's keeping up
- *   POST /admin/settings                   pause or resume automatic nudges; start, change or stop the challenge
+ *   GET  /admin/activity                   everyone's daily applying: on track, slipping, gone quiet
+ *   POST /admin/settings                   pause or resume automatic nudges
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -103,7 +103,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   });
 
   /**
-   * Sends the setup and challenge nudges that are due, on its own. The router runs it every 10
+   * Sends the setup and activity nudges that are due, on its own. The router runs it every 10
    * minutes; it only sends between 10:00 and 19:00 India time and while the operator hasn't paused
    * it, at most 25 a run, and doesn't retry a nudge that failed in the last day.
    */
@@ -115,10 +115,10 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const requests = listRequests(ctx.db, 1000);
     const ins = adminInsights({ requests, people: await peopleRows(), now });
     const sent = allSent(ctx.db), stops = stopped();
-    const rows = challengeRows({ people: ins.people, requests, settings, now });
+    const rows = activityRows({ people: ins.people, requests, now });
     const due = [
       ...setupNudges({ people: ins.people, requests, sent, stopped: stops, now }).due,
-      ...(settings.challengeStart ? challengeNudges({ rows, people: ins.people, sent, stopped: stops, now, quietDays: NUDGE_RULES.quietDays }) : []),
+      ...activityNudges({ rows, people: ins.people, sent, stopped: stops, now, quietDays: NUDGE_RULES.quietDays }),
     ];
     const everyone = loadPeople(ctx.dir), l = links(env), secret = env.HUB_GATEWAY_SECRET ?? "";
     const out: string[] = [];
@@ -128,7 +128,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       if (sent.some((m) => m.person === d.person && m.template === d.template && !m.ok && now - m.sent_at < 24 * 3_600_000)) continue;
       const r = rows.find((x) => x.person === d.person);
       const req = requests.find((x) => x.person === d.person) ?? requests.find((x) => x.status === "approved" && x.email.toLowerCase() === p.email.toLowerCase()) ?? null;
-      const vars = varsFor(pi, req, l, now, env, { target: settings.challengeTarget, running: Boolean(settings.challengeStart), met: r?.met, of: r?.of || 7, streak: r?.streak });
+      const vars = varsFor(pi, req, l, now, env, { met: r?.met, of: r?.of || 7, streak: r?.streak });
       const msg = { person: d.person, channel: "email" as const, subject: fill(t.subject, vars), body: fill(t.body, vars) };
       let error: string | null = null;
       try {
@@ -152,8 +152,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const people = await peopleRows();
     const ins = adminInsights({ requests, people, now: Date.now() });
     const settings = readSettings(ctx.db);
-    const ch = new Map(challengeRows({ people: ins.people, requests, settings, now: Date.now() }).map((r) => [r.person, r]));
-    const chVars = (id: string): ChallengeVars => ({ target: settings.challengeTarget, running: Boolean(settings.challengeStart), met: ch.get(id)?.met, of: ch.get(id)?.of || 7, streak: ch.get(id)?.streak });
+    const ch = new Map(activityRows({ people: ins.people, requests, now: Date.now() }).map((r) => [r.person, r]));
+    const chVars = (id: string): ActivityVars => ({ met: ch.get(id)?.met, of: ch.get(id)?.of || 7, streak: ch.get(id)?.streak });
     const l = links(env), secret = env.HUB_GATEWAY_SECRET ?? "";
     let sent = 0, failed = 0, skipped = 0, count = 0;
     const groups = Math.min(10, Number(form.get("groups")) || 0);
@@ -442,16 +442,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       else if (pm?.[2] === "message") { back = `/admin/people/${pm[1]}`; flash = await sendToPerson(pm[1], form); }
       else if (url.pathname === "/admin/settings") {
         const what = form.get("do") ?? "";
-        const target = Number(form.get("challengeTarget"));
-        if (Number.isInteger(target) && target >= 1 && target <= 20) writeSetting(ctx.db, "challengeTarget", String(target));
         if (what === "pause-nudges") { writeSetting(ctx.db, "autoNudges", "off"); flash = "Automatic nudges are paused."; }
         else if (what === "resume-nudges") { writeSetting(ctx.db, "autoNudges", "on"); flash = "Automatic nudges are back on."; }
-        else if (what === "start-challenge") {
-          const start = /^\d{4}-\d{2}-\d{2}$/.test(form.get("challengeStart") ?? "") ? form.get("challengeStart")! : new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-          writeSetting(ctx.db, "challengeStart", start);
-          flash = `The challenge starts on ${start}. Nobody has been emailed; use Tell everyone about it to announce it.`;
-        }
-        else if (what === "stop-challenge") { writeSetting(ctx.db, "challengeStart", null); flash = "The challenge is stopped. Its reminders stop too."; }
         else flash = "Saved.";
       }
       else if (url.pathname === "/admin/messages/send") { back = "/admin/messages"; flash = await sendToGroup(form); }
@@ -459,7 +451,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       else {
         const key = form.get("key") ?? "", choice = form.get("for") ?? "";
         const until = snoozeUntil(choice);
-        if (!/^(request|setup|room|person|nudges|challenge):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
+        if (!/^(request|setup|room|person|nudges|activity):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
         else if (choice === "undo") { unsnooze(ctx.db, key); flash = "Brought it back."; }
         else if (choice === "done") { markHandled(ctx.db, key, form.get("text") ?? ""); flash = "Marked handled. It comes back if something changes."; }
         else if (until !== null) { snooze(ctx.db, key, until); flash = `Set aside until ${new Date(until).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}.`; }

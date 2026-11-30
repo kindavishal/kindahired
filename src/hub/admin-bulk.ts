@@ -2,7 +2,7 @@ import type { AccessRequest } from "./early-access.ts";
 import type { PersonInsight } from "./admin-page.ts";
 import type { SentMessage } from "./admin-messages.ts";
 import type { Links } from "./emails.ts";
-import { NUDGE_RULES, fill, templateOf, varsFor, type DueNudge, type NudgeState, type ChallengeVars, type Segment, type Template } from "./admin-nudges.ts";
+import { NUDGE_RULES, fill, templateOf, varsFor, type DueNudge, type NudgeState, type ActivityVars, type Segment, type Template } from "./admin-nudges.ts";
 import { ago } from "./admin-today.ts";
 
 /**
@@ -29,7 +29,7 @@ export function messagesView(o: { people: PersonInsight[]; due: DueNudge[]; stat
   const nudges = `<section><h2>Automatic nudges</h2><div class="panel pad stack">
 <form method="post" action="/admin/settings" class="row-actions"><input type="hidden" name="next" value="/admin/messages">
 ${o.auto
-    ? `<span><span class="auto-on">On.</span> Setup and challenge nudges send on their own, checked every 10 minutes between 10:00 and 19:00 India time. ${weekAuto} sent this week.</span><button class="btn sm" name="do" value="pause-nudges">Pause</button>`
+    ? `<span><span class="auto-on">On.</span> Setup and activity nudges send on their own, checked every 10 minutes between 10:00 and 19:00 India time. ${weekAuto} sent this week.</span><button class="btn sm" name="do" value="pause-nudges">Pause</button>`
     : `<span><b class="bad-text">Paused.</b> Nothing sends on its own until you turn it back on.</span><button class="btn sm primary" name="do" value="resume-nudges">Turn back on</button>`}</form>
 ${o.due.length
     ? `<p class="lede-sm"><b>${o.due.length} ${o.due.length === 1 ? "nudge is" : "nudges are"} due${o.auto ? " and go out in the next run" : ""}.</b> Each person gets the note for where they are, filled in for them.</p>
@@ -40,7 +40,7 @@ ${o.auto ? "" : `<div class="row-actions"><a class="btn primary" href="/admin/me
 <li>App not installed: on day ${NUDGE_RULES.appDays.join(", day ")} after they got in, then they stop.</li>
 <li>Telegram not linked: once, ${NUDGE_RULES.telegramDay} days after they got in and only after the app is in.</li>
 <li>Never within ${NUDGE_RULES.quietDays} days of anything else you sent them, and never to someone who stopped these emails.</li>
-<li>Daily challenge: one reminder after two missed days in a row, at most once a week. Nobody loses a seat on their own; you decide on the Challenge page.</li>
+<li>Everyone with the app: one reminder after two days in a row without applying, at most once a week. Nobody loses a seat on their own; you decide from the Activity page.</li>
 <li>Each nudge says something new, and they stop as soon as the step is done.</li></ul></details>
 ${o.states.length ? `<div class="tbl"><table class="states"><thead><tr><th>Still setting up</th><th>Step</th><th class="num">Nudges</th><th>Next</th></tr></thead><tbody>${o.states.map((s) =>
     `<tr><td><a class="who" href="/admin/people/${encodeURIComponent(s.person)}">${esc(s.email)}</a></td><td>${s.step === "app" ? "Install the app" : "Link Telegram"}</td><td class="num">${s.sent} of ${s.max}</td>
@@ -76,7 +76,7 @@ export function skipReason(p: PersonInsight, o: { stopped: Set<string>; lastSent
   return null;
 }
 
-export function composeView(o: { title: string; groups: ComposeGroup[]; people: PersonInsight[]; requests: AccessRequest[]; stopped: Set<string>; lastSent: Map<string, SentMessage>; links: Links; now: number; chVars?: Map<string, ChallengeVars> }): string {
+export function composeView(o: { title: string; groups: ComposeGroup[]; people: PersonInsight[]; requests: AccessRequest[]; stopped: Set<string>; lastSent: Map<string, SentMessage>; links: Links; now: number; chVars?: Map<string, ActivityVars> }): string {
   const byId = new Map(o.people.map((p) => [p.id, p]));
   const requestOf = (p: PersonInsight) => o.requests.find((r) => r.person === p.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
   let total = 0;
@@ -94,7 +94,7 @@ ${skip === "stopped" ? `<span class="muted">stopped these emails</span>` : skip 
 <input type="hidden" name="template_${i}" value="${esc(g.template.key)}">
 <label class="field"><span>Subject</span><input name="subject_${i}" value="${esc(g.template.subject)}" maxlength="150" required></label>
 <label class="field"><span>Message</span><textarea name="body_${i}" rows="9" maxlength="4000" required>${esc(g.template.body)}</textarea></label>
-<p class="sub">Words in {braces} are filled in for each person: {email}, {joined}, {target_roles}, {met}, {of}, {streak}, {offline_days}, {jobs_waiting}, {overdue}, {site}, {signoff}.</p>
+<p class="sub">Words in {braces} are filled in for each person: {email}, {joined}, {met}, {of}, {streak}, {offline_days}, {jobs_waiting}, {overdue}, {site}, {signoff}.</p>
 <ul class="recipients">${rows}</ul></fieldset>`;
   }).join("");
   return `<header class="page-head"><p class="crumb"><a href="/admin/messages">Messages</a> /</p><h1>${esc(o.title)}</h1>

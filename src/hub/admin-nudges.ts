@@ -27,7 +27,7 @@ export interface Template {
   label: string;
   subject: string;
   body: string;
-  kind: "note" | "setup" | "challenge";
+  kind: "note" | "setup" | "activity";
 }
 
 const ENDING = "\n\nIf something got in the way, just reply and tell me.{signoff}";
@@ -47,19 +47,17 @@ export const TEMPLATES: Template[] = [
     body: "Hi,\n\nI saw you have an interview going. Good luck! If there's anything kindahired could do better to help you prepare, reply and tell me.{signoff}" },
   { kind: "note", key: "blank", label: "Blank", subject: "", body: "Hi,\n\n{signoff}" },
 
-  // The daily challenge (admin-challenge.ts). The reminder sends on its own; the rest are the operator's.
-  { kind: "challenge", key: "challenge-intro", label: "Challenge: announce", subject: "A small daily habit, in return for your seat",
-    body: "Hi,\n\nSeats on kindahired are free while it's in early access, and there are more people waiting than seats. So I'm asking everyone who has one for a small daily habit: open kindahired and apply to at least {target_roles} each day.\n\nkindahired does the finding and the paperwork, so it should take a few minutes. I'll keep an eye on how it goes and write if you fall behind. If now isn't the right time for you, tell me and I'll pass your seat on; you can always come back.{signoff}" },
-  { kind: "challenge", key: "challenge-missed", label: "Challenge: missed 2 days", subject: "Haven't seen you for a couple of days",
+  // Daily activity (admin-activity.ts). The reminder sends on its own; the others are the operator's.
+  { kind: "activity", key: "activity-missed", label: "No applications for 2 days", subject: "Haven't seen you for a couple of days",
     body: "Hi,\n\nYou haven't applied anywhere in kindahired for the last two days. Your Home page has the next roles ready, so it's a few minutes to get back on track today.\n\nIf something is in the way, like no roles worth applying to, reply and tell me. I'd rather fix that than nag you.{signoff}" },
-  { kind: "challenge", key: "challenge-seat", label: "Challenge: about your seat", subject: "About your kindahired seat",
-    body: "Hi,\n\nThe free seats come with one ask: apply to at least {target_roles} a day. You've done it on {met} of the last {of} days.\n\nNo judgement, job searches have bad weeks. But others are waiting for a seat, so could you tell me where you are? If you'd like to keep going, I'll help you get back into it. If not, I'll pass your seat on, and you can always come back later.{signoff}" },
-  { kind: "challenge", key: "challenge-cheer", label: "Challenge: well done", subject: "{streak} days in a row",
+  { kind: "activity", key: "activity-seat", label: "About their seat", subject: "About your kindahired seat",
+    body: "Hi,\n\nThe free seats come with one ask: apply to at least one role a day. You've done it on {met} of the last {of} days.\n\nNo judgement, job searches have bad weeks. But others are waiting for a seat, so could you tell me where you are? If you'd like to keep going, I'll help you get back into it. If not, I'll pass your seat on, and you can always come back later.{signoff}" },
+  { kind: "activity", key: "activity-cheer", label: "Well done", subject: "{streak} days in a row",
     body: "Hi,\n\nYou've applied every day for {streak} days. That's exactly the habit that gets interviews, so well done. If anything in kindahired is slowing you down, reply and tell me.{signoff}" },
 
   // The setup nudges, in order. Each says something new rather than repeating the last one.
   { kind: "setup", key: "setup-app-1", label: "Install the app, first nudge", subject: "Getting you set up",
-    body: "Hi,\n\nThanks for joining kindahired {joined}. One thing is left before it can start working for you: the desktop app. It finds roles and prepares your applications on your own computer.\n\nIt takes about two minutes: {site}{challenge_line}\n\nIf anything gets in the way, just reply. I read every email.{signoff}" },
+    body: "Hi,\n\nThanks for joining kindahired {joined}. One thing is left before it can start working for you: the desktop app. It finds roles and prepares your applications on your own computer.\n\nIt takes about two minutes: {site}\n\nIf anything gets in the way, just reply. I read every email.{signoff}" },
   { kind: "setup", key: "setup-app-2", label: "Install the app, second nudge", subject: "Stuck on the install?",
     body: "Hi,\n\nThe desktop app isn't set up yet, so kindahired hasn't started looking for you. Two things trip people up:\n\nSign in with the email you joined with ({email}). The sign-in code goes there.\n\nOn Windows, SmartScreen may warn because the app isn't signed yet. Choose More info, then Run anyway.\n\nIf it's something else, reply and I'll help you sort it out.{signoff}" },
   { kind: "setup", key: "setup-app-3", label: "Install the app, last nudge", subject: "Should I keep your seat?",
@@ -71,10 +69,10 @@ export const TEMPLATES: Template[] = [
 export const templateOf = (key: string) => TEMPLATES.find((t) => t.key === key) ?? null;
 
 /** The per-person values a template can use. */
-/** Where someone stands in the daily challenge, for the challenge emails. */
-export interface ChallengeVars { target: number; running: boolean; met?: number; of?: number; streak?: number }
+/** How someone's last days went, for the activity emails. */
+export interface ActivityVars { met?: number; of?: number; streak?: number }
 
-export function varsFor(p: PersonInsight, request: AccessRequest | null, l: Links, now: number, env: NodeJS.ProcessEnv = process.env, ch: ChallengeVars = { target: 1, running: false }): Record<string, string> {
+export function varsFor(p: PersonInsight, request: AccessRequest | null, l: Links, now: number, env: NodeJS.ProcessEnv = process.env, ch: ActivityVars = {}): Record<string, string> {
   const days = (ms: number) => Math.max(1, Math.round(ms / DAY));
   const offline = p.app?.lastSeen ? days(now - Date.parse(p.app.lastSeen)) : 0;
   const joined = request?.decided_at ? Math.floor((now - request.decided_at) / DAY) : null;
@@ -87,9 +85,7 @@ export function varsFor(p: PersonInsight, request: AccessRequest | null, l: Link
     joined: joined === null ? "" : joined <= 0 ? "today" : joined === 1 ? "yesterday" : `${joined} days ago`,
     signoff: sign ? `\n\n${sign}` : "",
     email: p.email,
-    target_roles: `${ch.target} ${ch.target === 1 ? "role" : "roles"}`,
     met: String(ch.met ?? 0), of: String(ch.of ?? 7), streak: String(ch.streak ?? 0),
-    challenge_line: ch.running ? `\n\nOne thing to know: free seats come with a small daily habit. Once it's running, apply to at least ${ch.target} ${ch.target === 1 ? "role" : "roles"} a day. kindahired does the finding and the paperwork.` : "",
   };
 }
 
@@ -139,14 +135,14 @@ export function setupNudges(o: { people: PersonInsight[]; requests: AccessReques
 
 export interface Segment { key: string; label: string; ids: string[]; template: string }
 
-export function segments(people: PersonInsight[], attention: Attention[], notKeepingUp: string[] = []): Segment[] {
+export function segments(people: PersonInsight[], attention: Attention[], quiet: string[] = []): Segment[] {
   const withIssue = (i: Attention["issue"]) => [...new Set(attention.filter((a) => a.issue === i && a.person).map((a) => a.person!))];
   return [
     { key: "no-app", label: "App not installed", ids: withIssue("no-app"), template: "no-app" },
     { key: "offline", label: "Offline over a day", ids: withIssue("offline"), template: "offline" },
     { key: "no-telegram", label: "Telegram not linked", ids: withIssue("no-telegram"), template: "no-telegram" },
     { key: "overdue", label: "Falling behind", ids: withIssue("overdue"), template: "overdue" },
-    { key: "not-keeping-up", label: "Not keeping up with the challenge", ids: notKeepingUp, template: "challenge-seat" },
+    { key: "quiet", label: "Gone quiet", ids: quiet, template: "activity-seat" },
     { key: "interviewing", label: "Interviewing", ids: people.filter((p) => (p.stats?.interviewing ?? 0) > 0).map((p) => p.id), template: "interview" },
     { key: "everyone", label: "Everyone", ids: people.map((p) => p.id), template: "blank" },
   ];
