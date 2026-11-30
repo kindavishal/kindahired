@@ -9,6 +9,7 @@ import { initRequests } from "./early-access.ts";
 import { earlyAccess } from "./early-access-routes.ts";
 import { findByChatId, findByRelaySecret, hubDir, loadPeople, savePeople, type Person } from "./people.ts";
 import { realDeps, type ProvisionDeps } from "./provision.ts";
+import { fcmSenderFromEnv, type PushSender } from "./fcm.ts";
 
 /**
  * The Telegram router. It owns the one real bot token on the hub. Telegram sends every update to
@@ -21,6 +22,7 @@ import { realDeps, type ProvisionDeps } from "./provision.ts";
  *   POST /telegram/webhook                  Telegram's webhook (checks the secret header)
  *   POST /relay/bot<relaySecret>/<method>   the Bot API stand-in, for engines on this machine
  *   POST /relay/bot<relaySecret>/jhLinkCode a one-time code and t.me link for linking a chat
+ *   POST /relay/bot<relaySecret>/jhPush     {tokens, data}: a push ping to that person's phones
  *   POST /early-access, GET /early-access/stats and /peek, /admin...           early access and the operator's page (early-access-routes.ts)
  */
 
@@ -42,6 +44,8 @@ export interface RouterOptions {
   env?: NodeJS.ProcessEnv;
   engineStatus?: (p: Person) => Promise<PersonRow["app"]>;
   engineStats?: (p: Person) => Promise<NonNullable<PersonRow["stats"]> | null>;
+  /** Push pings to the Android app. Defaults to Firebase from FCM_SERVICE_ACCOUNT; tests replace it. */
+  push?: PushSender | null;
 }
 
 export interface Router {
@@ -112,6 +116,14 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   const db = openQueue(path.join(dir, "router.db"));
   const waiters = new Map<string, Set<() => void>>();
   let username = o.botUsername;
+  let push: PushSender | null | undefined = o.push;
+  const pusher = () => {
+    if (push === undefined) {
+      try { push = fcmSenderFromEnv(o.env ?? process.env); }
+      catch (err) { log(`push isn't available: ${err}`); push = null; }
+    }
+    return push;
+  };
 
   const telegram = (method: string, init: RequestInit) => fetch(`${base}/bot${o.botToken}/${method}`, init);
   const telegramJson = (method: string, body: Params) =>
@@ -228,6 +240,15 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
     if (method === "jhLinkCode") {
       try { return out(200, { ok: true, result: await linkCode(person) }); }
       catch (err) { log(`jhLinkCode failed: ${err}`); return fail(502, "Telegram is unreachable"); }
+    }
+    if (method === "jhPush") {
+      const send = pusher();
+      if (!send) return fail(503, "Push isn't set up on the hub");
+      const tokens = Array.isArray(params.tokens) ? params.tokens.map(String).filter((t) => t && t.length < 4096).slice(0, 10) : [];
+      const data = Object.fromEntries(Object.entries((params.data ?? {}) as Record<string, unknown>).slice(0, 10).map(([k, v]) => [String(k).slice(0, 40), String(v).slice(0, 200)]));
+      if (!tokens.length) return out(200, { ok: true, result: { sent: 0, invalid: [] } });
+      try { return out(200, { ok: true, result: await send(tokens, data) }); }
+      catch (err) { log(`${person.id} jhPush failed: ${err}`); return fail(502, "Push failed"); }
     }
     if (person.chatId === null) return fail(400, "Telegram not linked");
     if (!FORWARDED.has(method)) return fail(400, `Method ${method} isn't available through the hub`);

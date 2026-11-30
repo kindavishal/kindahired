@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { GATEWAY_HEADER } from "./gateway-secret.ts";
+import { GATEWAY_HEADER, MOBILE_HEADER } from "./gateway-secret.ts";
 import { codeMail, smtpSender, type SendMail } from "./mail.ts";
 import { loadHubEnv } from "./router.ts";
 import { codePage, emailPage, notInYetPage, problemPage, type RequestStatus } from "./signin-pages.ts";
@@ -104,12 +104,15 @@ export function createGateway(opts: GatewayOptions): http.Server {
   const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"]);
 
   /** Passes the request on. `engine` adds the gateway secret; a client's own copy is always dropped. */
-  function proxy(req: http.IncomingMessage, res: http.ServerResponse, target: { host: string; port: number; engine?: boolean; email?: string }): void {
+  function proxy(req: http.IncomingMessage, res: http.ServerResponse, target: { host: string; port: number; engine?: boolean; email?: string; mobile?: boolean }): void {
     const headers: http.OutgoingHttpHeaders = {};
     if (target.engine) headers[GATEWAY_HEADER] = secret;
+    // The app's sign-in token stays here; the engine only learns that the gateway checked it.
+    if (target.mobile) headers[MOBILE_HEADER] = "1";
     for (const [name, value] of Object.entries(req.headers)) {
       const n = name.toLowerCase();
-      if (HOP.has(n) || n === GATEWAY_HEADER || n === EMAIL_HEADER || n.startsWith("cf-access-") || n.startsWith("x-forwarded-") || n === "forwarded" || n === "x-real-ip") continue;
+      if (HOP.has(n) || n === GATEWAY_HEADER || n === EMAIL_HEADER || n === MOBILE_HEADER || n.startsWith("cf-access-") || n.startsWith("x-forwarded-") || n === "forwarded" || n === "x-real-ip") continue;
+      if (target.mobile && (n === "authorization" || n === "cookie")) continue;
       headers[n] = value;
     }
     const clientIp = (req.headers["cf-connecting-ip"] as string | undefined) ?? req.socket.remoteAddress ?? "";
@@ -248,6 +251,78 @@ export function createGateway(opts: GatewayOptions): http.Server {
     redirect(res, "/");
   }
 
+  async function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    for await (const c of req) {
+      size += (c as Buffer).length;
+      if (size > 8192) break;
+      chunks.push(c as Buffer);
+    }
+    try {
+      const v = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch { return {}; }
+  }
+
+  /**
+   * The Android app signs in with the same email code as the website. The code gets a session
+   * token, sent as `Authorization: Bearer` instead of a cookie; the app keeps it in the Android
+   * Keystore. A bearer token can't ride along on a request another site makes, so these routes
+   * need no same-origin check.
+   *
+   *   POST /mobile/signin        {email}        sends a code
+   *   POST /mobile/signin/code   {email, code}  {token, access, status}
+   *   GET  /mobile/me                           {email, access, status}
+   *   POST /mobile/signout                      ends this token
+   *   /api/mobile/*                             the person's engine (src/web/mobile-api.ts)
+   */
+  async function mobileRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
+    const out = (code: number, body: object) => {
+      res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(JSON.stringify(body));
+    };
+    const p = url.pathname;
+    if (p === "/mobile/signin" || p === "/mobile/signin/code") {
+      if (req.method !== "POST") return out(405, { error: "method" });
+      const body = await readJson(req);
+      const email = validEmail(body.email);
+      if (!email) return out(400, { error: "bad_email", message: "Enter your email address." });
+      if (p === "/mobile/signin") {
+        const made = store.newCode(email, clientIp(req));
+        if ("error" in made) return out(429, { error: made.error, message: made.error === "email-limit" ? "That's a lot of codes. Use the last one we sent, or try again in an hour." : "Too many sign-in attempts from here. Try again in an hour." });
+        try { await sendMail(codeMail(email, made.code)); }
+        catch (err) {
+          console.error("gateway: couldn't send a sign-in code:", err instanceof Error ? err.message : err);
+          return out(503, { error: "mail", message: "We couldn't send the code just now. Try again in a minute." });
+        }
+        return out(200, { ok: true });
+      }
+      const result = store.checkCode(email, String(body.code ?? ""));
+      if (!result.ok) {
+        return out(400, result.reason === "wrong"
+          ? { error: "wrong", left: result.left, message: `That code isn't right. ${result.left} ${result.left === 1 ? "try" : "tries"} left.` }
+          : { error: result.reason, message: result.reason === "too-many" ? "Too many wrong codes. Send a new one." : "That code has expired. Send a new one." });
+      }
+      const access = Boolean(pick.email(people(), email));
+      return out(200, { token: store.newSession(email), email, access, status: access ? "in" : await requestStatus(email) });
+    }
+    const m = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ""));
+    const token = m?.[1] ?? "";
+    const email = token ? store.sessionEmail(token) : null;
+    if (!email) return out(401, { error: "signed_out" });
+    if (p === "/mobile/signout") {
+      if (req.method !== "POST") return out(405, { error: "method" });
+      store.endSession(token);
+      return out(200, { ok: true });
+    }
+    const person = pick.email(people(), email);
+    if (p === "/mobile/me") return out(200, { email, access: Boolean(person), status: person ? "in" : await requestStatus(email) });
+    if (!p.startsWith("/api/mobile/")) return out(404, { error: "not_found" });
+    if (!person) return out(403, { error: "not_in_yet", status: await requestStatus(email) });
+    return proxy(req, res, { host: "127.0.0.1", port: person.port, engine: true, mobile: true });
+  }
+
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://gateway");
     try {
@@ -268,6 +343,9 @@ export function createGateway(opts: GatewayOptions): http.Server {
         if (!person) return text(res, 401, "Unauthorized");
         return proxy(req, res, { host: "127.0.0.1", port: person.port, engine: true });
       }
+
+      // ---------- The Android app: the same email code, then a bearer token ----------
+      if (url.pathname.startsWith("/mobile/") || url.pathname.startsWith("/api/mobile/")) return await mobileRoute(req, res, url);
 
       // ---------- Sign in ----------
       if (url.pathname === "/signin" || url.pathname === "/signin/code" || url.pathname === "/signout") return await signinRoute(req, res, url);

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { env, localClock } from "../config.ts";
 import { kvGet, kvSet, logEvent } from "../db/index.ts";
+import { appAlertsOn, recordAlert, telegramWanted, updateAlert } from "./app-alerts.ts";
 
 /** Thin Telegram Bot API client. Long polling, so it works from a laptop with no public URL. */
 
@@ -104,7 +105,23 @@ export async function send(
   buttons?: Button[][],
   opts: { silent?: boolean; forceReply?: string; replyTo?: number } = {},
 ): Promise<number | undefined> {
-  if (!telegramReady()) return;
+  // The Android app gets every message too (or instead), when the person chose it.
+  const forApp = appAlertsOn();
+  const toTelegram = telegramReady() && (!forApp || telegramWanted());
+  let id: number | undefined;
+  if (toTelegram) id = await sendToTelegram(text, buttons, opts);
+  if (forApp) {
+    const alert = recordAlert({ text, buttons, silent: opts.silent ?? quietHours(), ask: opts.forceReply, tgMessageId: id });
+    if (!toTelegram) id = -alert; // a negative id is an app-only message
+  }
+  return id;
+}
+
+async function sendToTelegram(
+  text: string,
+  buttons: Button[][] | undefined,
+  opts: { silent?: boolean; forceReply?: string; replyTo?: number },
+): Promise<number | undefined> {
   const parts = chunks(text);
   let id: number | undefined;
   for (let i = 0; i < parts.length; i++) {
@@ -115,7 +132,7 @@ export async function send(
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       disable_notification: opts.silent ?? quietHours(),
-      reply_parameters: opts.replyTo && i === 0 ? { message_id: opts.replyTo, allow_sending_without_reply: true } : undefined,
+      reply_parameters: opts.replyTo && opts.replyTo > 0 && i === 0 ? { message_id: opts.replyTo, allow_sending_without_reply: true } : undefined,
       reply_markup: last
         ? (opts.forceReply ? { force_reply: true, input_field_placeholder: opts.forceReply.slice(0, 64) } : keyboard(buttons))
         : undefined,
@@ -132,7 +149,17 @@ export async function send(
 }
 
 export async function sendDocument(filePath: string, caption?: string, buttons?: Button[][]): Promise<number | undefined> {
-  if (!telegramReady()) return;
+  const forApp = appAlertsOn();
+  const toTelegram = telegramReady() && (!forApp || telegramWanted());
+  let id = toTelegram ? await documentToTelegram(filePath, caption, buttons) : undefined;
+  if (forApp) {
+    const alert = recordAlert({ text: caption ?? path.basename(filePath), buttons, filePath, silent: quietHours(), tgMessageId: id });
+    if (!toTelegram) id = -alert;
+  }
+  return id;
+}
+
+async function documentToTelegram(filePath: string, caption?: string, buttons?: Button[][]): Promise<number | undefined> {
   const form = new FormData();
   form.set("chat_id", chatId());
   if (caption) { form.set("caption", truncateHtml(caption, 1024)); form.set("parse_mode", "HTML"); }
@@ -145,7 +172,8 @@ export async function sendDocument(filePath: string, caption?: string, buttons?:
 
 /** Rewrites an earlier message, e.g. to show a decision on a card instead of its buttons. */
 export async function editMessage(messageId: number, text: string, buttons?: Button[][]) {
-  if (!telegramReady()) return;
+  updateAlert(messageId, { text, buttons: buttons ?? null });
+  if (messageId < 0 || !telegramReady()) return;
   await call("editMessageText", {
     chat_id: chatId(), message_id: messageId, text, parse_mode: "HTML",
     link_preview_options: { is_disabled: true }, reply_markup: keyboard(buttons) ?? { inline_keyboard: [] },
@@ -154,7 +182,8 @@ export async function editMessage(messageId: number, text: string, buttons?: But
 
 /** Takes the buttons off an earlier message (works on documents too, which can't be re-texted). */
 export async function clearButtons(messageId: number) {
-  if (!telegramReady()) return;
+  updateAlert(messageId, { buttons: null });
+  if (messageId < 0 || !telegramReady()) return;
   await call("editMessageReplyMarkup", { chat_id: chatId(), message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => {});
 }
 

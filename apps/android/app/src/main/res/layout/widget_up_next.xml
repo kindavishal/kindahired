@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Up next" android:textColor="@color/ink" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:background="@drawable/widget_count_bg" android:minWidth="20dp" android:gravity="center" android:paddingHorizontal="6dp" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:background="@drawable/widget_first_bg" android:orientation="vertical" android:padding="10dp">
+        <TextView android:id="@+id/widget_first" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Loading…" android:textColor="@color/ink" android:textSize="15sp" />
+        <TextView android:id="@+id/widget_first_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="@color/ink3" android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/widget_next1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/ink2" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_next2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/ink2" android:textSize="13sp" />
+</LinearLayout>

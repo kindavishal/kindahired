@@ -29,14 +29,16 @@ import { isLink, searchAll, searchPageBody } from "./search.ts";
 import { handleWorker } from "../worker/routes.ts";
 import { dashboardFeature, recordUse } from "../db/usage.ts";
 import { interviewCard, interviewPage, interviewsPage, upcomingCount, upcomingInterviews } from "./interviews.ts";
-import { clearOpened, directActions, markOpened, openedTasks, type Direct } from "./actions.ts";
+import { clearOpened, directActions, openedTasks, openTask, type Direct } from "./actions.ts";
+import { rankTasks, type Ranked } from "./rank.ts";
 import { telegramConnectRoute } from "./telegram-connect.ts";
 import { desktopConnectRoute } from "./desktop-connect.ts";
 import { APP_PAGE, claudeButton, claudeGate, claudeHint, waitingFor, withViewer } from "./app-presence.ts";
 import { googleConnectRoute } from "./google-connect.ts";
 import { setupCallout, setupRoute } from "./setup.ts";
 import { hubMode, refuseCrossOrigin, sameOrigin } from "./forms.ts";
-import { fromGateway, gatewaySecret } from "../hub/gateway-secret.ts";
+import { fromGateway, fromMobileApp, gatewaySecret } from "../hub/gateway-secret.ts";
+import { mobileApiRoute } from "./mobile-api.ts";
 import { setupProfileRoute } from "./setup-profile.ts";
 import { setupPlaybookRoute } from "./setup-playbook.ts";
 import { setupKeysRoute } from "./setup-keys.ts";
@@ -204,37 +206,6 @@ function stalledRow(r: { id: number; role: string; company: string }) {
 }
 
 // ---------- Home: what to do now, in order ----------
-
-type Ranked = { a: ActionRow; score: number; why: string };
-const KIND_WEIGHT: Record<string, number> = { interview: 100, reply: 80, apply: 60, deadline: 60, send_note: 50, send_dm: 50, follow_up: 45, decide: 40 };
-
-/**
- * One order for everything due. Interviews first, then people waiting on you, then roles that
- * close soon or are likely to lead to an interview, then the rest by how long they have waited.
- * Every task carries the reason it sits where it does.
- */
-function rankTasks(due: ActionRow[], opps: Map<number, { status: string; role: string; closes_on: string | null }>, ic: Split | undefined): Ranked[] {
-  return due.map((a) => {
-    const opp = a.opportunity_id ? opps.get(a.opportunity_id) : undefined;
-    const pendingDays = Math.max(0, -daysFrom(a.due_at));
-    const closesIn = opp?.closes_on ? daysFrom(opp.closes_on) : null;
-    const icRole = opp && (a.kind === "apply" || a.kind === "deadline") && !isLead(opp.role);
-    // Waiting adds weight for two weeks; past a month a task is likely stale, so it drops back.
-    let score = (KIND_WEIGHT[a.kind] ?? 30) + Math.min(pendingDays, 14) - (pendingDays > 30 ? 20 : 0) + (a.urgent ? 25 : 0);
-    if (closesIn !== null && closesIn >= 0) score += closesIn <= 3 ? 40 : closesIn <= 10 ? 20 : 0;
-    if (icRole) score += 10;
-    const why =
-      a.kind === "interview" ? "An interview is coming up. Get ready first."
-      : a.kind === "reply" ? (pendingDays >= 2 ? `Someone has been waiting ${plural(pendingDays, "day")} for your reply.` : "Someone is waiting for your reply.")
-      : closesIn !== null && closesIn >= 0 && closesIn <= 10 ? (closesIn === 0 ? "The role closes today." : `The role closes in ${plural(closesIn, "day")}.`)
-      : icRole && ic && ic.b >= 3 ? `Individual roles work best for you: ${ic.a} of ${ic.b} got an interview.`
-      : a.urgent ? "Marked urgent."
-      : pendingDays > 30 ? "Pending for over a month. Do it or remove it."
-      : pendingDays >= 7 ? `Pending for ${pendingDays} days.`
-      : dueLabel(a.due_at).tone === "warn" ? "Due today." : "Due now.";
-    return { a, score, why };
-  }).sort((x, y) => y.score - x.score || x.a.due_at.localeCompare(y.a.due_at));
-}
 
 const FOCUS_DEPTH = 12;
 /** How many of the queue Home shows at once (the rest slide up as you finish them). */
@@ -1185,6 +1156,12 @@ export function startServer(port = env.port, hooks?: Hooks) {
         return res.end("Forbidden");
       }
       if (url.pathname.startsWith("/worker/")) return await handleWorker(req, res, url);
+      // The Android app. Only the gateway marks a request as the app's, after checking its sign-in token.
+      if (url.pathname.startsWith("/api/mobile/")) {
+        if (!fromMobileApp(req)) return json(403, { error: "forbidden" });
+        await mobileApiRoute(req, res, url);
+        return;
+      }
       // Forms carry no CSRF token: a change must come from a page on this dashboard.
       if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) {
         if (inline) return json(403, { ok: false, error: "That request came from another site. Nothing was changed." });
@@ -1215,17 +1192,8 @@ export function startServer(port = env.port, hooks?: Hooks) {
             snoozeAction(id, hours);
             msg = hours <= 24 ? "We will remind you tomorrow." : `We will remind you on ${new Date(Date.now() + hours * 3_600_000).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}.`;
           } else if (verb === "opened") {
-            markOpened(id);
-            const task = get<ActionRow>("SELECT * FROM actions WHERE id = $id", { id });
-            const d = task ? directActions([task]).get(id) : undefined;
-            if (task && d?.countsOnOpen) {
-              // A LinkedIn note counts as sent once opened; the inbox sync records when they accept.
-              if (task.outreach_id) run("UPDATE outreach SET status = 'note_sent', sent_at = coalesce(sent_at, $now) WHERE id = $o AND status = 'drafted'", { now: nowIso(), o: task.outreach_id });
-              else completeAction(id, "done");
-              reconcileActions();
-              if (inline) return json(200, { ok: true, message: "Counted as sent. You will see when they accept." });
-            }
-            if (inline) return json(200, { ok: true, message: "Opened. It clears on its own once it is seen to be done.", remove: false });
+            const r = openTask(id);
+            if (inline) return json(200, r.counted ? { ok: true, message: r.message } : { ok: true, message: r.message, remove: false });
           } else if (verb === "unopen") {
             clearOpened(id);
             if (inline) return json(200, { ok: true, message: "Back on your list.", remove: false, reload: true });

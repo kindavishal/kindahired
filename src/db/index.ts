@@ -243,6 +243,27 @@ CREATE TABLE IF NOT EXISTS sheet_rows (
   PRIMARY KEY (tab, row),
   UNIQUE (entity, entity_id)
 );
+
+-- The Android app: each message the bot would send, kept for the phone (src/notify/app-alerts.ts).
+CREATE TABLE IF NOT EXISTS app_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  text TEXT NOT NULL,          -- the message as Telegram HTML; the app shows it as plain text
+  buttons TEXT,                -- JSON Button[][], the same codes Telegram buttons carry
+  file_path TEXT,              -- a document (the resume PDF), served at /api/mobile/alerts/:id/file
+  silent INTEGER NOT NULL DEFAULT 0,
+  ask TEXT,                    -- set when the message asks for typed answers: the input hint
+  tg_message_id INTEGER,       -- the same message in Telegram, when alerts go to both
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  dismissed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS app_alerts_tg ON app_alerts (tg_message_id);
+CREATE TABLE IF NOT EXISTS app_devices (
+  token TEXT PRIMARY KEY,      -- the phone's Firebase Cloud Messaging token
+  name TEXT,
+  created_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
 `;
 
 let instance: DatabaseSync | null = null;

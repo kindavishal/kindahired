@@ -3,7 +3,7 @@ import path from "node:path";
 import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
-import { handleIncoming } from "./notify/messages.ts";
+import { handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
 import { poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
 import { categorizeRoles } from "./pipeline/categories.ts";
@@ -42,11 +42,15 @@ function every(name: string, ms: number, fn: () => Promise<unknown>, opts: { jit
   setTimeout(tick, opts.startAfter ?? 0);
 }
 
+// The bot's hooks, shared with the Android app's API: a tap in the app runs the same handler.
+const hooks: Hooks = { addLink, kick, watchPage, scanNow, readXLink, addCompanies, scanCompany: scanCompanyNow, checkAll: checkAllPostings };
+setMessageHooks(hooks);
+
 async function telegramLoop() {
   for (;;) {
     try {
       for (const msg of await poll()) {
-        await handleIncoming(msg, { addLink, kick, watchPage, scanNow, readXLink, addCompanies, scanCompany: scanCompanyNow, checkAll: checkAllPostings }).catch((err) => log(`telegram handler failed: ${err}`));
+        await handleIncoming(msg, hooks).catch((err) => log(`telegram handler failed: ${err}`));
       }
     } catch (err) {
       log(`telegram poll failed: ${err}`);
