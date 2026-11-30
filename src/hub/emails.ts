@@ -170,7 +170,7 @@ export function declinedMail(to: string, l: Links = links()): Mail {
 /** Sent once, the first time someone with an account signs in. */
 export function welcomeMail(to: string, l: Links = links()): Mail {
   const why = "You're getting this because you signed in to kindahired for the first time. Reply any time; a person reads it.";
-  const intro = "You're signed in. Your next job is probably already in your network: in your inbox, your LinkedIn messages and your X DMs. kindahired brings it together and tells you the next move, on time.";
+  const intro = "You're signed in. Your next job is probably already in your network: in your inbox, your LinkedIn messages and hiring posts on X. kindahired brings it together and tells you the next move, on time.";
   const steps = [
     { title: "Connect Gmail and LinkedIn", text: "So kindahired can find the people and roles already in your network, and see when a note was sent or a reply came in." },
     { title: "Start with your morning summary", text: "Each morning, Home shows what to do next: who's waiting for your reply, which roles to apply to and which notes to send." },
