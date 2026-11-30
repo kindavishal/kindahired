@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { adminInsights, adminPage, adminSearchJson, type PersonRow } from "../src/hub/admin-page.ts";
 import { adminSearch, EXAMPLES } from "../src/hub/admin-search.ts";
-import { challengeRows } from "../src/hub/admin-challenge.ts";
+import { activityRows } from "../src/hub/admin-activity.ts";
 import { DEFAULT_SETTINGS } from "../src/hub/admin-settings.ts";
 import type { AccessRequest } from "../src/hub/early-access.ts";
 import type { EngineStats } from "../src/worker/stats.ts";
@@ -20,9 +20,9 @@ const people: PersonRow[] = [
 ];
 const req = (id: string, days: number): AccessRequest => ({ id: 1, email: `${id}@example.com`, linkedin: "x", created_at: NOW - days * D, status: "approved", decided_at: NOW - days * D, person: id, steps: null, telegram_message: null, verified: 1 });
 const requests = [req("keen", 30), req("gone", 30), req("fresh", 2), { ...req("asking", 1), id: 9, status: "pending" as const, decided_at: null, person: null }];
-const settings = { ...DEFAULT_SETTINGS, challengeStart: iso(NOW - 20 * D) };
+const settings = DEFAULT_SETTINGS;
 const ins = adminInsights({ requests, people, now: NOW });
-const ctx = { ins, requests, challenge: challengeRows({ people: ins.people, requests, settings, now: NOW }), sent: [], settings, seatsLeft: 4, now: NOW };
+const ctx = { ins, requests, challenge: activityRows({ people: ins.people, requests, now: NOW }), sent: [], settings, seatsLeft: 4, now: NOW };
 const ask = (q: string) => adminSearch(q, ctx).answer;
 const who = (q: string) => ask(q)?.people?.map((p) => p.id) ?? [];
 
@@ -31,6 +31,7 @@ test("questions get answers from the live numbers, with the people and the next 
   assert.deepEqual(who("who hasn't installed the app?"), ["fresh"]);
   assert.equal(ask("who hasn't installed the app?")!.action!.href, "/admin/messages/new?segment=no-app");
   assert.deepEqual(who("who applied today"), ["keen"]);
+  assert.deepEqual(who("who's gone quiet"), ["gone"]);
   assert.deepEqual(who("who isn't keeping up"), ["gone"]);
   assert.equal(who("longest streaks")[0], "keen");
   assert.deepEqual(who("who's been inactive 5 days"), ["fresh", "gone"]);
@@ -49,9 +50,9 @@ test("finding people, requests, pages and actions", () => {
   const r = adminSearch("keen", ctx);
   assert.equal(r.hits[0].group, "People");
   assert.equal(r.hits[0].href, "/admin/people/keen");
-  assert.match(r.hits[0].sub!, /Interviewing · day 31 · challenge: on track/);
+  assert.match(r.hits[0].sub!, /Interviewing · day 31 · on track, applied 7\/7 days/);
   assert.ok(adminSearch("asking", ctx).hits.some((h) => h.group === "Requests"));
-  assert.ok(adminSearch("challenge", ctx).hits.some((h) => h.href === "/admin/challenge"));
+  assert.ok(adminSearch("activity", ctx).hits.some((h) => h.href === "/admin/activity"));
   assert.ok(adminSearch("pause", ctx).hits.some((h) => h.post?.fields.do === "pause-nudges"));
   assert.ok(adminSearch("", ctx).hits.length > 0);
 });

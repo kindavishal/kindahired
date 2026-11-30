@@ -3,8 +3,8 @@ import type { Attention, Insights, Issue, PersonInsight } from "./admin-page.ts"
 import type { Links } from "./emails.ts";
 import type { Snooze } from "./admin-snooze.ts";
 import type { SentMessage } from "./admin-messages.ts";
-import type { ChallengeRow } from "./admin-challenge.ts";
-import { TEMPLATES, fill, templateOf, varsFor, type ChallengeVars, type DueNudge } from "./admin-nudges.ts";
+import type { ActivityRow } from "./admin-activity.ts";
+import { TEMPLATES, fill, templateOf, varsFor, type ActivityVars, type DueNudge } from "./admin-nudges.ts";
 
 /**
  * The Today view of /admin: one ranked queue of what the operator should do now, the same idea
@@ -60,7 +60,7 @@ export type NoteKey = string;
 export interface Note { key: NoteKey; label: string; subject: string; body: string }
 
 /** The ready-made notes the operator can start from on a person's page, filled in for them (admin-nudges.ts). */
-export function notesFor(p: PersonInsight, l: Links, now: number, request: AccessRequest | null = null, ch?: ChallengeVars): Note[] {
+export function notesFor(p: PersonInsight, l: Links, now: number, request: AccessRequest | null = null, ch?: ActivityVars): Note[] {
   const vars = varsFor(p, request, l, now, process.env, ch);
   return TEMPLATES.filter((t) => t.kind !== "setup").map((t) => ({ key: t.key, label: t.label, subject: fill(t.subject, vars), body: fill(t.body, vars) }));
 }
@@ -71,7 +71,7 @@ export const noteFor = (issue: Issue, p: PersonInsight, l: Links, now: number): 
 
 
 /** Everything on Today, ranked, plus what's set aside. */
-export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number; lastSent?: Map<string, SentMessage>; nudgesDue?: DueNudge[]; notKeepingUp?: ChallengeRow[] }): { items: TodayItem[]; hidden: TodayItem[] } {
+export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number; lastSent?: Map<string, SentMessage>; nudgesDue?: DueNudge[]; quiet?: ActivityRow[] }): { items: TodayItem[]; hidden: TodayItem[] } {
   const { ins, now } = o;
   const all: TodayItem[] = [];
 
@@ -128,16 +128,16 @@ export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsL
     });
   }
 
-  // The challenge: the operator decides about people who aren't keeping up. Nothing is automatic here.
-  if (o.notKeepingUp?.length) {
-    const n = o.notKeepingUp.length;
+  // People who've stopped applying: the operator decides what to do. Nothing is automatic here.
+  if (o.quiet?.length) {
+    const n = o.quiet.length;
     all.push({
-      key: "challenge:not-keeping-up", level: "medium", weight: 40 + n,
-      title: `${n} ${n === 1 ? "person isn't" : "people aren't"} keeping up with the challenge`,
-      reasons: o.notKeepingUp.slice(0, 5).map((r) => `${r.email}: applied on ${r.met} of the last ${r.of} days`),
+      key: "activity:quiet", level: "medium", weight: 40 + n,
+      title: `${n} ${n === 1 ? "person has" : "people have"} gone quiet`,
+      reasons: o.quiet.slice(0, 5).map((r) => `${r.email}: applied on ${r.met} of the last ${r.of} days`),
       actions: [
-        { label: "Write to them", primary: true, href: "/admin/messages/new?segment=not-keeping-up" },
-        { label: "Open Challenge", href: "/admin/challenge" },
+        { label: "Write to them", primary: true, href: "/admin/messages/new?segment=quiet" },
+        { label: "Open Activity", href: "/admin/activity" },
       ],
     });
   }

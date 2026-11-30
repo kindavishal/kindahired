@@ -1,5 +1,5 @@
 import type { Answer, SearchContext } from "./admin-search.ts";
-import { STATUS_LABEL } from "./admin-challenge.ts";
+import { STATUS_LABEL } from "./admin-activity.ts";
 import { stageOf } from "./admin-person.ts";
 import { GEMINI_FREE_MODEL, OPENROUTER_FREE } from "../llm/free-models.ts";
 
@@ -40,7 +40,7 @@ export function snapshot(c: SearchContext): { text: string; labels: Map<string, 
       outreach: s ? { sent: s.outreach.sent, replied: s.outreach.replied } : null,
       actions: s ? { open: s.actions.open, overdue: s.actions.overdue } : null,
       desktopJobs24h: s ? { done: s.jobs24h.done, failed: s.jobs24h.failed } : null,
-      challenge: r && r.status !== "off" ? { status: STATUS_LABEL[r.status], daysDoneOfLast7: `${r.met}/${r.of}`, streak: r.streak, last14Applied: r.days.map((d) => d.applied) } : null,
+      activity: r ? { status: STATUS_LABEL[r.status], daysAppliedOfLast7: `${r.met}/${r.of}`, streak: r.streak, appliedEachDayLast14: r.days.map((d) => d.applied) } : null,
       flagged: c.ins.attention.filter((a) => a.person === p.id).map((a) => a.text),
     };
   });
@@ -50,7 +50,6 @@ export function snapshot(c: SearchContext): { text: string; labels: Map<string, 
     today: new Date(c.now).toISOString().slice(0, 10),
     totals: t,
     requests: { waiting: c.requests.filter((r) => r.status === "pending").length, waitingForRoom: c.requests.filter((r) => r.status === "declined").length, seatsFree: c.seatsLeft },
-    challenge: c.settings.challengeStart ? { startedOn: c.settings.challengeStart, dailyTarget: c.settings.challengeTarget } : "not running",
     automaticNudges: c.settings.autoNudges ? "on" : "paused",
     messagesSentThisWeek: { automatic: week.filter((m) => m.auto).length, byOperator: week.filter((m) => !m.auto).length },
     funnel: c.ins.funnel.map((f) => ({ step: f.label, people: f.count })),
