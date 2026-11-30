@@ -223,6 +223,10 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   assert.match(today, /Decide on new@example\.com/);
   assert.match(today, /isn&#39;t answering/);
   assert.equal((await fetch(`${base}/admin/nope`, { headers: h("boss@example.com") })).status, 404);
+  const found = await (await fetch(`${base}/admin/search.json?q=ana`, { headers: h("boss@example.com") })).json() as { html: string };
+  assert.match(found.html, /href="\/admin\/people\/ana"/);
+  assert.equal((await fetch(`${base}/admin/search.json?q=ana`, { headers: h("ana@example.com") })).status, 403);
+  assert.match(await view("/admin/search?q=how%20many%20people"), /2 people are on the hub/);
   const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h("boss@example.com") })).json() as { totals: { pending: number; people: number } };
   assert.equal(insights.totals.pending, 1);
   assert.equal(insights.totals.people, 2);

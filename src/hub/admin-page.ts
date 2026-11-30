@@ -12,6 +12,7 @@ import { TEMPLATES, segments, setupNudges, templateOf } from "./admin-nudges.ts"
 import { BULK_MAX, composeView, messagesView, type ComposeGroup } from "./admin-bulk.ts";
 import { challengeLine, challengeNudges, challengeRows, challengeView, type ChallengeRow } from "./admin-challenge.ts";
 import { DEFAULT_SETTINGS, type AdminSettings } from "./admin-settings.ts";
+import { adminSearch, resultsHtml, searchView, SEARCH_DIALOG, SEARCH_JS } from "./admin-search.ts";
 import { NUDGE_RULES, type ChallengeVars } from "./admin-nudges.ts";
 
 /**
@@ -486,9 +487,18 @@ document.addEventListener("toggle",e=>{const d=e.target;if(d.matches&&d.matches(
 document.addEventListener("click",e=>open().forEach(o=>{if(!o.contains(e.target))o.open=false}));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")open().forEach(o=>{o.open=false;o.querySelector("summary").focus()})})})();`;
 
-export type AdminView = "today" | "people" | "access" | "insights" | "person" | "messages" | "compose" | "challenge";
-export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose", "/admin/challenge": "challenge" };
-const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people", challenge: "Challenge" };
+export type AdminView = "today" | "people" | "access" | "insights" | "person" | "messages" | "compose" | "challenge" | "search";
+export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose", "/admin/challenge": "challenge", "/admin/search": "search" };
+const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people", challenge: "Challenge", search: "Search" };
+
+/** The ⌘K dialog's results, as HTML to drop in. */
+export function adminSearchJson(o: Parameters<typeof adminPage>[0] & { q: string }): { html: string } {
+  const now = o.now ?? Date.now();
+  const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
+  const settings = o.settings ?? DEFAULT_SETTINGS;
+  const challenge = challengeRows({ people: ins.people, requests: o.requests, settings, now });
+  return { html: resultsHtml(adminSearch(o.q, { ins, requests: o.requests, challenge, sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now }), o.q) };
+}
 
 export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links;
   /** Everything sent from /admin, last message per person (Today shows it). */
@@ -503,6 +513,8 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   compose?: { nudges?: boolean; segment?: string; ids?: string[]; note?: string };
   /** The operator's switches: automatic nudges, the daily challenge. */
   settings?: AdminSettings;
+  /** The search view's question. */
+  q?: string;
 }): string {
   const now = o.now ?? Date.now();
   const view = o.view ?? "today";
@@ -563,6 +575,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const views: Record<AdminView, () => string> = {
     messages: () => messagesView({ people: ins.people, due: nudges.due, states: nudges.states, segments: segs, sent: o.sent ?? [], now, auto: settings.autoNudges }),
     challenge: () => challengeView({ rows: chRows, settings, now }),
+    search: () => searchView(o.q ?? "", adminSearch(o.q ?? "", { ins, requests: o.requests, challenge: chRows, sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now })),
     compose: () => {
       const { title, groups } = composeGroups();
       return groups.length
@@ -664,6 +677,14 @@ details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webki
 .flash.soft{background:var(--track);color:var(--ink-2)}a.who{text-decoration:none}a.who:hover{text-decoration:underline}
 .tbl{overflow-x:auto;margin:0 -16px -16px}.states td:first-child{overflow-wrap:anywhere}.states th:first-child,.states td:first-child{padding-left:16px}.pick{margin-right:6px}.pick input{vertical-align:-2px}h2 .btn{margin-left:auto}.lede-sm{margin:0}.plain{margin:0;padding-left:18px}.rules{margin-top:6px;color:var(--ink-2)}.chip-link.off{opacity:.5}.recipients{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.recipient{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.recipient details{flex-basis:100%;font-size:13px}.recipient.skipped label{color:var(--ink-3)}.preview{margin-top:6px}.group legend{padding:0 6px;margin-left:-6px}.send-bar{position:sticky;bottom:12px;box-shadow:0 4px 12px rgb(0 0 0 / .08)}
 .strip{display:inline-flex;gap:2px;vertical-align:middle}.strip i{width:12px;height:16px;border-radius:2px;background:var(--track);display:block}.strip i.met{background:var(--bar)}.strip i.used{background:var(--bar-2)}.strip i.pre{opacity:.35}.challenge td{vertical-align:middle}.challenge td:first-child{max-width:240px;overflow-wrap:anywhere}@container (max-width:900px){.challenge thead{display:none}.challenge tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line)}.challenge td{border:0;padding:0;max-width:none}.challenge td:first-child{flex-basis:100%}.challenge td:nth-child(3){flex-basis:100%}.challenge td.num:nth-child(2)::before{content:"Day "}.challenge td.num:nth-child(4)::before{content:"Streak "}.challenge td.num:nth-child(5)::before{content:"Last 7: "}.challenge td.num::before{color:var(--ink-3)}}.settings label{display:inline-flex;gap:6px;align-items:center;font-size:13px}.settings input{font:inherit;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}.settings input[type=number]{width:64px}.auto-on{color:var(--ok);font-weight:600}
+.search-btn{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink-3);font-weight:400;text-decoration:none}kbd{font:inherit;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink-3)}
+dialog.cmd{width:min(640px,calc(100vw - 32px));max-height:min(70vh,640px);margin:12vh auto auto;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 12px 40px rgb(0 0 0 / .25);display:none;flex-direction:column}dialog.cmd[open]{display:flex}dialog.cmd::backdrop{background:rgb(0 0 0 / .35)}
+dialog.cmd input,.search-page input{font:inherit;font-size:16px;width:100%;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);outline:none}
+.cmd-results{overflow:auto;padding:8px;flex:1}.cmd-foot{margin:0;padding:8px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-3)}
+.search-page{display:flex;gap:8px}.search-page input{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface)}
+.hit-group h3{font-size:12px;font-weight:500;color:var(--ink-3);margin:10px 8px 4px}.hits{list-style:none;margin:0;padding:0}
+.hit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;width:100%;padding:8px;border-radius:6px;cursor:pointer}.hit:hover,.hit.on{background:var(--track)}.hit-label{font-weight:500;overflow-wrap:anywhere}.hit-sub{font-size:12px;color:var(--ink-3)}
+.answer{display:flex;flex-direction:column;gap:8px;margin-bottom:8px;border-color:var(--ink-3)}.answer-title{margin:0;font-size:17px;font-weight:600}.answer-text{margin:0;color:var(--ink-2)}.answer .btn{align-self:flex-start}.answer .btn.on{outline:2px solid var(--ink-3)}
 .done-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.empty-state{color:var(--ink-2)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}
@@ -703,7 +724,8 @@ details.decided>summary{cursor:pointer;list-style:none}details.decided>summary::
 @container (max-width:1150px){.people thead{display:none}.people tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line)}
 .people td{border:0;padding:0;text-align:left!important;min-width:0}.people td:first-child,.people td:nth-child(2){grid-column:1/-1}.people td[data-label]:not(:first-child):not(:nth-child(2))::before{content:attr(data-label);display:block;color:var(--ink-3);font-size:12px}}
 ${TABLE_CSS}</style></head><body><div class="shell">
-<aside class="sidebar"><div class="brand">kindahired <span class="muted">admin</span></div><nav class="nav" aria-label="Admin">
+<aside class="sidebar"><div class="brand">kindahired <span class="muted">admin</span></div>
+<a class="btn search-btn" href="/admin/search" data-cmd><span>Search or ask</span><kbd>⌘K</kbd></a><nav class="nav" aria-label="Admin">
 ${nav("today", "/admin", "Today", urgent || today.items.length, urgent > 0)}
 ${nav(view === "person" ? "person" : "people", "/admin/people", "People", ins.people.length)}
 ${nav("access", "/admin/access", "Access", pending.length, pending.some((r) => now - r.created_at >= 24 * HOUR))}
@@ -714,5 +736,5 @@ ${nav("insights", "/admin/insights", "Insights", null)}
 <main>
 ${o.flash ? `<p class="flash" role="status">${esc(o.flash)}</p>` : ""}
 ${views[view]()}
-</main></div><script>${TABLE_JS}${MENU_JS}</script></body></html>`;
+</main></div>${SEARCH_DIALOG}<script>${TABLE_JS}${MENU_JS}${SEARCH_JS}</script></body></html>`;
 }

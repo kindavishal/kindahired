@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
-import { ADMIN_VIEWS, adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
+import { ADMIN_VIEWS, adminInsights, adminPage, adminSearchJson, type PersonRow } from "./admin-page.ts";
 import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
 import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
@@ -41,6 +41,7 @@ import type { EngineStats } from "../worker/stats.ts";
  *   POST /admin/messages/send              send it: one email each, filled in, with a stop link
  *   GET  /admin/challenge                  the daily challenge: who's keeping up
  *   POST /admin/settings                   pause or resume automatic nudges; start, change or stop the challenge
+ *   GET  /admin/search?q=…, /search.json   find a person, page or action, or ask a question (the ⌘K dialog)
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -469,6 +470,12 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end();
     }
     const json = url.pathname === "/admin/insights.json";
+    if (url.pathname === "/admin/search.json" && req.method === "GET") {
+      const requests = listRequests(ctx.db, 1000);
+      const out = adminSearchJson({ requests, people: await peopleRows(), seatsLeft: seats(), sent: allSent(ctx.db), settings: readSettings(ctx.db), q: (url.searchParams.get("q") ?? "").slice(0, 200) });
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return void res.end(JSON.stringify(out));
+    }
     const view = ADMIN_VIEWS[url.pathname] ?? (pm && !pm[2] ? "person" : undefined);
     if ((!view && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
     const people = await peopleRows();
@@ -479,7 +486,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env), lastSent: lastSent(ctx.db),
-      sent: allSent(ctx.db), stopped: stopped(), settings: readSettings(ctx.db),
+      sent: allSent(ctx.db), stopped: stopped(), settings: readSettings(ctx.db), q: (url.searchParams.get("q") ?? "").slice(0, 200),
       compose: view === "compose" ? { nudges: url.searchParams.has("nudges"), segment: url.searchParams.get("segment") ?? undefined, ids: url.searchParams.getAll("ids"), note: url.searchParams.get("note") ?? undefined } : undefined,
       person: view === "person" ? { id: pm![1], messages: messagesFor(ctx.db, pm![1]), note: noteOf(ctx.db, pm![1]), picked: (url.searchParams.get("note") as NoteKey | null) } : undefined }));
   }
