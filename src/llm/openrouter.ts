@@ -13,12 +13,17 @@ const KEY = () => (process.env.OPENROUTER_API_KEY ?? "").trim();
 const list = (v: string | undefined, fallback: string) =>
   (v?.trim() || fallback).split(",").map((s) => s.trim()).filter(Boolean);
 
+// An account that has never bought credits can only use free models (OPENROUTER_FREE_ONLY=1,
+// set by the setup page from OpenRouter's own key check), so its defaults are free models too.
+const freeOnly = () => process.env.OPENROUTER_FREE_ONLY === "1";
+const FREE = "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free";
+
 /** The model list for quick steps: the first is the primary, the rest are backups. */
 export const openrouterQuickModels = () =>
-  list(process.env.JH_OPENROUTER_QUICK_MODEL, "google/gemma-4-26b-a4b-it:free,qwen/qwen3.8-flash");
+  list(process.env.JH_OPENROUTER_QUICK_MODEL, freeOnly() ? "google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free" : "google/gemma-4-26b-a4b-it:free,qwen/qwen3.8-flash");
 /** The model list for full steps. */
 export const openrouterModels = () =>
-  list(process.env.JH_OPENROUTER_MODEL, "moonshotai/kimi-k3.1-pro,deepseek/deepseek-v4.1-flash");
+  list(process.env.JH_OPENROUTER_MODEL, freeOnly() ? FREE : "moonshotai/kimi-k3.1-pro,deepseek/deepseek-v4.1-flash");
 
 const backoffMs = () => {
   const n = Number(process.env.JH_OPENROUTER_BACKOFF_MS);
@@ -90,6 +95,8 @@ async function call(url: string, body: Record<string, unknown>, label: string, t
     const msg = (json.error?.message ?? "").slice(0, 300);
     if (res.ok && !json.error) return json;
     if (res.status === 401 || res.status === 403) {
+      // OpenRouter's message links to the key's own page; the plain fix says the same without it.
+      if (/key limit exceeded/i.test(msg)) throw new PlanUnavailableError("This key's credit limit is used up (a $0 limit counts), so OpenRouter refuses every request, free models included. Raise or remove the key's limit on OpenRouter's API keys page.");
       throw new PlanUnavailableError(`OpenRouter rejected the key${msg ? `: ${msg}` : ""}`);
     }
     if (res.status === 402) {

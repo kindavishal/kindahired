@@ -142,6 +142,8 @@ export function keyChanges(form: URLSearchParams, current: Map<string, string>):
 
 /** This process's id, so the saved page can tell when a new engine answers. */
 const BOOT = crypto.randomUUID();
+/** Changes when the engine restarts, so a page can tell a new engine is answering. */
+export const bootId = () => BOOT;
 const exitSoon = () => { setTimeout(() => process.exit(0), 1000); };
 let restart: () => void = exitSoon;
 

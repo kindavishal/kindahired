@@ -27,5 +27,5 @@ test("ai:check fails on a wrong answer and says how to fix the connection", asyn
   assert.equal(await checkConnection((l) => lines.push(l)), false);
   assert.ok(lines.some((l) => /FAIL\s+Quick model\s+expected 5/.test(l)));
   assert.ok(lines.some((l) => /FAIL\s+Web search\s+402 credit/.test(l)));
-  assert.match(lines.at(-1)!, /OPENROUTER_API_KEY/);
+  assert.match(lines.at(-1)!, /key saved for OpenRouter/);
 });

@@ -170,3 +170,18 @@ test("research reads a top-level output_text and defaults max_tool_calls", async
   assert.equal(calls[0].body.max_tool_calls, 16);
   assert.deepEqual(calls[0].body.models, openrouterQuickModels());
 });
+
+test("an account with no credits uses free models for every step", async () => {
+  const { openrouterModels, openrouterQuickModels } = await import("../src/llm/openrouter.ts");
+  const saved = { ...process.env };
+  try {
+    delete process.env.JH_OPENROUTER_MODEL;
+    delete process.env.JH_OPENROUTER_QUICK_MODEL;
+    process.env.OPENROUTER_FREE_ONLY = "1";
+    for (const m of [...openrouterModels(), ...openrouterQuickModels()]) assert.match(m, /:free$/);
+    delete process.env.OPENROUTER_FREE_ONLY;
+    assert.ok(openrouterModels().some((m) => !m.endsWith(":free")));
+  } finally {
+    process.env = saved;
+  }
+});

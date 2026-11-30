@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { mainProvider } from "./registry.ts";
 
-const FIX: Record<string, string> = {
+/** What to do when a check fails, per connection. */
+export const FIX: Record<string, string> = {
   "claude-code": "Check that `claude --version` works in a new terminal, then run `claude` to sign in with your Claude account.",
   codex: "Run `codex login status`. If it says an API key, run `codex logout`, then `codex` and choose Sign in with ChatGPT.",
-  openrouter: "Check OPENROUTER_API_KEY, and your credit and key limit at https://openrouter.ai/settings/keys.",
+  openrouter: "Check the key saved for OpenRouter, and the key's credit and limit on OpenRouter's key settings (https://openrouter.ai/settings/keys).",
 };
 
 /**
@@ -12,7 +13,9 @@ const FIX: Record<string, string> = {
  * the quick model, the top model, and a web search. Each result is reported as it finishes.
  * Returns true when all three worked.
  */
-export async function checkConnection(say: (line: string) => void): Promise<boolean> {
+export type CheckStep = { name: string; ok: boolean; detail: string; seconds: number };
+
+export async function checkConnection(say: (line: string) => void, onStep?: (s: CheckStep) => void): Promise<boolean> {
   const p = mainProvider();
   say(`Checking ${p.label} (${p.id})…`);
   const answer = z.object({ sum: z.number(), word: z.string() });
@@ -41,10 +44,15 @@ export async function checkConnection(say: (line: string) => void): Promise<bool
   for (const [name, run] of steps) {
     const t = Date.now();
     try {
-      say(`  ok    ${name.padEnd(12)} ${await run()}  (${((Date.now() - t) / 1000).toFixed(1)}s)`);
+      const detail = await run();
+      const seconds = (Date.now() - t) / 1000;
+      say(`  ok    ${name.padEnd(12)} ${detail}  (${seconds.toFixed(1)}s)`);
+      onStep?.({ name, ok: true, detail, seconds });
     } catch (err) {
       all = false;
-      say(`  FAIL  ${name.padEnd(12)} ${String((err as Error)?.message ?? err).slice(0, 300)}`);
+      const detail = String((err as Error)?.message ?? err).slice(0, 300);
+      say(`  FAIL  ${name.padEnd(12)} ${detail}`);
+      onStep?.({ name, ok: false, detail, seconds: (Date.now() - t) / 1000 });
     }
   }
   say(all ? "All three worked." : `Something failed: see the lines above. ${FIX[p.id]}`);
