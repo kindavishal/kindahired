@@ -17,7 +17,11 @@ import { hubRoot, loadPeople } from "./people.ts";
  */
 
 export interface MacLayout {
-  /** The hub's own app clone (branch hub), where tsx and the entry points live. */
+  /**
+   * The checkout the services run, where tsx and the entry points live: `hub-live`, a worktree pinned
+   * to a commit of main, when it exists. Never a working checkout: switching its branch would change
+   * what's live the next time any service restarts.
+   */
   app: string;
   hub: string;
   people: string;
@@ -31,7 +35,7 @@ export interface MacLayout {
 export function macLayout(): MacLayout {
   const root = hubRoot();
   return {
-    app: process.env.JH_MAC_APP || path.join(root, "app"),
+    app: process.env.JH_MAC_APP || (fs.existsSync(path.join(root, "hub-live", "src")) ? path.join(root, "hub-live") : path.join(root, "app")),
     hub: process.env.JH_HUB_DIR || path.join(root, "hub"),
     people: process.env.JH_PEOPLE_DIR || path.join(root, "people"),
     logs: process.env.JH_MAC_LOGS || path.join(os.homedir(), "Library", "Logs", "kindahired"),
@@ -75,10 +79,16 @@ type Target = "gateway" | "router" | "awake" | "watchdog" | { person: string };
 /**
  * A shell script that restarts any service that stopped answering. When the external drive drops and
  * remounts (it can after the Mac sleeps), the running processes lose their own binaries and spin at
- * full CPU with their port still open, so launchd's KeepAlive never notices. Only a timeout counts:
- * a refused connection means the service is down or starting, which is launchd's job. It also kills
- * esbuild helpers orphaned by a dead tsx process. It never touches the drive, so it needs no permission.
+ * full CPU with their port still open, so launchd's KeepAlive never notices. A timeout means hung:
+ * restart it. A refused connection is launchd's job, except when launchd has given up: at login it
+ * starts the services before the external drive is mounted, the node binary isn't there yet, and the
+ * job stays "spawn failed" for good. Those it starts again, every minute until the drive is there.
+ * It also kills esbuild helpers orphaned by a dead tsx process. It never touches the drive, so it
+ * needs no permission.
  */
+// hub-live links app's node_modules; esbuild's helpers run from the real path.
+const realModules = (app: string) => { try { return fs.realpathSync(path.join(app, "node_modules")); } catch { return path.join(app, "node_modules"); } };
+
 export function watchdogScript(layout: MacLayout): string {
   const checks = [
     ["dev.kindahired.gateway", `http://127.0.0.1:${process.env.GATEWAY_PORT ?? 8080}/healthz`],
@@ -88,8 +98,9 @@ export function watchdogScript(layout: MacLayout): string {
   return [
     `log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }`,
     `hung() { curl -s -o /dev/null --max-time 10 "$1"; [ $? -eq 28 ]; }`,
-    `check() { hung "$2" || return 0; sleep 5; hung "$2" || return 0; log "$1 not answering at $2, restarting"; launchctl kickstart -k "gui/$(id -u)/$1"; }`,
-    `pkill -P 1 -f ${sh(path.join(layout.app, "node_modules", "@esbuild") + "/")} && log "killed orphaned esbuild helpers"`,
+    `stuck() { launchctl print "gui/$(id -u)/$1" 2>/dev/null | grep -q "job state = spawn failed"; }`,
+    `check() { if stuck "$1"; then log "$1 never started (launchd gave up), starting it"; launchctl kickstart "gui/$(id -u)/$1"; return 0; fi; hung "$2" || return 0; sleep 5; hung "$2" || return 0; log "$1 not answering at $2, restarting"; launchctl kickstart -k "gui/$(id -u)/$1"; }`,
+    `pkill -P 1 -f ${sh(path.join(realModules(layout.app), "@esbuild") + "/")} && log "killed orphaned esbuild helpers"`,
     ...checks.map(([label, url]) => `check ${label} ${url}`),
     "exit 0",
   ].join("\n");

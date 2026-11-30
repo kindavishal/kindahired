@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import fs, { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { macInstall, macUninstall, plistFor, type MacLayout } from "../src/hub/mac.ts";
+import { macInstall, macLayout, macUninstall, plistFor, watchdogScript, type MacLayout } from "../src/hub/mac.ts";
 import { savePeople } from "../src/hub/people.ts";
 
 function setup() {
@@ -64,4 +64,40 @@ test("the watchdog runs every minute and restarts only a service that times out"
   assert.match(x, /launchctl kickstart -k/);
   assert.match(x, /pkill -P 1 -f/);
   assert.doesNotMatch(x, /\[ -d /, "never touches the drive");
+});
+
+test("the watchdog starts a service launchd gave up on, and leaves a refused one that's starting alone", () => {
+  const l = setup();
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "jh-wd-"));
+  const calls = path.join(bin, "calls");
+  // launchctl: the router is stuck in "spawn failed" (the drive wasn't mounted at login); the rest are fine.
+  fs.writeFileSync(path.join(bin, "launchctl"), `#!/bin/sh
+case "$1" in
+  print) case "$2" in *dev.kindahired.router) echo "  job state = spawn failed";; *) echo "  state = running";; esac;;
+  *) echo "$@" >> ${JSON.stringify(calls)};;
+esac`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\nexit 7\n", { mode: 0o755 }); // connection refused
+  fs.writeFileSync(path.join(bin, "pkill"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const script = watchdogScript(l);
+  execFileSync("/bin/sh", ["-c", script], { env: { PATH: `${bin}:/usr/bin:/bin` } });
+  const ran = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
+  assert.equal(ran.length, 1);
+  assert.match(ran[0], /^kickstart gui\/\d+\/dev\.kindahired\.router$/);
+  fs.rmSync(bin, { recursive: true, force: true });
+});
+
+test("services run from the pinned hub-live checkout when there is one", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jh-root-"));
+  const prev = { r: process.env.JH_HUB_ROOT, a: process.env.JH_MAC_APP };
+  try {
+    delete process.env.JH_MAC_APP;
+    process.env.JH_HUB_ROOT = root;
+    assert.equal(macLayout().app, path.join(root, "app"));
+    fs.mkdirSync(path.join(root, "hub-live", "src"), { recursive: true });
+    assert.equal(macLayout().app, path.join(root, "hub-live"));
+  } finally {
+    if (prev.r === undefined) delete process.env.JH_HUB_ROOT; else process.env.JH_HUB_ROOT = prev.r;
+    if (prev.a !== undefined) process.env.JH_MAC_APP = prev.a;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
