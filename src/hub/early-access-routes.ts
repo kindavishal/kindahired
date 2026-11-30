@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
-import type { DatabaseSync } from "node:sqlite";
 import { ADMIN_VIEWS, adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
 import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
@@ -9,8 +8,13 @@ import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { peekService } from "./peek.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
-import { declinedMail, links, noteMail } from "./emails.ts";
-import { initMessages, lastSent, logMessage, messagesFor, noteOf, recentDuplicate, saveNote, type Channel } from "./admin-messages.ts";
+import { adminReplyTo, declinedMail, links, noteMail, stopUrl } from "./emails.ts";
+import { allSent, initMessages, lastSent, logMessage, messagesFor, noteOf, recentDuplicate, saveNote, type Channel } from "./admin-messages.ts";
+import { fill, varsFor } from "./admin-nudges.ts";
+import { BULK_MAX } from "./admin-bulk.ts";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { smtpSender, type SendMail } from "./mail.ts";
 import type { EngineStats } from "../worker/stats.ts";
 
@@ -30,6 +34,9 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/people/<id>                one person's page
  *   POST /admin/people/<id>/message        write to them: channel=email|telegram, subject, body (logged)
  *   POST /admin/people/<id>/note           the operator's private note on them
+ *   GET  /admin/messages                   setup nudges due, groups to write to, everything sent
+ *   GET  /admin/messages/new?nudges=1 | segment=<key> | ids=<id>&ids=…[&note=<template>]   write to several
+ *   POST /admin/messages/send              send it: one email each, filled in, with a stop link
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -44,6 +51,10 @@ export interface EarlyAccessContext {
   engineStatus?: (p: Person) => Promise<PersonRow["app"]>;
   /** How emails go out. Defaults to SMTP from hub.env; tests replace it. */
   sendMail?: SendMail;
+  /** Emails that stopped kindahired's emails (the gateway's list). Tests replace it. */
+  stopped?: () => Set<string>;
+  /** The wait between emails in a group send. Tests replace it. */
+  pause?: () => Promise<void>;
   /** Asks an engine for its counts (see worker/stats.ts); null when it doesn't answer. Tests replace it. */
   engineStats?: (p: Person) => Promise<EngineStats | null>;
 }
@@ -76,6 +87,56 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   initSnoozes(ctx.db);
   initMessages(ctx.db);
 
+  // The gateway keeps who stopped our emails; read it without changing anything there.
+  const stopped = ctx.stopped ?? (() => {
+    const file = path.join(ctx.dir, "gateway.db");
+    if (!existsSync(file)) return new Set<string>();
+    try {
+      const db = new DatabaseSync(file, { readOnly: true });
+      try { return new Set((db.prepare("SELECT email FROM update_stops").all() as { email: string }[]).map((r) => r.email.toLowerCase())); } finally { db.close(); }
+    } catch { return new Set<string>(); }
+  });
+
+  /** Writes to several people at once: each gets their own email, filled in for them, with a stop link. */
+  async function sendToGroup(form: URLSearchParams): Promise<string> {
+    const everyone = loadPeople(ctx.dir);
+    const requests = listRequests(ctx.db, 1000);
+    const stops = stopped();
+    const people = await peopleRows();
+    const ins = adminInsights({ requests, people, now: Date.now() });
+    const l = links(env), secret = env.HUB_GATEWAY_SECRET ?? "";
+    let sent = 0, failed = 0, skipped = 0, count = 0;
+    const groups = Math.min(10, Number(form.get("groups")) || 0);
+    for (let i = 0; i < groups; i++) {
+      const template = /^[a-z0-9-]{1,30}$/.test(form.get(`template_${i}`) ?? "") ? form.get(`template_${i}`) : null;
+      const subject = (form.get(`subject_${i}`) ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 150);
+      const body = (form.get(`body_${i}`) ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+      if (!subject || !body) continue;
+      for (const id of new Set(form.getAll(`to_${i}`))) {
+        const p = everyone.find((x) => x.id === id), pi = ins.people.find((x) => x.id === id);
+        if (!p || !pi) continue;
+        if (++count > BULK_MAX) { skipped++; continue; }
+        if (stops.has(p.email.toLowerCase())) { skipped++; continue; }
+        const req = requests.find((r) => r.person === id) ?? requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
+        const vars = varsFor(pi, req, l, Date.now(), env);
+        const msg = { person: id, channel: "email" as const, subject: fill(subject, vars), body: fill(body, vars) };
+        if (recentDuplicate(ctx.db, msg)) { skipped++; continue; }
+        let error: string | null = null;
+        try {
+          await (ctx.sendMail ?? smtpSender(env))(noteMail(p.email, msg.subject, msg.body, { replyTo: adminReplyTo(env), stop: secret ? stopUrl(l, secret, p.email) : undefined }));
+        } catch (err) {
+          error = err instanceof Error ? err.message : String(err);
+          ctx.log(`admin: couldn't email ${id}: ${error}`);
+        }
+        logMessage(ctx.db, { ...msg, sent_at: Date.now(), ok: error ? 0 : 1, error, template });
+        if (error) failed++; else sent++;
+        await (ctx.pause ?? (() => new Promise((r) => setTimeout(r, 700))))();
+      }
+    }
+    if (!sent && !failed) return skipped ? `Nothing sent: everyone ticked was skipped (stopped emails, or just written to).` : "Nobody was ticked, so nothing was sent.";
+    return `Sent ${sent} ${sent === 1 ? "email" : "emails"}.${failed ? ` ${failed} didn't go out; see Sent below.` : ""}${skipped ? ` Skipped ${skipped} (stopped emails or just written to).` : ""}`;
+  }
+
   /** Writes to one person from their admin page, by email or Telegram, and logs it either way. */
   async function sendToPerson(id: string, form: URLSearchParams): Promise<string> {
     const p = loadPeople(ctx.dir).find((x) => x.id === id);
@@ -91,7 +152,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     if (recentDuplicate(ctx.db, msg)) return "You sent this exact message a few minutes ago, so it wasn't sent again.";
     let error: string | null = null;
     try {
-      if (channel === "email") await (ctx.sendMail ?? smtpSender(env))(noteMail(p.email, subject, body, links(env)));
+      if (channel === "email") await (ctx.sendMail ?? smtpSender(env))(noteMail(p.email, subject, body, { replyTo: adminReplyTo(env) }));
       else {
         const res = await ctx.telegramJson("sendMessage", { chat_id: p.chatId, text: body, disable_web_page_preview: true });
         const out = (await res.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
@@ -122,6 +183,10 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   });
   // An engine from before /worker/stats answers 404, which shows as "no counts".
   const engineStats = ctx.engineStats ?? ((p: Person) => askEngine<EngineStats>(p, "stats"));
+  const peopleRows = () => Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => {
+    const [app, stats] = await Promise.all([engineStatus(p), engineStats(p)]);
+    return { id: p.id, email: p.email, telegram: p.chatId !== null, telegram24h: telegram24h(p.id), app, stats };
+  }));
   const telegram24h = (id: string) =>
     Number((ctx.db.prepare("SELECT count(*) AS n FROM updates WHERE person = ? AND created_at > ?").get(id, Date.now() - 86_400_000) as { n: number }).n);
 
@@ -311,7 +376,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     const m = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|decline)$/);
     const pm = url.pathname.match(/^\/admin\/people\/([a-z0-9-]+)(?:\/(message|note))?$/);
-    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || pm?.[2])) {
+    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || url.pathname === "/admin/messages/send" || pm?.[2])) {
       // A change must come from the admin page itself.
       const from = String(req.headers.origin ?? req.headers.referer ?? "");
       let ok = false;
@@ -325,11 +390,12 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       let flash: string;
       if (m) flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
       else if (pm?.[2] === "message") { back = `/admin/people/${pm[1]}`; flash = await sendToPerson(pm[1], form); }
+      else if (url.pathname === "/admin/messages/send") { back = "/admin/messages"; flash = await sendToGroup(form); }
       else if (pm?.[2] === "note") { back = `/admin/people/${pm[1]}`; saveNote(ctx.db, pm[1], (form.get("text") ?? "").slice(0, 4000)); flash = "Note saved."; }
       else {
         const key = form.get("key") ?? "", choice = form.get("for") ?? "";
         const until = snoozeUntil(choice);
-        if (!/^(request|setup|room|person):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
+        if (!/^(request|setup|room|person|nudges):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
         else if (choice === "undo") { unsnooze(ctx.db, key); flash = "Brought it back."; }
         else if (choice === "done") { markHandled(ctx.db, key, form.get("text") ?? ""); flash = "Marked handled. It comes back if something changes."; }
         else if (until !== null) { snooze(ctx.db, key, until); flash = `Set aside until ${new Date(until).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}.`; }
@@ -341,10 +407,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const json = url.pathname === "/admin/insights.json";
     const view = ADMIN_VIEWS[url.pathname] ?? (pm && !pm[2] ? "person" : undefined);
     if ((!view && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
-    const people = await Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => {
-      const [app, stats] = await Promise.all([engineStatus(p), engineStats(p)]);
-      return { id: p.id, email: p.email, telegram: p.chatId !== null, telegram24h: telegram24h(p.id), app, stats };
-    }));
+    const people = await peopleRows();
     const requests = listRequests(ctx.db, 1000);
     if (json) {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
@@ -352,6 +415,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env), lastSent: lastSent(ctx.db),
+      sent: allSent(ctx.db), stopped: stopped(),
+      compose: view === "compose" ? { nudges: url.searchParams.has("nudges"), segment: url.searchParams.get("segment") ?? undefined, ids: url.searchParams.getAll("ids"), note: url.searchParams.get("note") ?? undefined } : undefined,
       person: view === "person" ? { id: pm![1], messages: messagesFor(ctx.db, pm![1]), note: noteOf(ctx.db, pm![1]), picked: (url.searchParams.get("note") as NoteKey | null) } : undefined }));
   }
 

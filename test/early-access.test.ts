@@ -75,7 +75,8 @@ let dir = "";
 let router: Router;
 let base = "";
 let provisioned: string[] = [];
-const sentMail: { to: string; subject: string; text: string }[] = [];
+const sentMail: { to: string; subject: string; text: string; replyTo?: string; headers?: Record<string, string> }[] = [];
+const stoppedEmails = new Set<string>();
 const LANDING = "https://landing.example";
 const GW = "gw-secret";
 
@@ -114,6 +115,7 @@ beforeEach(async () => {
   sentMail.length = 0;
   router = await startRouter({
     sendMail: async (m) => { sentMail.push(m); },
+    stopped: () => new Set(stoppedEmails), pause: async () => {},
     port: 0, hubDir: dir, botToken: "REAL", webhookSecret: "wh", telegramBase: fakeBase, botUsername: "b", log: () => {}, deps,
     env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING },
     engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : null),
@@ -352,4 +354,34 @@ test("/admin person page: write by email or Telegram, logged once, and keep a no
 
   assert.match(flash(await post("note", { text: "Travels a lot." })), /Note saved/);
   assert.match(await page(), /Travels a lot\./);
+});
+
+test("/admin messages: write to a group, each filled in, with a stop link; stopped and unknown people skipped", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const send = (form: [string, string][], origin = "https://hub.example") =>
+    fetch(`${base}/admin/messages/send`, { method: "POST", redirect: "manual", headers: h({ origin, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(form).toString() });
+  const flash = (r: Response) => decodeURIComponent(r.headers.get("location")!);
+
+  const compose = await (await fetch(`${base}/admin/messages/new?ids=ana&ids=boss&ids=ghost&note=no-telegram`, { headers: h() })).text();
+  assert.match(compose, /Write to 2 people/);
+  assert.match(compose, /value="Get kindahired nudges on Telegram"/);
+  assert.match(await (await fetch(`${base}/admin/messages`, { headers: h() })).text(), /Write to a group/);
+
+  const form: [string, string][] = [["groups", "1"], ["template_0", "blank"], ["subject_0", "Hello"], ["body_0", "Hi,\n\nThis went to {email}."], ["to_0", "ana"], ["to_0", "boss"], ["to_0", "ghost"]];
+  assert.equal((await send(form, "https://evil.example")).status, 403);
+  stoppedEmails.add("boss@example.com");
+  sentMail.length = 0;
+  const r = await send(form);
+  assert.match(flash(r), /^\/admin\/messages\?flash=Sent 1 email\. Skipped 1/);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "ana@example.com");
+  assert.match(sentMail[0].text, /This went to ana@example\.com\./);
+  assert.equal(sentMail[0].replyTo, "hired@kindavishal.dev");
+  assert.match(sentMail[0].text, /Don't want emails like this\? https:\/\/.+\/emails\/stop\?e=ana%40example\.com&t=/);
+  assert.ok(sentMail[0].headers?.["List-Unsubscribe"]);
+  assert.match(await (await fetch(`${base}/admin/messages`, { headers: h() })).text(), /This went to|Hello/);
+  // The same note again a moment later is a double click, not a second email.
+  assert.match(flash(await send(form)), /Nothing sent/);
+  assert.equal(sentMail.length, 1);
+  stoppedEmails.clear();
 });

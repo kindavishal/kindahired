@@ -3,6 +3,7 @@ import type { Attention, Insights, Issue, PersonInsight } from "./admin-page.ts"
 import type { Links } from "./emails.ts";
 import type { Snooze } from "./admin-snooze.ts";
 import type { SentMessage } from "./admin-messages.ts";
+import { TEMPLATES, fill, templateOf, varsFor, type DueNudge } from "./admin-nudges.ts";
 
 /**
  * The Today view of /admin: one ranked queue of what the operator should do now, the same idea
@@ -54,29 +55,13 @@ const parseSteps = (json: string | null): { name: string; ok: boolean; detail: s
   try { return json ? JSON.parse(json) : []; } catch { return []; }
 };
 
-export type NoteKey = "no-app" | "offline" | "no-telegram" | "overdue" | "no-roles" | "interview" | "blank";
+export type NoteKey = string;
 export interface Note { key: NoteKey; label: string; subject: string; body: string }
 
-/** The ready-made notes the operator can start from on a person's page; Today links to the one that fits. */
-export function notesFor(p: PersonInsight, l: Links, now: number): Note[] {
-  const s = p.stats;
-  const offlineDays = p.app?.lastSeen ? Math.max(1, Math.round((now - Date.parse(p.app.lastSeen)) / (24 * HOUR))) : 0;
-  const end = "\n\nIf something got in the way, just reply and tell me.";
-  return [
-    { key: "no-app", label: "Install the app", subject: "Your kindahired desktop app",
-      body: `Hi,\n\nYour kindahired account is ready, but the desktop app isn't installed yet. It does the searching and applying on your computer, so nothing runs until it's in.\n\nDownload it here: ${l.site}${end}` },
-    { key: "offline", label: "App is offline", subject: "kindahired is paused on your computer",
-      body: `Hi,\n\nYour computer hasn't checked in for ${offlineDays || "a few"} ${offlineDays === 1 ? "day" : "days"}, so kindahired is paused${p.app?.queued ? ` with ${p.app.queued} jobs waiting` : ""}. Opening the desktop app picks up where it left off.${end}` },
-    { key: "no-telegram", label: "Link Telegram", subject: "Get kindahired nudges on Telegram",
-      body: `Hi,\n\nLink Telegram in kindahired (Settings, then Telegram) and you'll get a nudge when a reply comes in or a role is closing. You can also mark things done from the chat.${end}` },
-    { key: "overdue", label: "Check in", subject: "A few things are waiting for you",
-      body: `Hi,\n\n${s?.actions.overdue || "A few"} actions in kindahired are past their date. Want a hand picking the ones worth doing? Reply with what's getting in the way and I'll help.` },
-    { key: "no-roles", label: "No new roles", subject: "No new roles this week",
-      body: "Hi,\n\nkindahired hasn't found new roles for you this week. That usually means the search is too narrow or a source stopped working. Reply and I'll take a look with you." },
-    { key: "interview", label: "Good luck", subject: "Good luck with your interview",
-      body: "Hi,\n\nI saw you have an interview going. Good luck! If there's anything kindahired could do better to help you prepare, reply and tell me." },
-    { key: "blank", label: "Blank", subject: "", body: "Hi,\n\n" },
-  ];
+/** The ready-made notes the operator can start from on a person's page, filled in for them (admin-nudges.ts). */
+export function notesFor(p: PersonInsight, l: Links, now: number, request: AccessRequest | null = null): Note[] {
+  const vars = varsFor(p, request, l, now);
+  return TEMPLATES.filter((t) => t.kind === "note").map((t) => ({ key: t.key, label: t.label, subject: fill(t.subject, vars), body: fill(t.body, vars) }));
 }
 
 /** The note that fits an issue, if there is one. */
@@ -85,7 +70,7 @@ export const noteFor = (issue: Issue, p: PersonInsight, l: Links, now: number): 
 
 
 /** Everything on Today, ranked, plus what's set aside. */
-export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number; lastSent?: Map<string, SentMessage> }): { items: TodayItem[]; hidden: TodayItem[] } {
+export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number; lastSent?: Map<string, SentMessage>; nudgesDue?: DueNudge[] }): { items: TodayItem[]; hidden: TodayItem[] } {
   const { ins, now } = o;
   const all: TodayItem[] = [];
 
@@ -126,6 +111,19 @@ export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsL
         { label: "Let in", primary: true, post: `/admin/requests/${next.id}/approve` },
         { label: "See everyone waiting", href: "/admin/access#room" },
       ],
+    });
+  }
+
+  // Setup nudges that are due go out together, after a look.
+  if (o.nudgesDue?.length) {
+    const by = new Map<string, number>();
+    for (const d of o.nudgesDue) by.set(d.template, (by.get(d.template) ?? 0) + 1);
+    const n = o.nudgesDue.length;
+    all.push({
+      key: "nudges:due", level: "medium", weight: n,
+      title: `Send ${n} setup ${n === 1 ? "nudge" : "nudges"}`,
+      reasons: [...by].map(([t, k]) => `${templateOf(t)?.label ?? t}: ${k} ${k === 1 ? "person" : "people"}`),
+      actions: [{ label: "Review and send", primary: true, href: "/admin/messages/new?nudges=1" }],
     });
   }
 

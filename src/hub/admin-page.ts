@@ -8,6 +8,8 @@ import type { Snooze } from "./admin-snooze.ts";
 import { notesFor, todayItems, todayView, type NoteKey } from "./admin-today.ts";
 import type { SentMessage } from "./admin-messages.ts";
 import { personView, stageOf } from "./admin-person.ts";
+import { TEMPLATES, segments, setupNudges, templateOf } from "./admin-nudges.ts";
+import { BULK_MAX, composeView, messagesView, type ComposeGroup } from "./admin-bulk.ts";
 
 /**
  * The operator's /admin pages, served by the router behind the gateway's sign-in, with a sidebar
@@ -384,7 +386,7 @@ function personRow(p: PersonInsight, now: number): string {
   const replyRate = s && s.outreach.sent ? `${pct(s.outreach.replied, s.outreach.sent)}% replied` : "";
   const jobs = s ? s.jobs24h.done + s.jobs24h.failed : 0;
   return `<tr id="p-${esc(p.id)}" data-f-health="${esc(h.label)}" data-f-telegram="${p.telegram ? "Linked" : "Not linked"}">
-<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><a class="who" href="/admin/people/${encodeURIComponent(p.id)}">${esc(p.email)}</a><span class="sub">${stageOf(p)}</span></td>
+<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><label class="pick"><input type="checkbox" name="ids" value="${esc(p.id)}" form="pick" aria-label="Select ${esc(p.email)}"></label><a class="who" href="/admin/people/${encodeURIComponent(p.id)}">${esc(p.email)}</a><span class="sub">${stageOf(p)}</span></td>
 <td data-label="App" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="health"><span class="dot t-${h.tone}"></span>${h.label}</span><span class="sub">${[
     p.health === "offline" || p.health === "online" ? seen : "",
     p.app?.queued ? `${p.app.queued} queued` : "",
@@ -481,21 +483,31 @@ document.addEventListener("toggle",e=>{const d=e.target;if(d.matches&&d.matches(
 document.addEventListener("click",e=>open().forEach(o=>{if(!o.contains(e.target))o.open=false}));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")open().forEach(o=>{o.open=false;o.querySelector("summary").focus()})})})();`;
 
-export type AdminView = "today" | "people" | "access" | "insights" | "person";
-export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights" };
-const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person" };
+export type AdminView = "today" | "people" | "access" | "insights" | "person" | "messages" | "compose";
+export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose" };
+const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people" };
 
 export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links;
   /** Everything sent from /admin, last message per person (Today shows it). */
   lastSent?: Map<string, SentMessage>;
   /** For the person view. */
   person?: { id: string; messages: SentMessage[]; note: { text: string; updated_at: number } | null; picked: NoteKey | null };
+  /** Everything sent from /admin, newest first (Messages, and the nudge rhythm). */
+  sent?: SentMessage[];
+  /** Emails that stopped kindahired's emails. */
+  stopped?: Set<string>;
+  /** For the compose view: who to write to, from the address. */
+  compose?: { nudges?: boolean; segment?: string; ids?: string[]; note?: string };
 }): string {
   const now = o.now ?? Date.now();
   const view = o.view ?? "today";
   const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
-  const today = todayItems({ ins, requests: o.requests, seatsLeft: o.seatsLeft ?? null, snoozes: o.snoozes ?? [], links: o.links ?? links(), now, lastSent: o.lastSent });
+  const stopped = o.stopped ?? new Set<string>();
+  const nudges = setupNudges({ people: ins.people, requests: o.requests, sent: o.sent ?? [], stopped, now });
+  const segs = segments(ins.people, ins.attention);
+  const today = todayItems({ ins, requests: o.requests, seatsLeft: o.seatsLeft ?? null, snoozes: o.snoozes ?? [], links: o.links ?? links(), now, lastSent: o.lastSent, nudgesDue: nudges.due });
   const who = o.person ? ins.people.find((p) => p.id === o.person!.id) ?? null : null;
+  const requestOf = (p: PersonInsight) => o.requests.find((r) => r.person === p.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
   const t = ins.totals, su = ins.signups;
   const pending = o.requests.filter((r) => r.status === "pending");
   const decided = o.requests.filter((r) => r.status === "approved");
@@ -519,10 +531,32 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const jobRuns = t.jobsDone24h + t.jobsFailed24h;
   const reporting = ins.people.filter((p) => p.stats).length;
 
+  const composeGroups = (): { title: string; groups: ComposeGroup[] } => {
+    const c = o.compose ?? {};
+    const known = new Set(ins.people.map((p) => p.id));
+    if (c.nudges) {
+      const by = new Map<string, string[]>();
+      for (const d of nudges.due) by.set(d.template, [...(by.get(d.template) ?? []), d.person]);
+      const order = (k: string) => TEMPLATES.findIndex((t) => t.key === k);
+      return { title: "Send setup nudges", groups: [...by].sort((a, b) => order(a[0]) - order(b[0])).map(([t, ids]) => ({ template: templateOf(t)!, ids })) };
+    }
+    const seg = c.segment ? segs.find((g) => g.key === c.segment) : null;
+    if (seg) return { title: `Write to: ${seg.label.toLowerCase()}`, groups: seg.ids.length ? [{ template: templateOf(seg.template)!, ids: seg.ids.slice(0, BULK_MAX) }] : [] };
+    const ids = (c.ids ?? []).filter((id) => known.has(id)).slice(0, BULK_MAX);
+    const t = templateOf(c.note ?? "") ?? templateOf("blank")!;
+    return { title: `Write to ${ids.length} ${ids.length === 1 ? "person" : "people"}`, groups: ids.length ? [{ template: t, ids }] : [] };
+  };
   const views: Record<AdminView, () => string> = {
+    messages: () => messagesView({ people: ins.people, due: nudges.due, states: nudges.states, segments: segs, sent: o.sent ?? [], now }),
+    compose: () => {
+      const { title, groups } = composeGroups();
+      return groups.length
+        ? composeView({ title, groups, people: ins.people, requests: o.requests, stopped, lastSent: o.lastSent ?? new Map(), links: o.links ?? links(), now })
+        : `<header class="page-head"><p class="crumb"><a href="/admin/messages">Messages</a> /</p><h1>Nobody to write to</h1><p class="lede">Nobody is in that group right now. <a href="/admin/messages">Back to Messages</a></p></header>`;
+    },
     person: () => who
-      ? personView({ p: who, ins, now, request: o.requests.find((r) => r.person === who.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === who.email.toLowerCase()) ?? null,
-        messages: o.person!.messages, note: o.person!.note, notes: notesFor(who, o.links ?? links(), now), picked: o.person!.picked })
+      ? personView({ p: who, ins, now, request: requestOf(who),
+        messages: o.person!.messages, note: o.person!.note, notes: notesFor(who, o.links ?? links(), now, requestOf(who)), picked: o.person!.picked })
       : `<header class="page-head"><h1>Not found</h1><p class="lede">Nobody on the hub has that id. <a href="/admin/people">Back to People</a></p></header>`,
     today: () => todayView({ ins, items: today.items, hidden: today.hidden, now }),
     people: () => `<header class="page-head"><h1>People</h1><p class="lede">How everyone on the hub is doing, the ones needing you first.</p></header>
@@ -532,7 +566,8 @@ ${tile("Online now", t.onlineNow, t.people ? `${pct(t.onlineNow, t.people)}% of 
 ${tile("Desktop jobs", jobRuns ? `${pct(t.jobsDone24h, jobRuns)}%` : "–", jobRuns ? `succeeded · ${t.jobsFailed24h} of ${jobRuns} failed in 24 h` : "none in 24 h", jobRuns && t.jobsFailed24h / jobRuns > 0.2 ? "alert" : "")}
 ${tile("Open actions", t.openActions, `${t.overdueActions} overdue`, t.openActions && t.overdueActions / t.openActions > 0.5 ? "alert" : "")}
 </section>
-<section><h2>Everyone · ${ins.people.length} <span class="muted">needing attention first</span></h2><div class="panel">${ins.people.length
+<form id="pick" method="get" action="/admin/messages/new"></form>
+<section><h2>Everyone · ${ins.people.length} <span class="muted">needing attention first</span><button class="btn sm" form="pick">Write to selected</button></h2><div class="panel">${ins.people.length
     ? `<table class="people"${tools(ins.people.length, "people", "people", "health:App,telegram:Telegram")}><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
     : `<p class="empty">Nobody yet.</p>`}</div></section>`,
     access: () => `<header class="page-head"><h1>Access</h1><p class="lede">${pending.length ? `${pending.length} ${pending.length === 1 ? "request is" : "requests are"} waiting for a decision.` : "No requests waiting."}${room === null ? "" : ` ${room === 0 ? "No seats free." : `${room} ${room === 1 ? "seat" : "seats"} free.`}`}</p></header>
@@ -612,6 +647,7 @@ details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webki
 .field textarea{resize:vertical;line-height:20px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .msg details{margin-top:4px;font-size:13px}.msg summary{cursor:pointer}.msg-body{white-space:pre-wrap;font:inherit;font-size:13px;margin:6px 0 0;padding:10px;background:var(--track);border-radius:6px}
 .flash.soft{background:var(--track);color:var(--ink-2)}a.who{text-decoration:none}a.who:hover{text-decoration:underline}
+.tbl{overflow-x:auto;margin:0 -16px -16px}.states td:first-child{overflow-wrap:anywhere}.states th:first-child,.states td:first-child{padding-left:16px}.pick{margin-right:6px}.pick input{vertical-align:-2px}h2 .btn{margin-left:auto}.lede-sm{margin:0}.plain{margin:0;padding-left:18px}.rules{margin-top:6px;color:var(--ink-2)}.chip-link.off{opacity:.5}.recipients{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.recipient{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.recipient details{flex-basis:100%;font-size:13px}.recipient.skipped label{color:var(--ink-3)}.preview{margin-top:6px}.group legend{padding:0 6px;margin-left:-6px}.send-bar{position:sticky;bottom:12px;box-shadow:0 4px 12px rgb(0 0 0 / .08)}
 .done-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.empty-state{color:var(--ink-2)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}
@@ -655,6 +691,7 @@ ${TABLE_CSS}</style></head><body><div class="shell">
 ${nav("today", "/admin", "Today", urgent || today.items.length, urgent > 0)}
 ${nav(view === "person" ? "person" : "people", "/admin/people", "People", ins.people.length)}
 ${nav("access", "/admin/access", "Access", pending.length, pending.some((r) => now - r.created_at >= 24 * HOUR))}
+${nav(view === "compose" ? "compose" : "messages", "/admin/messages", "Messages", nudges.due.length)}
 ${nav("insights", "/admin/insights", "Insights", null)}
 </nav><div class="sidebar-foot">Updated ${new Date(now).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}<br><a href="/admin/insights.json">Numbers as JSON</a></div></aside>
 <main>

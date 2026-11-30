@@ -197,15 +197,26 @@ export function welcomeMail(to: string, l: Links = links()): Mail {
 
 // ---------- A personal note from /admin ----------
 
-/** A note the operator wrote to one person, in the same card as the other emails. Paragraphs split on blank lines. */
-export function noteMail(to: string, subject: string, text: string, l: Links = links()): Mail {
-  const why = "You're getting this because you use kindahired. Reply any time; a person reads it.";
+/** Where replies to the operator's own notes go. */
+export const adminReplyTo = (env: NodeJS.ProcessEnv = process.env) => env.ADMIN_REPLY_TO || "hired@kindavishal.dev";
+
+/**
+ * A note the operator wrote to one person. It reads like a personal email, not a newsletter: no
+ * logo or card, just the words, in the reader's own mail font. Paragraphs split on blank lines.
+ * Notes sent to a group carry a `stop` link; one-to-one notes don't need one.
+ */
+export function noteMail(to: string, subject: string, text: string, o: { replyTo?: string; stop?: string } = {}): Mail {
   const paras = text.trim().split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
-  const body = paras.map((s, i) => p(esc(s).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, (u) => link(u.replace(/&#38;/g, "&"), u)), i === paras.length - 1 ? "0" : undefined)).join("");
+  const linkify = (s: string) => esc(s).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}">${u}</a>`);
+  const stopLine = o.stop ? `<p style="margin:24px 0 0;font-size:12px;line-height:18px;color:${C.ink3}">Don't want emails like this? <a href="${esc(o.stop)}" style="color:${C.ink3}">Stop them</a>.</p>` : "";
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:23px;color:${C.ink}"><div style="max-width:600px">
+${paras.map((s) => `<p style="margin:0 0 14px">${linkify(s)}</p>`).join("\n")}${stopLine}</div></body></html>`;
   return {
-    to, subject,
-    text: plain(paras, why),
-    html: page({ links: l, title: subject, preheader: paras[1] ?? paras[0] ?? subject, body, why }),
+    to, subject, replyTo: o.replyTo,
+    text: `${paras.join("\n\n")}${o.stop ? `\n\n--\nDon't want emails like this? ${o.stop}` : ""}\n`,
+    html,
+    headers: o.stop ? { "List-Unsubscribe": `<${o.stop}>` } : undefined,
   };
 }
 

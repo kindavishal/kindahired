@@ -49,6 +49,11 @@ export function messagesFor(db: DatabaseSync, person: string, limit = 50): SentM
   return db.prepare("SELECT * FROM admin_messages WHERE person = ? ORDER BY sent_at DESC, id DESC LIMIT ?").all(person, limit) as unknown as SentMessage[];
 }
 
+/** Everything sent from /admin, newest first. */
+export function allSent(db: DatabaseSync, limit = 2000): SentMessage[] {
+  return db.prepare("SELECT * FROM admin_messages ORDER BY sent_at DESC, id DESC LIMIT ?").all(limit) as unknown as SentMessage[];
+}
+
 /** The last message that went out to each person. */
 export function lastSent(db: DatabaseSync): Map<string, SentMessage> {
   const rows = db.prepare(`SELECT m.* FROM admin_messages m JOIN (SELECT person, max(sent_at) AS t FROM admin_messages WHERE ok = 1 GROUP BY person) l
