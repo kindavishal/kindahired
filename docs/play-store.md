@@ -48,7 +48,8 @@ row**, before Play allows a production release. Early access fits this:
 2. **Testers:** the Google Group **kindahired@googlegroups.com**, set so anyone can join. Feedback
    goes to hired@kindavishal.dev. Testers join with the Google account on their phone, which may not
    be the email they use for kindahired.
-3. **Create release:** upload `app-release.aab`. Release name `0.1.0 (1)`. Release notes: "First
+3. **Create release:** upload `app-release.aab`. Release name `0.1.1 (2)` (the first upload, `0.1.0 (1)`, was
+   refused: Play now requires target API 36). Release notes: "First
    release: your kindahired dashboard on Android, with alerts that replace the Telegram bot."
 4. **New people get access by themselves:** with `ANDROID_TESTERS_GROUP_URL=https://groups.google.com/g/kindahired`
    in hub.env, the "You're in" email that approving someone sends carries two links: join the group,

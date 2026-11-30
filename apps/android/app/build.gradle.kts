@@ -17,14 +17,14 @@ fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "
 
 android {
     namespace = "com.kindavishal.kindahired"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kindavishal.kindahired"
         minSdk = 26 // Android 8: the autofill service needs it
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "0.1.1"
         buildConfigField("String", "HUB_URL", quoted(setting("kindahired.hubUrl", "https://app-kindahired.kindavishal.dev")))
         // Firebase Cloud Messaging, for push pings. Empty: the app checks for alerts while open and every 15 minutes.
         buildConfigField("String", "FIREBASE_APP_ID", quoted(setting("kindahired.firebase.appId")))
