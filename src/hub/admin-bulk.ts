@@ -2,7 +2,7 @@ import type { AccessRequest } from "./early-access.ts";
 import type { PersonInsight } from "./admin-page.ts";
 import type { SentMessage } from "./admin-messages.ts";
 import type { Links } from "./emails.ts";
-import { NUDGE_RULES, fill, templateOf, varsFor, type DueNudge, type NudgeState, type Segment, type Template } from "./admin-nudges.ts";
+import { NUDGE_RULES, fill, templateOf, varsFor, type DueNudge, type NudgeState, type ChallengeVars, type Segment, type Template } from "./admin-nudges.ts";
 import { ago } from "./admin-today.ts";
 
 /**
@@ -19,23 +19,29 @@ const date = (ms: number) => new Date(ms).toLocaleDateString("en-IN", { weekday:
 /** At most this many people in one send. */
 export const BULK_MAX = 50;
 
-export function messagesView(o: { people: PersonInsight[]; due: DueNudge[]; states: NudgeState[]; segments: Segment[]; sent: SentMessage[]; now: number }): string {
+export function messagesView(o: { people: PersonInsight[]; due: DueNudge[]; states: NudgeState[]; segments: Segment[]; sent: SentMessage[]; now: number; auto: boolean }): string {
   const byId = new Map(o.people.map((p) => [p.id, p]));
   const dueGroups = new Map<string, DueNudge[]>();
   for (const d of o.due) dueGroups.set(d.template, [...(dueGroups.get(d.template) ?? []), d]);
   const upcoming = o.states.filter((s) => s.next !== null && s.next > o.now).sort((a, b) => a.next! - b.next!);
 
-  const nudges = `<section><h2>Setup nudges</h2><div class="panel pad stack">
+  const weekAuto = o.sent.filter((m) => m.auto && m.ok && o.now - m.sent_at < 7 * DAY).length;
+  const nudges = `<section><h2>Automatic nudges</h2><div class="panel pad stack">
+<form method="post" action="/admin/settings" class="row-actions"><input type="hidden" name="next" value="/admin/messages">
+${o.auto
+    ? `<span><span class="auto-on">On.</span> Setup and challenge nudges send on their own, checked every 10 minutes between 10:00 and 19:00 India time. ${weekAuto} sent this week.</span><button class="btn sm" name="do" value="pause-nudges">Pause</button>`
+    : `<span><b class="bad-text">Paused.</b> Nothing sends on its own until you turn it back on.</span><button class="btn sm primary" name="do" value="resume-nudges">Turn back on</button>`}</form>
 ${o.due.length
-    ? `<p class="lede-sm"><b>${o.due.length} ${o.due.length === 1 ? "person is" : "people are"} due a nudge.</b> Each gets the note for where they are, filled in for them.</p>
+    ? `<p class="lede-sm"><b>${o.due.length} ${o.due.length === 1 ? "nudge is" : "nudges are"} due${o.auto ? " and go out in the next run" : ""}.</b> Each person gets the note for where they are, filled in for them.</p>
 <ul class="plain">${[...dueGroups].map(([t, ds]) => `<li><b>${esc(templateOf(t)?.label ?? t)}</b> <span class="muted">· ${ds.map((d) => esc(byId.get(d.person)?.email ?? d.person)).join(", ")}</span></li>`).join("")}</ul>
-<div class="row-actions"><a class="btn primary" href="/admin/messages/new?nudges=1">Review and send</a></div>`
+${o.auto ? "" : `<div class="row-actions"><a class="btn primary" href="/admin/messages/new?nudges=1">Review and send</a></div>`}`
     : `<p class="lede-sm">No nudges due.${upcoming.length ? ` Next: ${esc(upcoming[0].email)} on ${date(upcoming[0].next!)}.` : ""}</p>`}
 <details><summary class="muted">How often nudges go out</summary><ul class="plain rules">
 <li>App not installed: on day ${NUDGE_RULES.appDays.join(", day ")} after they got in, then they stop.</li>
 <li>Telegram not linked: once, ${NUDGE_RULES.telegramDay} days after they got in and only after the app is in.</li>
 <li>Never within ${NUDGE_RULES.quietDays} days of anything else you sent them, and never to someone who stopped these emails.</li>
-<li>Each nudge says something new, and they stop as soon as the step is done. Nothing goes out until you press Send.</li></ul></details>
+<li>Daily challenge: one reminder after two missed days in a row, at most once a week. Nobody loses a seat on their own; you decide on the Challenge page.</li>
+<li>Each nudge says something new, and they stop as soon as the step is done.</li></ul></details>
 ${o.states.length ? `<div class="tbl"><table class="states"><thead><tr><th>Still setting up</th><th>Step</th><th class="num">Nudges</th><th>Next</th></tr></thead><tbody>${o.states.map((s) =>
     `<tr><td><a class="who" href="/admin/people/${encodeURIComponent(s.person)}">${esc(s.email)}</a></td><td>${s.step === "app" ? "Install the app" : "Link Telegram"}</td><td class="num">${s.sent} of ${s.max}</td>
 <td>${s.blocked ? `<span class="muted">none, ${esc(s.blocked)}</span>` : s.next! <= o.now ? `<b>due now</b>` : date(s.next!)}</td></tr>`).join("")}</tbody></table></div>` : ""}
@@ -49,10 +55,10 @@ ${o.states.length ? `<div class="tbl"><table class="states"><thead><tr><th>Still
   const log = `<section><h2>Sent <span class="muted">${o.sent.length ? `last ${Math.min(o.sent.length, 100)}` : "nothing yet"}</span></h2>${o.sent.length ? `<div class="panel"><ul class="queue">${o.sent.slice(0, 100).map((m) => {
     const p = byId.get(m.person);
     return `<li class="q-row"><span class="dot t-${m.ok ? "ok" : "bad"}"></span><div class="q-main"><div class="q-title">${esc(m.channel === "email" ? m.subject : "Telegram message")}</div>
-<div class="q-why"><a href="/admin/people/${encodeURIComponent(m.person)}">${esc(p?.email ?? m.person)}</a> · ${m.channel === "email" ? "Email" : "Telegram"}${m.template ? ` · ${esc(templateOf(m.template)?.label ?? m.template)}` : ""} · ${ago(m.sent_at, o.now)}${m.ok ? "" : ` · <span class="bad-text">didn't go out: ${esc(m.error ?? "unknown")}</span>`}</div></div></li>`;
+<div class="q-why"><a href="/admin/people/${encodeURIComponent(m.person)}">${esc(p?.email ?? m.person)}</a> · ${m.channel === "email" ? "Email" : "Telegram"}${m.template ? ` · ${esc(templateOf(m.template)?.label ?? m.template)}` : ""}${m.auto ? " · sent automatically" : ""} · ${ago(m.sent_at, o.now)}${m.ok ? "" : ` · <span class="bad-text">didn't go out: ${esc(m.error ?? "unknown")}</span>`}</div></div></li>`;
   }).join("")}</ul></div>` : ""}</section>`;
 
-  return `<header class="page-head"><h1>Messages</h1><p class="lede">${o.due.length ? `${o.due.length} setup ${o.due.length === 1 ? "nudge is" : "nudges are"} due.` : "Nudges, notes to groups, and everything you've sent."}</p></header>
+  return `<header class="page-head"><h1>Messages</h1><p class="lede">${o.auto ? "Nudges go out on their own. Write to anyone, any time." : "Automatic nudges are paused."}</p></header>
 ${nudges}
 ${groups}
 ${log}`;
@@ -70,7 +76,7 @@ export function skipReason(p: PersonInsight, o: { stopped: Set<string>; lastSent
   return null;
 }
 
-export function composeView(o: { title: string; groups: ComposeGroup[]; people: PersonInsight[]; requests: AccessRequest[]; stopped: Set<string>; lastSent: Map<string, SentMessage>; links: Links; now: number }): string {
+export function composeView(o: { title: string; groups: ComposeGroup[]; people: PersonInsight[]; requests: AccessRequest[]; stopped: Set<string>; lastSent: Map<string, SentMessage>; links: Links; now: number; chVars?: Map<string, ChallengeVars> }): string {
   const byId = new Map(o.people.map((p) => [p.id, p]));
   const requestOf = (p: PersonInsight) => o.requests.find((r) => r.person === p.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
   let total = 0;
@@ -78,7 +84,7 @@ export function composeView(o: { title: string; groups: ComposeGroup[]; people: 
     const rows = g.ids.map((id) => byId.get(id)).filter((p): p is PersonInsight => Boolean(p)).map((p) => {
       const skip = skipReason(p, o);
       if (!skip) total++;
-      const vars = varsFor(p, requestOf(p), o.links, o.now);
+      const vars = varsFor(p, requestOf(p), o.links, o.now, process.env, o.chVars?.get(p.id));
       const last = o.lastSent.get(p.id);
       return `<li class="recipient${skip ? " skipped" : ""}"><label><input type="checkbox" name="to_${i}" value="${esc(p.id)}"${skip === "stopped" ? " disabled" : skip ? "" : " checked"}> ${esc(p.email)}</label>
 ${skip === "stopped" ? `<span class="muted">stopped these emails</span>` : skip === "recent" ? `<span class="warn-text">you wrote to them ${ago(last!.sent_at, o.now)}</span>` : ""}
@@ -88,7 +94,7 @@ ${skip === "stopped" ? `<span class="muted">stopped these emails</span>` : skip 
 <input type="hidden" name="template_${i}" value="${esc(g.template.key)}">
 <label class="field"><span>Subject</span><input name="subject_${i}" value="${esc(g.template.subject)}" maxlength="150" required></label>
 <label class="field"><span>Message</span><textarea name="body_${i}" rows="9" maxlength="4000" required>${esc(g.template.body)}</textarea></label>
-<p class="sub">Words in {braces} are filled in for each person: {email}, {joined}, {offline_days}, {jobs_waiting}, {overdue}, {site}, {signoff}.</p>
+<p class="sub">Words in {braces} are filled in for each person: {email}, {joined}, {target_roles}, {met}, {of}, {streak}, {offline_days}, {jobs_waiting}, {overdue}, {site}, {signoff}.</p>
 <ul class="recipients">${rows}</ul></fieldset>`;
   }).join("");
   return `<header class="page-head"><p class="crumb"><a href="/admin/messages">Messages</a> /</p><h1>${esc(o.title)}</h1>

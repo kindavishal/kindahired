@@ -24,6 +24,20 @@ export interface EngineStats {
   lifecycle?: Lifecycle;
   /** Feature uses in the last 30 days, per channel. */
   usage30d?: UsageRow[];
+  /** The last 14 days, oldest first: roles marked applied, and times they used kindahired (any channel). Counts only. */
+  daily?: DailyCount[];
+}
+
+export interface DailyCount { date: string; applied: number; uses: number }
+
+/** One row per day for the daily challenge on /admin. Missing from engines older than this field. */
+export function dailyCounts(now = Date.now(), days = 14): DailyCount[] {
+  const dates = Array.from({ length: days }, (_, i) => new Date(now - (days - 1 - i) * DAY).toISOString().slice(0, 10));
+  const applied = new Map(all<{ d: string; n: number }>("SELECT substr(date_applied, 1, 10) AS d, count(*) AS n FROM opportunities WHERE date_applied >= $from GROUP BY d", { from: dates[0] }).map((r) => [r.d, Number(r.n)]));
+  const uses = hasTable("feature_usage")
+    ? new Map(all<{ d: string; n: number }>("SELECT day AS d, sum(n) AS n FROM feature_usage WHERE day >= $from GROUP BY day", { from: dates[0] }).map((r) => [r.d, Number(r.n)]))
+    : new Map<string, number>();
+  return dates.map((date) => ({ date, applied: applied.get(date) ?? 0, uses: uses.get(date) ?? 0 }));
 }
 
 /** Where roles came from, in broad kinds only (a watched page's own name stays on the engine). */
@@ -182,5 +196,6 @@ export function engineStats(now = Date.now()): EngineStats {
     lastActivity: get<{ at: string | null }>("SELECT max(at) AS at FROM events")?.at ?? null,
     lifecycle: lifecycle(now),
     usage30d: usageSince(new Date(now - 30 * DAY).toISOString()),
+    daily: dailyCounts(now),
   };
 }

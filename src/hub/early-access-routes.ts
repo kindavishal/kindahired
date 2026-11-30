@@ -10,7 +10,9 @@ import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
 import { adminReplyTo, declinedMail, links, noteMail, stopUrl } from "./emails.ts";
 import { allSent, initMessages, lastSent, logMessage, messagesFor, noteOf, recentDuplicate, saveNote, type Channel } from "./admin-messages.ts";
-import { fill, varsFor } from "./admin-nudges.ts";
+import { NUDGE_RULES, fill, setupNudges, templateOf, varsFor, type ChallengeVars } from "./admin-nudges.ts";
+import { challengeNudges, challengeRows } from "./admin-challenge.ts";
+import { initSettings, readSettings, writeSetting } from "./admin-settings.ts";
 import { BULK_MAX } from "./admin-bulk.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -37,6 +39,8 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/messages                   setup nudges due, groups to write to, everything sent
  *   GET  /admin/messages/new?nudges=1 | segment=<key> | ids=<id>&ids=…[&note=<template>]   write to several
  *   POST /admin/messages/send              send it: one email each, filled in, with a stop link
+ *   GET  /admin/challenge                  the daily challenge: who's keeping up
+ *   POST /admin/settings                   pause or resume automatic nudges; start, change or stop the challenge
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -86,6 +90,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   const seats = () => seatsLeft(hubCapacity(env), loadPeople(ctx.dir).length);
   initSnoozes(ctx.db);
   initMessages(ctx.db);
+  initSettings(ctx.db);
 
   // The gateway keeps who stopped our emails; read it without changing anything there.
   const stopped = ctx.stopped ?? (() => {
@@ -97,6 +102,48 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     } catch { return new Set<string>(); }
   });
 
+  /**
+   * Sends the setup and challenge nudges that are due, on its own. The router runs it every 10
+   * minutes; it only sends between 10:00 and 19:00 India time and while the operator hasn't paused
+   * it, at most 25 a run, and doesn't retry a nudge that failed in the last day.
+   */
+  async function runAutomation(now = Date.now()): Promise<string[]> {
+    const settings = readSettings(ctx.db);
+    if (!settings.autoNudges) return ["paused"];
+    const hourIst = new Date(now + 5.5 * 3_600_000).getUTCHours();
+    if (hourIst < 10 || hourIst >= 19) return ["outside sending hours"];
+    const requests = listRequests(ctx.db, 1000);
+    const ins = adminInsights({ requests, people: await peopleRows(), now });
+    const sent = allSent(ctx.db), stops = stopped();
+    const rows = challengeRows({ people: ins.people, requests, settings, now });
+    const due = [
+      ...setupNudges({ people: ins.people, requests, sent, stopped: stops, now }).due,
+      ...(settings.challengeStart ? challengeNudges({ rows, people: ins.people, sent, stopped: stops, now, quietDays: NUDGE_RULES.quietDays }) : []),
+    ];
+    const everyone = loadPeople(ctx.dir), l = links(env), secret = env.HUB_GATEWAY_SECRET ?? "";
+    const out: string[] = [];
+    for (const d of due.slice(0, 25)) {
+      const p = everyone.find((x) => x.id === d.person), pi = ins.people.find((x) => x.id === d.person), t = templateOf(d.template);
+      if (!p || !pi || !t) continue;
+      if (sent.some((m) => m.person === d.person && m.template === d.template && !m.ok && now - m.sent_at < 24 * 3_600_000)) continue;
+      const r = rows.find((x) => x.person === d.person);
+      const req = requests.find((x) => x.person === d.person) ?? requests.find((x) => x.status === "approved" && x.email.toLowerCase() === p.email.toLowerCase()) ?? null;
+      const vars = varsFor(pi, req, l, now, env, { target: settings.challengeTarget, running: Boolean(settings.challengeStart), met: r?.met, of: r?.of || 7, streak: r?.streak });
+      const msg = { person: d.person, channel: "email" as const, subject: fill(t.subject, vars), body: fill(t.body, vars) };
+      let error: string | null = null;
+      try {
+        await (ctx.sendMail ?? smtpSender(env))(noteMail(p.email, msg.subject, msg.body, { replyTo: adminReplyTo(env), stop: secret ? stopUrl(l, secret, p.email) : undefined }));
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+      logMessage(ctx.db, { ...msg, sent_at: now, ok: error ? 0 : 1, error, template: d.template, auto: 1 });
+      out.push(`${d.template} to ${d.person}: ${error ? `failed (${error})` : "sent"}`);
+      await (ctx.pause ?? (() => new Promise((res) => setTimeout(res, 1500))))();
+    }
+    if (out.length) ctx.log(`admin nudges: ${out.join("; ")}`);
+    return out;
+  }
+
   /** Writes to several people at once: each gets their own email, filled in for them, with a stop link. */
   async function sendToGroup(form: URLSearchParams): Promise<string> {
     const everyone = loadPeople(ctx.dir);
@@ -104,6 +151,9 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const stops = stopped();
     const people = await peopleRows();
     const ins = adminInsights({ requests, people, now: Date.now() });
+    const settings = readSettings(ctx.db);
+    const ch = new Map(challengeRows({ people: ins.people, requests, settings, now: Date.now() }).map((r) => [r.person, r]));
+    const chVars = (id: string): ChallengeVars => ({ target: settings.challengeTarget, running: Boolean(settings.challengeStart), met: ch.get(id)?.met, of: ch.get(id)?.of || 7, streak: ch.get(id)?.streak });
     const l = links(env), secret = env.HUB_GATEWAY_SECRET ?? "";
     let sent = 0, failed = 0, skipped = 0, count = 0;
     const groups = Math.min(10, Number(form.get("groups")) || 0);
@@ -118,7 +168,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
         if (++count > BULK_MAX) { skipped++; continue; }
         if (stops.has(p.email.toLowerCase())) { skipped++; continue; }
         const req = requests.find((r) => r.person === id) ?? requests.find((r) => r.status === "approved" && r.email.toLowerCase() === p.email.toLowerCase()) ?? null;
-        const vars = varsFor(pi, req, l, Date.now(), env);
+        const vars = varsFor(pi, req, l, Date.now(), env, chVars(id));
         const msg = { person: id, channel: "email" as const, subject: fill(subject, vars), body: fill(body, vars) };
         if (recentDuplicate(ctx.db, msg)) { skipped++; continue; }
         let error: string | null = null;
@@ -376,7 +426,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     const m = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|decline)$/);
     const pm = url.pathname.match(/^\/admin\/people\/([a-z0-9-]+)(?:\/(message|note))?$/);
-    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || url.pathname === "/admin/messages/send" || pm?.[2])) {
+    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || url.pathname === "/admin/messages/send" || url.pathname === "/admin/settings" || pm?.[2])) {
       // A change must come from the admin page itself.
       const from = String(req.headers.origin ?? req.headers.referer ?? "");
       let ok = false;
@@ -390,12 +440,26 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       let flash: string;
       if (m) flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
       else if (pm?.[2] === "message") { back = `/admin/people/${pm[1]}`; flash = await sendToPerson(pm[1], form); }
+      else if (url.pathname === "/admin/settings") {
+        const what = form.get("do") ?? "";
+        const target = Number(form.get("challengeTarget"));
+        if (Number.isInteger(target) && target >= 1 && target <= 20) writeSetting(ctx.db, "challengeTarget", String(target));
+        if (what === "pause-nudges") { writeSetting(ctx.db, "autoNudges", "off"); flash = "Automatic nudges are paused."; }
+        else if (what === "resume-nudges") { writeSetting(ctx.db, "autoNudges", "on"); flash = "Automatic nudges are back on."; }
+        else if (what === "start-challenge") {
+          const start = /^\d{4}-\d{2}-\d{2}$/.test(form.get("challengeStart") ?? "") ? form.get("challengeStart")! : new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+          writeSetting(ctx.db, "challengeStart", start);
+          flash = `The challenge starts on ${start}. Nobody has been emailed; use Tell everyone about it to announce it.`;
+        }
+        else if (what === "stop-challenge") { writeSetting(ctx.db, "challengeStart", null); flash = "The challenge is stopped. Its reminders stop too."; }
+        else flash = "Saved.";
+      }
       else if (url.pathname === "/admin/messages/send") { back = "/admin/messages"; flash = await sendToGroup(form); }
       else if (pm?.[2] === "note") { back = `/admin/people/${pm[1]}`; saveNote(ctx.db, pm[1], (form.get("text") ?? "").slice(0, 4000)); flash = "Note saved."; }
       else {
         const key = form.get("key") ?? "", choice = form.get("for") ?? "";
         const until = snoozeUntil(choice);
-        if (!/^(request|setup|room|person|nudges):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
+        if (!/^(request|setup|room|person|nudges|challenge):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
         else if (choice === "undo") { unsnooze(ctx.db, key); flash = "Brought it back."; }
         else if (choice === "done") { markHandled(ctx.db, key, form.get("text") ?? ""); flash = "Marked handled. It comes back if something changes."; }
         else if (until !== null) { snooze(ctx.db, key, until); flash = `Set aside until ${new Date(until).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}.`; }
@@ -415,10 +479,10 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env), lastSent: lastSent(ctx.db),
-      sent: allSent(ctx.db), stopped: stopped(),
+      sent: allSent(ctx.db), stopped: stopped(), settings: readSettings(ctx.db),
       compose: view === "compose" ? { nudges: url.searchParams.has("nudges"), segment: url.searchParams.get("segment") ?? undefined, ids: url.searchParams.getAll("ids"), note: url.searchParams.get("note") ?? undefined } : undefined,
       person: view === "person" ? { id: pm![1], messages: messagesFor(ctx.db, pm![1]), note: noteOf(ctx.db, pm![1]), picked: (url.searchParams.get("note") as NoteKey | null) } : undefined }));
   }
 
-  return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };
+  return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide, runAutomation };
 }

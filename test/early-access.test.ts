@@ -118,7 +118,8 @@ beforeEach(async () => {
     stopped: () => new Set(stoppedEmails), pause: async () => {},
     port: 0, hubDir: dir, botToken: "REAL", webhookSecret: "wh", telegramBase: fakeBase, botUsername: "b", log: () => {}, deps,
     env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING },
-    engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : null),
+    engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : p.id === "cy" ? { lastSeen: null, queued: 0 } : null),
+    automation: false,
   });
   base = `http://127.0.0.1:${router.port}`;
 });
@@ -384,4 +385,48 @@ test("/admin messages: write to a group, each filled in, with a stop link; stopp
   assert.match(flash(await send(form)), /Nothing sent/);
   assert.equal(sentMail.length, 1);
   stoppedEmails.clear();
+});
+
+test("/admin automatic nudges: sent on their own in sending hours, once; paused or late sends nothing", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", origin: "https://hub.example", "content-type": "application/x-www-form-urlencoded", ...extra });
+  await ask({ email: "cy@example.com", linkedin: "linkedin.com/in/cy" });
+  const page = await (await fetch(`${base}/admin/access`, { headers: h() })).text();
+  const id = /\/admin\/requests\/(\d+)\/approve[\s\S]*?/.exec(page.slice(page.indexOf("cy@example.com")))![1];
+  await fetch(`${base}/admin/requests/${id}/approve`, { method: "POST", redirect: "manual", headers: h() });
+  const approvedAt = Date.now();
+  savePeople([person("boss", "boss@example.com", 900), person("ana", "ana@example.com", 111), person("cy", "cy@example.com", null)], dir);
+  // 11:00 and 22:00 India time, two days after they got in.
+  const day2 = Math.floor((approvedAt + 2 * 86_400_000 + 5.5 * 3_600_000) / 86_400_000) * 86_400_000 - 5.5 * 3_600_000;
+  sentMail.length = 0;
+
+  assert.deepEqual(await router.automate(day2 + 22 * 3_600_000), ["outside sending hours"]);
+  assert.equal(sentMail.length, 0);
+  const out = await router.automate(day2 + 11 * 3_600_000);
+  assert.deepEqual(out, ["setup-app-1 to cy: sent"]);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "cy@example.com");
+  assert.equal(sentMail[0].subject, "Getting you set up");
+  assert.match(sentMail[0].text, /Don't want emails like this\?/);
+  // Once: the next run that day has nothing to send.
+  assert.deepEqual(await router.automate(day2 + 12 * 3_600_000), []);
+  const messages = await (await fetch(`${base}/admin/messages`, { headers: h() })).text();
+  assert.match(messages, /sent automatically/);
+  assert.match(messages, /<span class="auto-on">On\.<\/span>/);
+
+  // Paused: nothing, even when the second nudge is due.
+  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=pause-nudges" });
+  assert.deepEqual(await router.automate(day2 + 3 * 86_400_000 + 11 * 3_600_000), ["paused"]);
+  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=resume-nudges" });
+  assert.deepEqual(await router.automate(day2 + 3 * 86_400_000 + 11 * 3_600_000), ["setup-app-2 to cy: sent"]);
+
+  // Starting the challenge emails nobody and shows on its page.
+  sentMail.length = 0;
+  const started = await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=start-challenge&challengeStart=2026-12-01&challengeTarget=2" });
+  assert.match(decodeURIComponent(started.headers.get("location")!), /\?flash=The challenge starts on 2026-12-01/);
+  assert.equal(sentMail.length, 0);
+  const ch = await (await fetch(`${base}/admin/challenge`, { headers: h() })).text();
+  assert.match(ch, /Day \d+ of the challenge/);
+  assert.match(ch, /value="2"/);
+  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=stop-challenge" });
+  assert.match(await (await fetch(`${base}/admin/challenge`, { headers: h() })).text(), /isn't running yet/);
 });

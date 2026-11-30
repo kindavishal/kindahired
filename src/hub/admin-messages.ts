@@ -20,6 +20,8 @@ export interface SentMessage {
   error: string | null;
   /** The template it started from, if any. */
   template: string | null;
+  /** 1 when the hub sent it on its own (an automatic nudge). */
+  auto?: number;
 }
 
 export function initMessages(db: DatabaseSync): void {
@@ -38,11 +40,13 @@ CREATE TABLE IF NOT EXISTS admin_messages (
 CREATE INDEX IF NOT EXISTS admin_messages_person ON admin_messages (person, sent_at);
 CREATE TABLE IF NOT EXISTS admin_notes (person TEXT PRIMARY KEY, text TEXT NOT NULL, updated_at INTEGER NOT NULL);
 `);
+  const cols = (db.prepare("PRAGMA table_info(admin_messages)").all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes("auto")) db.exec("ALTER TABLE admin_messages ADD COLUMN auto INTEGER NOT NULL DEFAULT 0");
 }
 
 export function logMessage(db: DatabaseSync, m: Omit<SentMessage, "id">): void {
-  db.prepare("INSERT INTO admin_messages (person, channel, subject, body, sent_at, ok, error, template) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(m.person, m.channel, m.subject, m.body, m.sent_at, m.ok, m.error, m.template);
+  db.prepare("INSERT INTO admin_messages (person, channel, subject, body, sent_at, ok, error, template, auto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(m.person, m.channel, m.subject, m.body, m.sent_at, m.ok, m.error, m.template, m.auto ?? 0);
 }
 
 export function messagesFor(db: DatabaseSync, person: string, limit = 50): SentMessage[] {

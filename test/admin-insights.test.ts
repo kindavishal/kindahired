@@ -182,3 +182,16 @@ test("/admin adds up lifecycle and usage across engines and lists unused feature
   assert.match(html, /Feature usage/);
   assert.match(html, /Not used by anyone in 30 days/);
 });
+
+test("engine stats carry 14 days of applications and uses, counts only", async () => {
+  const { dailyCounts } = await import("../src/worker/stats.ts");
+  const a = upsertOpportunity("Acme", "Developer Advocate", { status: "applied" });
+  run("UPDATE opportunities SET date_applied = $d WHERE id = $id", { d: new Date(NOW).toISOString().slice(0, 10), id: a.id });
+  recordUse("pack.build", "dashboard", NOW);
+  recordUse("pack.build", "telegram", NOW - 2 * D);
+  const days = dailyCounts(NOW);
+  assert.equal(days.length, 14);
+  assert.deepEqual(days.at(-1), { date: "2026-11-29", applied: 1, uses: 1 });
+  assert.equal(days.at(-3)!.uses, 1);
+  assert.doesNotMatch(JSON.stringify(days), /Acme/);
+});
