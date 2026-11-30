@@ -5,6 +5,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import type { PersonRow } from "./admin-page.ts";
+import { addBoards, initBoardIndex, lastRefresh, refreshIndex } from "./board-index.ts";
+import { SEED_BOARDS } from "./board-seed.ts";
 import { initRequests } from "./early-access.ts";
 import { earlyAccess } from "./early-access-routes.ts";
 import type { SendMail } from "./mail.ts";
@@ -24,7 +26,7 @@ import { fcmSenderFromEnv, type PushSender } from "./fcm.ts";
  *   POST /relay/bot<relaySecret>/<method>   the Bot API stand-in, for engines on this machine
  *   POST /relay/bot<relaySecret>/jhLinkCode a one-time code and t.me link for linking a chat
  *   POST /relay/bot<relaySecret>/jhPush     {tokens, data}: a push ping to that person's phones
- *   POST /early-access, GET /early-access/stats and /peek, /admin...           early access and the operator's page (early-access-routes.ts)
+ *   POST /early-access, GET /early-access/stats, /peek and /roles, /admin...  early access and the operator's page (early-access-routes.ts)
  */
 
 export interface RouterOptions {
@@ -49,6 +51,8 @@ export interface RouterOptions {
   sendMail?: SendMail;
   /** Push pings to the Android app. Defaults to Firebase from FCM_SERVICE_ACCOUNT; tests replace it. */
   push?: PushSender | null;
+  /** Keep the shared list of open roles (board-index.ts) and read it once a day. Off unless set. */
+  boardIndex?: boolean;
 }
 
 export interface Router {
@@ -108,6 +112,7 @@ CREATE TABLE IF NOT EXISTS link_codes (code TEXT PRIMARY KEY, person TEXT NOT NU
 CREATE TABLE IF NOT EXISTS callbacks (id TEXT PRIMARY KEY, person TEXT NOT NULL, created_at INTEGER NOT NULL);
 `);
   initRequests(db);
+  initBoardIndex(db);
   return db;
 }
 
@@ -295,6 +300,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
       if (url.pathname === "/early-access") return await ea.publicRoute(req, res);
       if (url.pathname === "/early-access/stats") return ea.statsRoute(req, res);
       if (url.pathname === "/early-access/peek") return await ea.peekRoute(req, res, url);
+      if (url.pathname === "/early-access/roles") return ea.rolesRoute(req, res, url);
       if (url.pathname.startsWith("/early-access/")) return await ea.internalRoute(req, res, url);
       if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return await ea.adminRoute(req, res, url);
       res.writeHead(404);
@@ -316,6 +322,22 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   const sweeper = setInterval(sweep, 3_600_000);
   sweeper.unref();
 
+  // The shared list of open roles: boards from the seed list, read in full about once a day.
+  let indexer: NodeJS.Timeout | undefined;
+  if (o.boardIndex) {
+    addBoards(db, SEED_BOARDS);
+    let running = false;
+    const due = async () => {
+      if (running || (lastRefresh(db) ?? 0) > Date.now() - 23 * 3_600_000) return;
+      running = true;
+      try { await refreshIndex(db, { pauseMs: 1_000, log }); } catch (err) { log(`board index: ${err}`); } finally { running = false; }
+    };
+    const first = setTimeout(due, 60_000);
+    first.unref();
+    indexer = setInterval(due, 3_600_000);
+    indexer.unref();
+  }
+
   await new Promise<void>((resolve) => server.listen(o.port ?? 8090, o.host ?? "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
   return {
@@ -323,6 +345,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
     server,
     close: async () => {
       clearInterval(sweeper);
+      if (indexer) clearInterval(indexer);
       for (const person of [...waiters.keys()]) wake(person);
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -357,6 +380,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     webhookSecret,
     telegramBase: process.env.TELEGRAM_UPSTREAM_API,
     botUsername: process.env.TELEGRAM_BOT_USERNAME,
+    boardIndex: process.env.BOARD_INDEX !== "0",
   });
   console.log(`Telegram router on 127.0.0.1:${r.port}, hub folder ${hubDir()}`);
 }
