@@ -1,4 +1,9 @@
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { adminCommands } from "./admin.ts";
+import { addBoards, boardFrom, findRoles, initBoardIndex, listBoards, refreshIndex } from "./board-index.ts";
+import { SEED_BOARDS } from "./board-seed.ts";
+import { hubDir } from "./people.ts";
 import { macCommands } from "./mac.ts";
 import { loadHubEnv } from "./router.ts";
 import { realUpdateDeps, sendUpdate } from "./updates.ts";
@@ -35,7 +40,44 @@ const commands: Record<string, Command> = {
       console.log(`Webhook set to ${url}`);
     },
   },
+  "roles:status": {
+    usage: "roles:status               the shared list of open roles: each board, when it was read, and any error",
+    async run() {
+      const db = rolesDb();
+      for (const b of listBoards(db)) console.log(`${b.company.padEnd(24)} ${b.type}:${b.slug}  ${b.ok_at ? new Date(b.ok_at).toISOString().slice(0, 16) : "not read yet"}${b.error ? `  (${b.error})` : ""}`);
+      const n = db.prepare("SELECT count(*) AS n FROM index_roles WHERE closed_at IS NULL").get() as { n: number };
+      console.log(`${n.n} open roles`);
+    },
+  },
+  "roles:add": {
+    usage: "roles:add <board link> <company>   add a company's job board to the shared list",
+    async run([link, ...name]) {
+      const board = link ? boardFrom(link) : null;
+      if (!board || !name.length) throw new Error("Give a Greenhouse, Lever, Ashby, Workable, SmartRecruiters or Recruitee board link (or type:slug), then the company name.");
+      console.log(addBoards(rolesDb(), [{ ...board, company: name.join(" ") }]) ? `Added ${name.join(" ")} (${board.type}:${board.slug}). It's read on the next refresh.` : "That board is already on the list.");
+    },
+  },
+  "roles:refresh": {
+    usage: "roles:refresh              read every board on the shared list now",
+    async run() { console.log(await refreshIndex(rolesDb(), { pauseMs: 1_000, log: console.log })); },
+  },
+  "roles:find": {
+    usage: "roles:find <role>          what the landing page would show for a role",
+    async run(args) {
+      const r = findRoles(rolesDb(), args.join(" "));
+      console.log(`${r.total} matching open roles across ${r.companies} companies`);
+      for (const x of r.roles) console.log(`  ${x.title} · ${x.company} · ${x.location ?? "?"} · ${x.daysOpen === null ? "opened: unknown" : `${x.daysOpen} days open`}`);
+    },
+  },
 };
+
+/** The router's database, where the shared list of open roles lives. The seed boards are added if missing. */
+function rolesDb() {
+  const db = new DatabaseSync(path.join(hubDir(), "router.db"));
+  initBoardIndex(db);
+  addBoards(db, SEED_BOARDS);
+  return db;
+}
 
 for (const [name, run] of Object.entries(adminCommands)) {
   commands[name] = { usage: name === "add-person" ? "add-person <id> <email>    create a person's data folder, port and secrets" : "list                       list people on the hub", async run(args) { for (const line of run(args)) console.log(line); } };
