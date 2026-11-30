@@ -47,6 +47,13 @@ export interface RouterOptions {
   engineStats?: (p: Person) => Promise<NonNullable<PersonRow["stats"]> | null>;
   /** How the router emails people (the decline). Defaults to SMTP; tests replace it. */
   sendMail?: SendMail;
+  /** Who stopped our emails, and the wait between emails in a group send (admin); tests replace them. */
+  stopped?: () => Set<string>;
+  pause?: () => Promise<void>;
+  /** How the admin search's AI answers reach the free models; tests replace it. */
+  aiFetch?: typeof fetch;
+  /** Run the automatic admin nudges every 10 minutes (on unless false; tests call `automate`). */
+  automation?: boolean;
   /** Push pings to the Android app. Defaults to Firebase from FCM_SERVICE_ACCOUNT; tests replace it. */
   push?: PushSender | null;
 }
@@ -55,6 +62,8 @@ export interface Router {
   port: number;
   server: http.Server;
   close: () => Promise<void>;
+  /** Sends the admin nudges that are due now; the timer calls it, tests call it directly. */
+  automate: (now?: number) => Promise<string[]>;
 }
 
 /** Methods an engine may call through the router. Anything that changes the bot itself is left out. */
@@ -132,7 +141,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   const telegramJson = (method: string, body: Params) =>
     telegram(method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats, sendMail: o.sendMail });
+  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats, sendMail: o.sendMail, stopped: o.stopped, pause: o.pause, aiFetch: o.aiFetch });
 
   const wake = (person: string) => {
     const set = waiters.get(person);
@@ -315,14 +324,24 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   sweep();
   const sweeper = setInterval(sweep, 3_600_000);
   sweeper.unref();
+  let automating = false;
+  const automate = async (now?: number) => {
+    if (automating) return ["already running"];
+    automating = true;
+    try { return await ea.runAutomation(now); } catch (err) { log(`admin nudges: ${err instanceof Error ? err.message : err}`); return []; } finally { automating = false; }
+  };
+  const automation = o.automation === false ? null : setInterval(() => void automate(), 10 * 60_000);
+  automation?.unref();
 
   await new Promise<void>((resolve) => server.listen(o.port ?? 8090, o.host ?? "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
   return {
     port,
     server,
+    automate,
     close: async () => {
       clearInterval(sweeper);
+      if (automation) clearInterval(automation);
       for (const person of [...waiters.keys()]) wake(person);
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
