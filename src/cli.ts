@@ -6,6 +6,7 @@ import { all, get, kvGet } from "./db/index.ts";
 import { findDuplicates, mergeOpportunities } from "./db/merge.ts";
 import { providerId } from "./llm/provider.ts";
 import { mainProvider } from "./llm/registry.ts";
+import { checkConnection } from "./llm/check.ts";
 import { AI_MODE, quickProvider } from "./llm/client.ts";
 import { GEMINI_MODEL, geminiAvailable } from "./llm/providers.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, watchPage } from "./jobs.ts";
@@ -53,6 +54,10 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     for (const r of all<{ status: string; n: number }>("SELECT status, count(*) n FROM opportunities GROUP BY status ORDER BY n DESC")) console.log(`  ${r.status.padEnd(14)} ${r.n}`);
     const q = get<{ n: number }>("SELECT count(*) n FROM opportunities WHERE pack_status = 'queued'")!.n;
     console.log(`Packs queued      ${q}`);
+  }],
+  "ai:check": ["Test the AI connection: one quick answer, one written answer and one web search", async () => {
+    const ok = await checkConnection((line) => console.log(line));
+    if (!ok) process.exitCode = 1;
   }],
   "auth:google": ["Connect Gmail (read-only) and Sheets", connectGoogle],
   "linkedin:login": ["Log in to LinkedIn once in a browser window", linkedinLogin],

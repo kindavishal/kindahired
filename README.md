@@ -166,6 +166,14 @@ Free models allow 20 requests a minute, and 50 requests a day in total until you
 
 By default, quick steps try `google/gemma-4-26b-a4b-it:free`, then `qwen/qwen3.8-flash`. Writing tries `moonshotai/kimi-k3.1-pro`, then `deepseek/deepseek-v4.1-flash`. To change them, set `JH_OPENROUTER_QUICK_MODEL` and `JH_OPENROUTER_MODEL` to a comma-separated list (the first is tried first, the rest are backups). Only providers with zero data retention are used. To allow others, set `JH_OPENROUTER_ZDR=0`.
 
+##### Check that it works
+
+Once your connection is set up, run this from the kindahired folder. It makes three small test calls (a quick answer, a written answer and a web search) and tells you how to fix anything that fails:
+
+```bash
+npm run jh -- ai:check
+```
+
 ##### Optional extras
 
 - **A free Gemini key** (`GEMINI_API_KEY`, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) makes quick steps faster: email screening and pulling the details out of a posting's page. The free tier allows about 15 requests a minute and a few hundred a day; past that, these steps use your connection's small model. On the free tier Google may use what you send to improve its products. Without a key, quick steps run on your connection's small model.
