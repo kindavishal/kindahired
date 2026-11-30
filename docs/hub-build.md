@@ -227,7 +227,7 @@ plain-text part), and sent over SMTP by `src/hub/mail.ts`.
 | Product update | `npm run hub -- send-update <file.json>` previews it; add `--send` to email everyone with an account who hasn't stopped updates. Each address gets a version once. See `docs/update-email.example.json`. |
 
 Update emails carry a signed Stop these emails link (and List-Unsubscribe headers) to `/emails/stop`
-on the gateway. `HUB_URL` is the gateway's public address for that link; `LANDING_URL` is the site.
+on the gateway. `HUB_URL` (else `JH_PUBLIC_URL`) is the gateway's public address for that link; `LANDING_URL` is the site.
 
 ## Rules for every change
 

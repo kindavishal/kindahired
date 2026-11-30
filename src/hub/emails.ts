@@ -10,13 +10,13 @@ import type { Mail } from "./mail.ts";
 export interface Links {
   /** The landing site: downloads, the logo. */
   site: string;
-  /** The hub's public address: the unsubscribe page lives there. */
+  /** The hub's public address (HUB_URL, else JH_PUBLIC_URL): the unsubscribe page lives there. */
   hub: string;
 }
 
 export const links = (env: NodeJS.ProcessEnv = process.env): Links => ({
   site: (env.LANDING_URL || "https://kindahired.kindavishal.dev").replace(/\/+$/, ""),
-  hub: (env.HUB_URL || "https://app-kindahired.kindavishal.dev").replace(/\/+$/, ""),
+  hub: (env.HUB_URL || env.JH_PUBLIC_URL || "https://app-kindahired.kindavishal.dev").replace(/\/+$/, ""),
 });
 
 const REPO = "https://github.com/kindavishal/kindahired";
