@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GEMINI_FREE_MODEL } from "./free-models.ts";
 import { logEvent } from "../db/index.ts";
 import { describeStep } from "../worker/describe.ts";
 import { enqueueClaude } from "../worker/queue.ts";
@@ -95,7 +96,7 @@ function safeJson(text?: string): unknown {
 // ---------- Gemini (Google AI Studio key), for the fast steps ----------
 
 const GEMINI_KEY = () => process.env.GEMINI_API_KEY ?? "";
-export const GEMINI_MODEL = process.env.JH_GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+export const GEMINI_MODEL = GEMINI_FREE_MODEL();
 // The free tier allows about 15 requests a minute and a few hundred a day.
 const GEMINI_MIN_GAP_MS = 60_000 / Number(process.env.JH_GEMINI_RPM ?? 14);
 let geminiNextSlot = 0;
