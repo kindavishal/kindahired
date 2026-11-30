@@ -64,3 +64,11 @@ test("the search page works without JavaScript, and the dialog gets HTML", () =>
   assert.match(adminSearchJson({ requests, people, now: NOW, settings, q: "nobody-like-this" }).html, /Nothing for/);
   assert.doesNotMatch(adminSearchJson({ requests, people, now: NOW, settings, q: "<script>" }).html, /<script>/);
 });
+
+test("search finds a request, and an approved person, by the role they typed", () => {
+  const withRoles = [{ ...requests[0], role: "Product Designer" }, ...requests.slice(1, 3), { ...requests[3], role: "Developer Advocate" }];
+  const c = { ...ctx, requests: withRoles };
+  const hits = adminSearch("developer advocate", c).hits;
+  assert.ok(hits.some((h) => h.group === "Requests" && h.label === "asking@example.com" && /Developer Advocate · waiting for a decision/.test(h.sub ?? "")));
+  assert.ok(adminSearch("product designer", c).hits.some((h) => h.group === "People" && h.label === "keen@example.com"));
+});

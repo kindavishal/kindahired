@@ -394,12 +394,10 @@
 .flow-row input:focus-visible { outline: none; border-color: var(--ink-3); box-shadow: var(--ring); }
 .flow-row input[aria-invalid="true"] { border-color: var(--danger); }
 .flow-row .btn { height: 48px; gap: 6px; }
-.flow-hint { font-size: 13px; line-height: 19px; color: var(--ink-3); }
 .flow-count { font-size: 12px; color: var(--ink-3); text-align: center; }
 .flow-err { margin: 0; }
 .flow-send { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-top: 4px; }
 .flow-send .btn { min-width: 260px; }
-.flow-send .flow-hint { max-width: none; text-align: center; }
 @keyframes flow-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 /* Without JavaScript the three questions show as one plain form. */
 html:not(.js) .flow-step { box-shadow: none; }

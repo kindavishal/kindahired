@@ -195,3 +195,14 @@ test("engine stats carry 14 days of applications and uses, counts only", async (
   assert.equal(days.at(-3)!.uses, 1);
   assert.doesNotMatch(JSON.stringify(days), /Acme/);
 });
+
+test("the roles people typed are grouped, most asked first, and shown on the page", () => {
+  const withRole = (id: number, role: string | null, ago = H) => ({ ...req(id, `p${id}@example.com`, ago), role });
+  const requests = [withRole(1, "Developer Advocate"), withRole(2, "developer advocate"), withRole(3, "Developer Advocate"), withRole(4, "Product Designer"), withRole(5, null), withRole(6, "Old Role", 120 * D)];
+  const ins = adminInsights({ requests, people: [], now: NOW });
+  assert.deepEqual(ins.signups.wanted, [{ role: "Developer Advocate", count: 3 }, { role: "Product Designer", count: 1 }]);
+  const html = adminPage({ requests, people: [], now: NOW, view: "insights" });
+  assert.match(html, /Looking for \(90 days\):.*Developer Advocate · 3/s);
+  // On the access list, under the email.
+  assert.match(adminPage({ requests, people: [], now: NOW, view: "access" }), /p4@example\.com<\/div><div class="muted">Product Designer<\/div>/);
+});
