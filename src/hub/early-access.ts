@@ -94,6 +94,11 @@ export const listRequests = (db: DatabaseSync, limit = 200) =>
   db.prepare(`SELECT * FROM access_requests ORDER BY status = 'pending' DESC,
     CASE WHEN status = 'pending' THEN created_at ELSE -coalesce(decided_at, created_at) END LIMIT ?`).all(limit) as unknown as AccessRequest[];
 
+/** People waiting for a decision: the landing page's waitlist count. */
+export function waitlistCount(db: DatabaseSync): number {
+  return Number((db.prepare("SELECT count(*) AS n FROM access_requests WHERE status = 'pending'").get() as { n: number }).n);
+}
+
 export function setTelegramMessage(db: DatabaseSync, id: number, messageId: number): void {
   db.prepare("UPDATE access_requests SET telegram_message = ? WHERE id = ?").run(messageId, id);
 }

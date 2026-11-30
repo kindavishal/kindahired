@@ -15,7 +15,7 @@ import { buildEvidence, crawlPortfolio } from "./pipeline/evidence.ts";
 import { syncGmail } from "./pipeline/ingest.ts";
 import { calendarReady } from "./pipeline/interviews.ts";
 import { listCompanies } from "./pipeline/companies.ts";
-import { reviewInFlight } from "./pipeline/review.ts";
+import { reviewConversations } from "./pipeline/review.ts";
 import { buildPack } from "./pipeline/pack.ts";
 import { interpretImported } from "./import/interpret.ts";
 import { syncSheet } from "./import/mirror.ts";
@@ -124,8 +124,8 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
   }],
   "sync:calendar": ["Read interviews from Google Calendar", async () => console.log(await calendarTick() ?? "No interview changes.")],
   "sync:linkedin-messages": ["Read LinkedIn messages and file the job conversations", async () => console.log(await linkedinMessagesTick() ?? "No new job conversations.")],
-  review: ["Re-read the emails of every application in flight and correct its status: review [id...]", async () => {
-    const changed = await reviewInFlight(args.map(Number).filter(Boolean));
+  review: ["Re-read every role's conversations (new or changed since last time), correct its status and summarise it: review [id...]", async () => {
+    const changed = await reviewConversations(args.map(Number).filter(Boolean));
     for (const c of changed) console.log(`${c.id}: ${c.from} → ${c.to}${c.reason ? ` (${c.reason})` : ""}`);
     console.log(`${changed.length} status${changed.length === 1 ? "" : "es"} corrected`);
   }],

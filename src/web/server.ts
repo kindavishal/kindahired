@@ -16,12 +16,13 @@ import { breakdown, categoryOf, upcomingActions } from "../loops/breakdown.ts";
 import { DEFAULT_TIMERS, getTimers, resetTimers, setTimers, TIMER_SPECS, type TimerKey } from "../loops/timers.ts";
 import { NOT_A_POSTING } from "../notify/messages.ts";
 import { rebuildResume } from "../pipeline/pack.ts";
+import { conversationSummary } from "../pipeline/review.ts";
 import { applyEdits, blanksIn, type Edits } from "../resume/edit.ts";
 import { renderResumePdf, resumeHtml } from "../resume/render.ts";
 import type { Resume } from "../resume/schema.ts";
 import { describeResult, getSource, listSources, removeSource, setSourceStatus, type ScanResult } from "../pipeline/sources.ts";
 import {
-  STATUS, badge, closesLabel, copyBlock, day, daysFrom, dueLabel, emptyState, esc, fitBadge, icon, linkButton, page, plural,
+  FIT, STATUS, badge, closesLabel, copyBlock, day, daysFrom, dueLabel, emptyState, esc, fitBadge, icon, linkButton, page, plural,
   postButton, setNavCounts, setShellPort, sourceLabel, statusBadge,
 } from "./ui.ts";
 import { isLink, searchAll, searchPageBody } from "./search.ts";
@@ -429,8 +430,8 @@ function insightsPage(q: URLSearchParams) {
   const srcSay = noisy.length ? `${noisy.map((x) => x.label).slice(0, 2).join(" and ")} sent you ${plural(noisy.reduce((n, x) => n + x.shown, 0), "role")} and you prepared none. Pausing ${noisy.length === 1 ? "it" : "them"} would cut the noise.`
     : "Every role from each source, from found to interview.";
   const num = (n: number, label: string) => `<td class="num" data-label="${label}">${n || `<span class="muted">0</span>`}</td>`;
-  const srcTable = `<div class="panel table-wrap"><table class="src-table"><thead><tr><th>Source</th><th class="num">Found</th><th class="num">Filtered out</th><th class="num">Reached you</th><th class="num">Prepared</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead>
-<tbody>${src.map((x) => `<tr><td class="src-name"><span class="cell-title">${esc(x.label)}</span>${x.note ? `<span class="cell-sub${x.note.startsWith("Nothing") ? " warn" : ""}">${esc(x.note)}</span>` : ""}</td>${num(x.found, "Found")}${num(x.screened, "Filtered out")}${num(x.shown, "Reached you")}${num(x.prepared, "Prepared")}${num(x.applied, "Applied")}${num(x.interviews, "Interviews")}</tr>`).join("")}</tbody></table></div>`;
+  const srcTable = `<div class="panel table-wrap"><table class="src-table" data-table="sources" data-name="sources"><thead><tr><th>Source</th><th class="num">Found</th><th class="num">Filtered out</th><th class="num">Reached you</th><th class="num">Prepared</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead>
+<tbody>${src.map((x) => `<tr><td class="src-name" data-sort="${esc(x.label.toLowerCase())}"><span class="cell-title">${esc(x.label)}</span>${x.note ? `<span class="cell-sub${x.note.startsWith("Nothing") ? " warn" : ""}">${esc(x.note)}</span>` : ""}</td>${num(x.found, "Found")}${num(x.screened, "Filtered out")}${num(x.shown, "Reached you")}${num(x.prepared, "Prepared")}${num(x.applied, "Applied")}${num(x.interviews, "Interviews")}</tr>`).join("")}</tbody></table></div>`;
 
   // Filter and decisions
   const f = filterOutcomes(30);
@@ -528,6 +529,9 @@ const FILTERS: { key: string; label: string; where: string }[] = [
   { key: "all", label: "All", where: "1" },
 ];
 const TABS = ["active", ...ACTIVE, "saved", "closed", "all"];
+/** Sort order for the Status and Fit tags in the Roles table: furthest stage, best fit. */
+const STATUS_ORDER = Object.keys(STATUS);
+const FIT_ORDER = Object.keys(FIT);
 
 /** The roles in one list, in the order the Roles page shows them. `from` is "source:<name>" or a filter key. */
 function listRows<T = Opportunity>(from: string, cols = "*"): T[] {
@@ -558,27 +562,29 @@ function list(q: URLSearchParams) {
     const closes = closesLabel(o.closes_on);
     const packing = o.pack_status === "queued" || o.pack_status === "building";
     const cat = companyCategory(o);
-    return `<tr data-row data-text="${esc(`${o.role} ${o.company} ${cat ?? ""} ${sourceLabel(o.source)}`.toLowerCase())}">
+    const tags = `data-f-status="${esc(STATUS[o.status]?.label ?? o.status)}" data-f-fit="${esc(o.fit_verdict && FIT[o.fit_verdict] ? FIT[o.fit_verdict].label : "No fit read")}" data-f-type="${esc(cat ?? "Not read yet")}" data-f-source="${esc(sourceLabel(o.source))}" data-s-company="${esc(o.company.toLowerCase())}"`;
+    return `<tr data-row ${tags} data-text="${esc(`${o.role} ${o.company} ${cat ?? ""} ${sourceLabel(o.source)}`.toLowerCase())}">
 ${bulk ? `<td class="c-pick"><input class="pick-chk" type="checkbox" name="id" value="${o.id}" form="bulk" aria-label="${esc(`Select ${o.role} at ${o.company}`)}"></td>` : ""}
-<td class="c-role"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span></td>
-<td data-label="Status"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
-<td data-label="Fit">${fitBadge(o.fit_verdict)}</td>
-${anyCloses ? `<td data-label="Closes" class="c-meta c-closes ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>` : ""}
+<td class="c-role" data-sort="${esc(o.role.toLowerCase())}"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span></td>
+<td data-label="Status" data-sort="${STATUS_ORDER.indexOf(o.status)}"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
+<td data-label="Fit" data-sort="${o.fit_verdict && FIT[o.fit_verdict] ? FIT_ORDER.indexOf(o.fit_verdict) : ""}">${fitBadge(o.fit_verdict)}</td>
+${anyCloses ? `<td data-label="Closes" data-sort="${o.closes_on ?? ""}" class="c-meta c-closes ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>` : ""}
 <td data-label="Source" class="c-meta c-source muted" title="${esc(sourceLabel(o.source))}">${esc(sourceLabel(o.source))}</td>
-<td data-label="Updated" class="c-meta muted num">${day(o.updated_at)}</td></tr>`;
+<td data-label="Updated" data-sort="${esc(o.updated_at ?? "")}" class="c-meta muted num">${day(o.updated_at)}</td></tr>`;
   }).join("");
 
   return page(`${heading} · kindahired`, `
 <div class="page-head"><div><h1>${esc(heading)}</h1><p aria-live="polite"><span class="num" data-filter-count>${rows.length}</span> ${source ? "roles" : `${esc(filter.label.toLowerCase())} role${rows.length === 1 ? "" : "s"}`}</p></div>
 ${canCheckAll ? `<form method="post" action="/roles/check-all"><button class="btn">${icon("refresh")}Check every posting now</button></form>` : ""}</div>
 <div class="filters">${tabs}
-<div class="search">${icon("search")}<label class="sr" for="role-q">Search roles</label><input id="role-q" type="search" placeholder="Search role or company  /" data-filter="tbody tr[data-row]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div></div>
+<div class="search">${icon("search")}<label class="sr" for="role-q">Search roles</label><input id="role-q" type="search" placeholder="Search role or company  /" data-filter data-table-search autocomplete="off" value="${esc(q.get("q") ?? "")}"></div><div id="role-tools" class="role-tools"></div></div>
 ${bulk && rows.length ? `<form id="bulk" class="bulk-bar" method="post" action="/roles/bulk" data-bulk><span class="bulk-count" data-bulk-count>Select roles to act on several at once</span>
 <button class="btn sm" name="op" value="check" disabled>Check if still open</button>
 <button class="btn sm" name="op" value="closed" disabled>Posting closed</button>
 <button class="btn quiet sm" name="op" value="drop" disabled>Drop</button></form>` : ""}
-<div class="panel table-wrap">${rows.length ? `<table class="stack-table"><thead><tr>${bulk ? `<th class="c-pick"><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th>Status</th><th>Fit</th>${anyCloses ? "<th>Closes</th>" : ""}<th>Source</th><th>Updated</th></tr></thead><tbody>${body}</tbody></table>
-<div data-filter-empty hidden>${emptyState("No roles match that search", "Try a company name or part of the title.")}</div>`
+<div class="panel table-wrap">${rows.length ? `<table class="stack-table" data-table="roles" data-url data-search="#role-q" data-toolbar="#role-tools" data-count="[data-filter-count]" data-empty="[data-filter-empty]"
+ data-facets="${source ? "" : "status:Status,"}fit:Fit,type:Company type${source ? "" : ",source:Source"}" data-sorts="company:Company,type:Company type"><thead><tr>${bulk ? `<th class="c-pick" data-nosort><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th data-type="rank" data-first="desc" data-dirs="Furthest along|Earliest stage">Status</th><th data-type="rank" data-dirs="Best fit first|Weakest fit first">Fit</th>${anyCloses ? `<th data-type="date">Closes</th>` : ""}<th>Source</th><th data-type="date">Updated</th></tr></thead><tbody>${body}</tbody></table>
+<div data-filter-empty hidden>${emptyState("No roles match these filters", "Try another search, or clear a filter.")}</div>`
     : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>`,
     { tab: "roles" });
 }
@@ -668,6 +674,28 @@ function postingLine(o: Opportunity): string {
   if (o.posting_state === "open") return `Still open when checked on ${when}`;
   if (o.posting_state === "unknown") return `Couldn't tell from its link on ${when}`;
   return "Not checked yet. It's checked once a day.";
+}
+
+const CHANNEL_LABEL: Record<string, string> = { email: "Email", linkedin: "LinkedIn", x: "X", calendar: "Calendar" };
+
+/**
+ * The role's conversations: one summary across every channel (what happened, who owes what,
+ * the turning points), then the threads themselves folded underneath.
+ */
+function conversationSection(o: Opportunity, threads: { channel: string; subject: string; last_from: string; last_message_at: string; last_snippet: string }[]): string {
+  if (!threads.length) return "";
+  const list = `<ul class="list">${threads.map((t) => `<li class="item"><div class="item-main"><span class="item-title">${esc(t.subject)}</span>
+<p class="item-detail clamp">${esc(t.last_snippet)}</p><div class="item-meta"><span>${CHANNEL_LABEL[t.channel] ?? "Email"}</span><span>${t.last_from === "me" ? "You wrote last" : "They wrote last"}</span><span>${day(t.last_message_at)}</span></div></div></li>`).join("")}</ul>`;
+  const s = conversationSummary(o);
+  const channels = [...new Set(threads.map((t) => CHANNEL_LABEL[t.channel] ?? "Email"))];
+  const head = `<div class="section-head"><h2>Conversation</h2><span class="count">${threads.length} thread${threads.length === 1 ? "" : "s"} · ${esc(channels.join(", "))}</span></div>`;
+  if (!s) return `<section class="block" id="conversation">${head}<div class="panel">${list}</div><p class="small muted" style="margin-top:8px">A summary of the whole conversation is written the next time your messages are read.</p></section>`;
+  const moments = s.moments.length ? `<ol class="timeline convo-moments">${s.moments.map((m, i) => `<li class="tl-item"><span class="tl-dot${i < s.moments.length - 1 ? " later" : ""}"></span><span class="tl-date">${esc(day(m.date))} · ${esc(CHANNEL_LABEL[m.channel] ?? m.channel)}</span><span class="mini-title">${esc(m.what)}</span></li>`).join("")}</ol>` : "";
+  return `<section class="block" id="conversation">${head}
+<div class="panel convo-summary"><p class="convo-headline">${esc(s.headline)}</p><p class="prose">${esc(s.story)}</p>
+${s.waiting_on ? `<div class="callout accent"><p><b>Waiting on:</b> ${esc(s.waiting_on)}</p></div>` : ""}${moments}
+<p class="small muted">Read across ${esc(channels.join(" and "))}, up to the message of ${esc(day(o.conversation_summary_at!))}.</p></div>
+<details class="fold convo-threads"><summary>Threads <span class="count num">${threads.length}</span></summary><div class="panel">${list}</div></details></section>`;
 }
 
 let checkingAll = false;
@@ -763,8 +791,7 @@ ${r.reply ? `<div class="callout" style="margin-top:14px"><b>Their reply:</b> ${
     copyBlock("Form answers", o.form_answers),
     `<section class="block" id="people"><div class="section-head"><h2>People to contact</h2><span class="count num">${people.length}</span></div>
 <div class="panel">${people.length ? `<ul class="list">${peopleHtml}</ul>` : emptyState("No one to contact yet", o.pack_status === "ready" ? "kindahired didn't find anyone worth contacting for this role." : "People to contact come with your prepared application.")}</div></section>`,
-    threads.length ? `<section class="block"><div class="section-head"><h2>Conversations</h2><span class="count num">${threads.length}</span></div><div class="panel"><ul class="list">${threads.map((t) => `<li class="item"><div class="item-main"><span class="item-title">${esc(t.subject)}</span>
-<p class="item-detail clamp">${esc(t.last_snippet)}</p><div class="item-meta"><span>${t.channel === "linkedin" ? "LinkedIn" : t.channel === "x" ? "X" : "Email"}</span><span>${t.last_from === "me" ? "You wrote last" : "They wrote last"}</span><span>${day(t.last_message_at)}</span></div></div></li>`).join("")}</ul></div></section>` : "",
+    conversationSection(o, threads),
     fold("Job description", o.jd_text),
     fold("About the company", o.company_brief),
   ].filter(Boolean).join("");
@@ -970,7 +997,7 @@ ${cards ? `<section id="due" class="vstack section-stack" data-group="due"><div 
 <section class="vstack section-stack" aria-labelledby="h-dir">
 <div class="section-title-row"><h2 id="h-dir">Everyone</h2></div>
 <div class="filters"><nav class="ktabs" aria-label="Show">${tab("known", "Talked", counts.close + counts.warm)}${tab("close", "Talked often", counts.close)}${tab("warm", "Talked once", counts.warm)}${tab("cold", "Waiting for a reply", counts.cold)}${tab("all", "All", everyone.length)}</nav>
-<div class="search">${icon("search")}<label class="sr" for="p-q">Search people</label><input id="p-q" type="search" placeholder="Search name or company  /" data-filter="[data-person]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div></div>
+<div class="search">${icon("search")}<label class="sr" for="p-q">Search people</label><input id="p-q" type="search" placeholder="Search name or company  /" data-filter="[data-person]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div><div id="role-tools" class="role-tools"></div></div>
 <div class="panel">${listed.length ? `<ul class="dir">${listed.map((r) => personRow(r, nextFor(r.contact_id), conns.get(r.contact_id))).join("")}</ul><div data-filter-empty hidden>${emptyState("No one matches that search", "Try a first name or a company.")}</div>`
     : emptyState("No one here yet", "People appear here once you have written to each other, on any channel.")}</div>
 </section></div>`, { tab: "people", flash: q.get("flash"), meta: `${everyone.length} people` });
@@ -1037,7 +1064,7 @@ ${note ? `<div class="callout note" role="status"><p class="prose">${esc(note)}<
 ${attention.length ? `<section id="attention" class="vstack section-stack"><div class="section-title-row"><h2>Confirm their job board</h2></div>
 <div class="panel"><ul class="dir">${attention.slice(0, 6).join("")}</ul>${attention.length > 6 ? `<details class="overflow plain"><summary>Show ${attention.length - 6} more</summary><ul class="dir">${attention.slice(6).join("")}</ul></details>` : ""}</div></section>` : ""}
 <section class="vstack section-stack" aria-labelledby="h-watch"><div class="filters"><div class="section-title-row"><h2 id="h-watch">Watching</h2><span class="card-sub">${watching.length}</span></div>
-<div class="search">${icon("search")}<label class="sr" for="c-q">Search companies</label><input id="c-q" type="search" placeholder="Search companies  /" data-filter="[data-company]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div></div>
+<div class="search">${icon("search")}<label class="sr" for="c-q">Search companies</label><input id="c-q" type="search" placeholder="Search companies  /" data-filter="[data-company]" autocomplete="off" value="${esc(q.get("q") ?? "")}"></div><div id="role-tools" class="role-tools"></div></div>
 <div class="panel">${rows.length ? `<ul class="dir">${rows.join("")}</ul><div data-filter-empty hidden>${emptyState("No company matches that search")}</div>` : emptyState("No companies are being watched yet", "Add the companies you most want to work at.")}</div></section>
 </div>
 <aside><section class="card"><div class="card-head"><h2 class="card-title">Add companies</h2></div>

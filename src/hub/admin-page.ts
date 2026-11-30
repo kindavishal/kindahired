@@ -2,6 +2,7 @@ import type { AccessRequest } from "./early-access.ts";
 import type { Step } from "./provision.ts";
 import type { EngineStats, Lifecycle, Outcome, SourceKind } from "../worker/stats.ts";
 import { FEATURES, type Channel } from "../db/usage.ts";
+import { TABLE_CSS, TABLE_JS } from "../web/table-tools.ts";
 
 /**
  * The operator's /admin page, served by the router behind the gateway's sign-in. From the top:
@@ -346,22 +347,25 @@ function personRow(p: PersonInsight, now: number): string {
   const s = p.stats;
   const h = HEALTH[p.health];
   const seen = p.app?.lastSeen ? `seen ${ago(p.app.lastSeen, now)}` : "";
-  const cell = (main: string | number, sub = "", label = "") => `<td class="num" data-label="${esc(label)}"><span>${main}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</td>`;
+  const cell = (main: string | number, sub = "", label = "", sort?: number) => `<td class="num" data-label="${esc(label)}"${sort === undefined ? "" : ` data-sort="${sort}"`}><span>${main}</span>${sub ? `<span class="sub">${sub}</span>` : ""}</td>`;
   const none = `<td class="num muted" data-label="">–</td>`;
   const replyRate = s && s.outreach.sent ? `${pct(s.outreach.replied, s.outreach.sent)}% replied` : "";
   const jobs = s ? s.jobs24h.done + s.jobs24h.failed : 0;
-  return `<tr>
-<td data-label="Who"><div class="who">${esc(p.email)}</div><span class="muted">${esc(p.id)}</span></td>
-<td data-label="Health"><span class="dot t-${h.tone}"></span>${h.label}${p.health === "offline" || p.health === "online" ? `<span class="sub">${seen}${p.app?.queued ? ` · ${p.app.queued} queued` : ""}</span>` : p.app?.queued ? `<span class="sub">${p.app.queued} queued</span>` : ""}</td>
-<td data-label="Last active">${p.lastActive ? ago(p.lastActive, now) : `<span class="muted">never</span>`}</td>
+  return `<tr data-f-health="${esc(h.label)}" data-f-telegram="${p.telegram ? "Linked" : "Not linked"}">
+<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><div class="who">${esc(p.email)}</div><span class="muted">${esc(p.id)}</span></td>
+<td data-label="Health" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="dot t-${h.tone}"></span>${h.label}${p.health === "offline" || p.health === "online" ? `<span class="sub">${seen}${p.app?.queued ? ` · ${p.app.queued} queued` : ""}</span>` : p.app?.queued ? `<span class="sub">${p.app.queued} queued</span>` : ""}</td>
+<td data-label="Last active" data-sort="${p.lastActive ?? ""}">${p.lastActive ? ago(p.lastActive, now) : `<span class="muted">never</span>`}</td>
 ${s ? cell(s.roles.total, s.roles.last7d ? `+${s.roles.last7d} in 7 days` : "none in 7 days", "Roles") : none}
 ${s ? cell(s.packs.built, s.packs.failed ? `<span class="bad-text">${s.packs.failed} failed</span>` : s.packs.last7d ? `+${s.packs.last7d} in 7 days` : "", "Packs") : none}
 ${s ? cell(s.applied.total, [s.interviewing ? `${s.interviewing} interviewing` : "", s.offers ? `${s.offers} offer${s.offers === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || (s.applied.last7d ? `+${s.applied.last7d} in 7 days` : ""), "Applied") : none}
 ${s ? cell(s.outreach.sent, replyRate, "Outreach") : none}
 ${s ? cell(s.actions.open, s.actions.overdue ? `<span class="${s.actions.overdue >= 3 ? "bad-text" : "warn-text"}">${s.actions.overdue} overdue</span>` : "", "Actions") : none}
-${s ? cell(jobs ? `${s.jobs24h.done}/${jobs}` : "–", [s.jobs24h.failed ? `<span class="bad-text">${s.jobs24h.failed} failed</span>` : "", s.jobs24h.avgSeconds !== null ? `~${s.jobs24h.avgSeconds}s each` : ""].filter(Boolean).join(" · "), "Jobs 24h") : none}
-<td data-label="Telegram">${p.telegram ? `linked${p.telegram24h ? `<span class="sub">${p.telegram24h} in 24 h</span>` : ""}` : `<span class="warn-text">not linked</span>`}</td></tr>`;
+${s ? cell(jobs ? `${s.jobs24h.done}/${jobs}` : "–", [s.jobs24h.failed ? `<span class="bad-text">${s.jobs24h.failed} failed</span>` : "", s.jobs24h.avgSeconds !== null ? `~${s.jobs24h.avgSeconds}s each` : ""].filter(Boolean).join(" · "), "Jobs 24h", jobs) : none}
+<td data-label="Telegram" data-sort="${p.telegram ? 1 : 0}">${p.telegram ? `linked${p.telegram24h ? `<span class="sub">${p.telegram24h} in 24 h</span>` : ""}` : `<span class="warn-text">not linked</span>`}</td></tr>`;
 }
+
+/** App health order for sorting: the ones that need the operator first. */
+const HEALTH_ORDER: Health[] = ["down", "setup", "offline", "online"];
 
 const SOURCE_LABEL: Record<string, string> = { email: "Email alerts", linkedin: "LinkedIn", watched: "Watched pages", companies: "Company boards", x: "X", "by hand": "Added by hand", sheet: "Tracker sheet", other: "Other" };
 const FIT_LABEL: Record<string, string> = { apply: "Strong fit", stretch: "Stretch", skip: "Not a fit", none: "No fit read" };
@@ -377,10 +381,10 @@ function lifecycleSection(l: LifecycleInsight, peopleCount: number): string {
   }).join("")}</ol>
 <p class="sub note">Some roles skip a stage (an application from the tracker sheet has no pack), so a stage can be bigger than the one before it.</p>
 <p class="sub note">Ended: ${l.ends.rejected} rejected · ${l.ends.dropped} dropped by the person · ${l.ends.skipped} skipped by the automation</p>`;
-  const timings = `<table><thead><tr><th>Step</th><th class="num">Median</th><th class="num">Slowest quarter</th><th class="num">Roles</th></tr></thead><tbody>${l.timings.map((t) =>
-    `<tr><td>${esc(t.label)}</td><td class="num">${hours(t.median)}</td><td class="num">${t.p75 === null ? "–" : `over ${hours(t.p75)}`}</td><td class="num">${t.count}</td></tr>`).join("")}</tbody></table>`;
+  const timings = `<table data-table="timings" data-name="steps"><thead><tr><th>Step</th><th class="num">Median</th><th class="num">Slowest quarter</th><th class="num">Roles</th></tr></thead><tbody>${l.timings.map((t) =>
+    `<tr><td>${esc(t.label)}</td><td class="num" data-sort="${t.median ?? ""}">${hours(t.median)}</td><td class="num" data-sort="${t.p75 ?? ""}">${t.p75 === null ? "–" : `over ${hours(t.p75)}`}</td><td class="num">${t.count}</td></tr>`).join("")}</tbody></table>`;
   const outcomeTable = (head: string, rows: ({ label: string } & Outcome)[]) => rows.length
-    ? `<table><thead><tr><th>${head}</th><th class="num">Found</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead><tbody>${rows.map((r) =>
+    ? `<table data-table="outcomes" data-name="${esc(head.toLowerCase())}"><thead><tr><th>${head}</th><th class="num">Found</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead><tbody>${rows.map((r) =>
       `<tr><td>${esc(r.label)}</td><td class="num">${r.found}</td><td class="num">${r.applied}<span class="sub">${rate(r.applied, r.found)}</span></td><td class="num">${r.interviews}<span class="sub">${rate(r.interviews, r.applied)} of applied</span></td></tr>`).join("")}</tbody></table>`
     : `<p class="empty">No roles yet.</p>`;
   const o = l.outreach, c = l.changes;
@@ -419,17 +423,17 @@ function usageSection(u: UsageInsight, peopleCount: number, now: number): string
     return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
   };
   const row = (f: FeatureUse) => {
-    return `<tr><td><div class="who">${esc(f.label)}</div><span class="muted">${esc(f.area)}</span></td>
+    return `<tr data-f-area="${esc(f.area)}" data-f-channel="${esc(CHANNELS.filter((c) => f.byChannel[c.key]).map((c) => c.label[0].toUpperCase() + c.label.slice(1)).join("|"))}"><td data-sort="${esc(f.label.toLowerCase())}"><div class="who">${esc(f.label)}</div><span class="muted">${esc(f.area)}</span></td>
 <td class="num">${f.people}<span class="sub">${rate(f.people, u.reporting)} of people</span></td>
 <td class="num">${f.uses}</td>
 <td class="split-cell"><div class="split" title="${CHANNELS.map((c) => `${f.byChannel[c.key]} ${c.label}`).join(", ")}">${CHANNELS.map((c) =>
       f.byChannel[c.key] ? `<div class="${c.cls}" style="width:${(f.byChannel[c.key] / max) * 100}%"></div>` : "").join("")}</div>
 <span class="sub">${CHANNELS.filter((c) => f.byChannel[c.key]).map((c) => `${f.byChannel[c.key]} ${c.label}`).join(" · ")}</span></td>
-<td>${lastDay(f.last)}</td></tr>`;
+<td data-sort="${f.last ?? ""}">${lastDay(f.last)}</td></tr>`;
   };
   const areas = [...new Set(u.unused.map((f) => f.area))];
   return `<section>${head}<div class="panel">${u.features.length
-    ? `<table class="usage"><thead><tr><th>Feature</th><th class="num">People</th><th class="num">Uses</th><th>Channel</th><th>Last used</th></tr></thead><tbody>${u.features.map(row).join("")}</tbody></table>`
+    ? `<table class="usage" data-table="usage" data-name="features" data-facets="area:Area,channel:Channel"><thead><tr><th>Feature</th><th class="num">People</th><th class="num">Uses</th><th data-nosort>Channel</th><th data-type="date">Last used</th></tr></thead><tbody>${u.features.map(row).join("")}</tbody></table>`
     : `<p class="empty">Nothing used yet.</p>`}
 <div class="legend pad-x">${CHANNELS.map((c) => `<span><i class="sw ${c.cls}"></i>${c.label[0].toUpperCase()}${c.label.slice(1)}</span>`).join("")}<span class="muted">Desktop menu clicks are counted from the next desktop release.</span></div>
 ${u.unused.length ? `<div class="unused"><b>Not used by anyone in 30 days (${u.unused.length})</b>${areas.map((a) => `<p><span class="muted">${esc(a)}:</span> ${u.unused.filter((f) => f.area === a).map((f) => esc(f.label)).join(", ")}</p>`).join("")}</div>` : ""}
@@ -445,9 +449,9 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; f
   const failed = (r: AccessRequest) => r.status === "approved" && /"ok":false/.test(r.steps ?? "");
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
-    return `<tr>
-<td><div class="who">${esc(r.email)}</div><a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
-<td>${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
+    return `<tr data-f-status="${esc(failed(r) ? "approved, steps failed" : r.status)}" data-f-email="${r.verified ? "Confirmed" : "Not confirmed"}">
+<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div><a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
+<td data-sort="${r.status === "pending" ? r.created_at : r.decided_at ?? ""}">${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
 <td><div class="actions">${r.status === "pending"
       ? button(`/admin/requests/${r.id}/approve`, "Approve", "primary") + button(`/admin/requests/${r.id}/decline`, "Decline")
       : failed(r) ? button(`/admin/requests/${r.id}/approve`, "Retry failed steps", "primary") : ""}</div></td></tr>`;
@@ -501,7 +505,7 @@ details.decided>summary{cursor:pointer;list-style:none}details.decided>summary::
 @media (max-width:560px){.tiles-2{grid-template-columns:1fr}.usage .split-cell,.usage th:nth-child(4){display:none}th,td{padding:10px}}
 @media (max-width:860px){.people thead{display:none}.people tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 14px;border-top:1px solid var(--line)}
 .people td{border:0;padding:0;text-align:left!important}.people td:first-child,.people td:nth-child(2){grid-column:1/-1}.people td[data-label]:not(:first-child):not(:nth-child(2))::before{content:attr(data-label);display:block;color:var(--ink-3);font-size:12px}}
-</style></head><body><main>
+${TABLE_CSS}</style></head><body><main>
 <header><h1>Admin</h1><span class="muted">Updated ${new Date(now).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })} · <a href="/admin/insights.json">JSON</a></span></header>
 ${o.flash ? `<p class="flash" role="status">${esc(o.flash)}</p>` : ""}
 
@@ -540,17 +544,17 @@ ${tile("Interviews", t.interviewing, `${t.offers} offer${t.offers === 1 ? "" : "
 </section>
 
 <section><h2>Early access · ${pending.length} waiting</h2><div class="panel">${pending.length
-    ? `<table><thead><tr><th>Who</th><th>When</th><th></th></tr></thead><tbody>${pending.map(reqRow).join("")}</tbody></table>`
+    ? `<table data-table="pending" data-name="requests" data-facets="email:Email"><thead><tr><th>Who</th><th data-type="date">Asked</th><th></th></tr></thead><tbody>${pending.map(reqRow).join("")}</tbody></table>`
     : `<p class="empty">No requests waiting.</p>`}</div></section>
 
 <section><h2>People · ${ins.people.length} <span class="muted">needing attention first</span></h2><div class="panel">${ins.people.length
-    ? `<table class="people"><thead><tr><th>Who</th><th>App</th><th>Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th><th>Telegram</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
+    ? `<table class="people" data-table="people" data-name="people" data-facets="health:App,telegram:Telegram"><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th><th>Telegram</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
     : `<p class="empty">Nobody yet.</p>`}</div></section>
 
 ${lifecycleSection(ins.lifecycle, ins.people.length)}
 
 ${usageSection(ins.usage, ins.people.length, now)}
 
-${decided.length ? `<details class="decided"${decided.some(failed) ? " open" : ""}><summary><h2>Decided · ${decided.length}</h2></summary><div class="panel"><table><thead><tr><th>Who</th><th>When</th><th></th></tr></thead><tbody>${decided.map(reqRow).join("")}</tbody></table></div></details>` : ""}
-</main></body></html>`;
+${decided.length ? `<details class="decided"${decided.some(failed) ? " open" : ""}><summary><h2>Decided · ${decided.length}</h2></summary><div class="panel"><table data-table="decided" data-name="decided requests" data-facets="status:Decision,email:Email"><thead><tr><th>Who</th><th data-type="date">Decided</th><th></th></tr></thead><tbody>${decided.map(reqRow).join("")}</tbody></table></div></details>` : ""}
+</main><script>${TABLE_JS}</script></body></html>`;
 }

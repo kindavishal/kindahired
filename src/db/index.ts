@@ -305,6 +305,10 @@ const ADDED_COLUMNS = [
   "ALTER TABLE outreach ADD COLUMN accepted_at TEXT",
   // What kind of company the role is at (src/pipeline/categories.ts). Null until the posting is read.
   "ALTER TABLE opportunities ADD COLUMN company_category TEXT",
+  // A summary of every conversation about the role, across channels (JSON, src/pipeline/review.ts),
+  // and the latest message it covers, so it's rewritten only when something new arrives.
+  "ALTER TABLE opportunities ADD COLUMN conversation_summary TEXT",
+  "ALTER TABLE opportunities ADD COLUMN conversation_summary_at TEXT",
 ];
 function migrate(d: DatabaseSync) {
   for (const sql of ADDED_COLUMNS) {

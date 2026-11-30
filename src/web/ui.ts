@@ -5,6 +5,8 @@
  * See DESIGN.md.
  */
 
+import { TABLE_CSS, TABLE_JS } from "./table-tools.ts";
+
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -182,7 +184,7 @@ ${process.env.JH_HUB === "1" ? link("setup", "/setup", "check", "Setup") : ""}
   return `<!doctype html><html lang="en" class="no-js"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>${esc(title)}</title>
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#171717"/><path d="M9 17l4.5 4.5L23 11" stroke="#fafafa" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>')}">
-<style>${CSS}</style></head><body>
+<style>${CSS}${TABLE_CSS}</style></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
 <aside class="sidebar" aria-label="kindahired">
@@ -209,7 +211,7 @@ ${nav}
 </form></dialog>
 <div class="toast-region" aria-live="polite" aria-atomic="true"><div class="toast" hidden><span class="toast-text"></span><button type="button" class="btn primary sm toast-undo" hidden>Undo</button></div></div>
 ${o.flash ? `<script>window.__flash=${JSON.stringify(o.flash).replace(/</g, "\\u003c")}</script>` : ""}
-<script>${JS}</script></body></html>`;
+<script>${JS}</script><script>${TABLE_JS}</script></body></html>`;
 }
 
 // ---------- styles ----------
@@ -630,6 +632,11 @@ code{font:var(--t-xs)/1 var(--mono);padding:2px 4px;border-radius:var(--r-xs);ba
 .tl-dot{position:absolute;left:0;top:5px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--chart-strong)}
 .tl-dot.later{border-color:var(--chart-mid)}
 .tl-date{display:block;font-size:var(--t-xs);color:var(--ink-3)}
+.convo-summary{padding:var(--s5);display:grid;gap:var(--s4)}
+.convo-headline{font-weight:600;font-size:var(--t-lg);line-height:24px;max-width:68ch}
+.convo-moments{padding-top:var(--s1)}
+.convo-threads{margin-top:var(--s4)}
+.convo-threads>.panel{margin-top:var(--s3)}
 
 /* charts */
 .meter{display:block;height:8px;border-radius:var(--r-full);background:var(--chart-track)}
@@ -699,6 +706,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .cell-sub{display:block;overflow-wrap:anywhere;color:var(--ink-3);font-size:var(--t-sm);margin-top:2px}
 .compact td,.compact th{padding:var(--s2) 14px}
 .filters{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;justify-content:space-between;margin-bottom:var(--s4)}
+.role-tools{flex-basis:100%}.role-tools:empty{display:none}
 .seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;background:var(--surface-2);border-radius:var(--r-md)}
 .seg a{display:inline-flex;align-items:center;gap:6px;height:29px;padding:0 var(--s2);border:1px solid transparent;border-radius:var(--r-sm);color:var(--ink);font-weight:500;white-space:nowrap}
 .seg a:hover{background:var(--hover);text-decoration:none}
@@ -1044,8 +1052,8 @@ if(bulk){const picks=()=>[...document.querySelectorAll('input.pick-chk[name=id]'
     if(op==='closed'&&!confirm('Mark '+n+(n===1?' role':' roles')+' as closed? They leave your list and their reminders stop.'))e.preventDefault();
     if(op==='drop'&&!confirm('Drop '+n+(n===1?' role':' roles')+'? Their reminders close too.'))e.preventDefault()});
   sync()}
-const q=document.querySelector('[data-filter]');
-if(q){const items=[...document.querySelectorAll(q.dataset.filter)];const out=document.querySelector('[data-filter-count]');const none=document.querySelector('[data-filter-empty]');
+const q=document.querySelector('[data-filter]:not([data-table-search]):not(.tt-q)');
+if(q&&q.dataset.filter){const items=[...document.querySelectorAll(q.dataset.filter)];const out=document.querySelector('[data-filter-count]');const none=document.querySelector('[data-filter-empty]');
   const run=()=>{const v=q.value.trim().toLowerCase();let n=0;items.forEach(r=>{const hit=!v||r.dataset.text.includes(v);r.hidden=!hit;if(hit)n++});if(out)out.textContent=n;if(none)none.hidden=n>0};
   q.addEventListener('input',run);if(q.value)run()}
 })();`;
