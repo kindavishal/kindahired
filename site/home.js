@@ -1,4 +1,5 @@
-// Homepage only: headline tokens, the live demo and the story switch.
+// The homepage's headline tokens and story switch, and the live app demo on What changes. Each
+// part runs only on a page that has it.
 // Shared behaviour (header, reveal, step tabs, FAQ) lives in site.js, which loads first.
 (() => {
   const { still, $, all: $$, whileVisible } = window.kh;
@@ -6,7 +7,7 @@
   // ---------- Headline tokens ----------
   const faces = $$("[data-cycle] .tok-face");
   let face = 0;
-  whileVisible($(".display"), 1800, () => {
+  if (faces.length) whileVisible($(".display"), 1800, () => {
     const cur = faces[face];
     face = (face + 1) % faces.length;
     cur.classList.replace("is-on", "is-out");
@@ -16,13 +17,14 @@
   });
   const sts = $$("[data-status] .st");
   let stIdx = 0;
-  whileVisible($(".display"), 2600, () => {
+  if (sts.length) whileVisible($(".display"), 2600, () => {
     sts[stIdx].classList.remove("is-on");
     stIdx = (stIdx + 1) % sts.length;
     sts[stIdx].classList.add("is-on");
   });
 
   // ---------- Product demo ----------
+  if ($(".app-detail")) {
   const L = (id, label, size = 16) => `<span class="src" aria-label="${label}"><svg width="${size}" height="${size}"><use href="#${id}"/></svg></span>`;
   const src = {
     mail: L("lg-gmail", "Email"), in: L("lg-linkedin", "LinkedIn"), x: L("lg-x", "X", 14),
@@ -116,7 +118,10 @@
   whileVisible(stage, 6500, () => { if (!touched) show((current + 1) % roles.length); });
   if (!still) stage.addEventListener("pointerenter", () => { touched = true; }, { once: true });
 
+  }
+
   // ---------- Story: how it went, and how it goes with kindahired ----------
+  if ($(".tline")) {
   const segs = $$(".seg button");
   const tline = $(".tline");
   let segTouched = false;
@@ -127,5 +132,6 @@
   };
   segs.forEach((b, i) => b.addEventListener("click", () => { segTouched = true; mode(i); }));
   whileVisible($(".story-visual"), 4500, () => { if (!segTouched) mode(tline.dataset.mode === "0" ? 1 : 0); });
+  }
 
 })();

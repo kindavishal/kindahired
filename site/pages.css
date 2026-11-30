@@ -204,6 +204,9 @@
   .tp-tab .bar { margin-bottom: 10px; }
   .tp-n { width: 22px; height: 22px; }
 }
+/* The platforms row under the hero. */
+.logos { list-style: none; margin: 0 auto; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 28px 56px; }
+.logos img { display: block; height: auto; }
 @media (max-width: 480px) {
   .logos { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; align-items: center; gap: 20px 24px; }
 }

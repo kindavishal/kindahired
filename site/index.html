@@ -18,7 +18,6 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="home.css">
-<link rel="stylesheet" href="look.css">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body class="home">
@@ -53,15 +52,14 @@
   <nav class="wrap nav" aria-label="Main">
     <a class="logo" href="#top" aria-label="kindahired home"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark"/></svg><span><span class="kinda">kinda</span><span class="hired">hired</span></span></a>
     <div class="nav-links">
-      <a href="#look">Look up a company</a>
-      <a href="#story">Why I built this</a>
-      <a href="#changes">What changes</a>
       <a href="how-it-works.html">How it works</a>
+      <a href="what-changes.html">What changes</a>
+      <a href="#story">Why I built this</a>
       <a href="#faq">FAQ</a>
     </div>
     <div class="nav-cta">
       <a class="btn btn-ghost nav-signin" href="https://app-kindahired.kindavishal.dev/">Sign in</a>
-      <a class="btn btn-primary" href="#get">Get early access</a>
+      <a class="btn btn-primary" href="#flow">Get early access</a>
     </div>
   </nav>
 </header>
@@ -69,7 +67,7 @@
 <main id="top">
   <!-- Hero -->
   <section class="wrap hero-c">
-    <a class="announce rise" href="#get" style="--d:0" data-join><span class="announce-tag">Free</span><span data-live="announce">Early access is open</span><svg width="14" height="14" aria-hidden="true"><use href="#i-chev-r"/></svg></a>
+    <a class="announce rise" href="#flow" style="--d:0"><span class="announce-tag">Free</span><span data-live="announce">Early access is open</span><svg width="14" height="14" aria-hidden="true"><use href="#i-chev-r"/></svg></a>
 
     <h1 class="display" aria-label="Your next job is already in your network.">
       <span class="line" aria-hidden="true">
@@ -94,78 +92,35 @@
       </span>
     </h1>
 
-    <p class="hero-lede rise" style="--d:11">It's in your inbox, your LinkedIn messages and hiring posts on X. kindahired pulls it all together, finds the leads you'd lose track of, and helps you get in front of the hiring team fast. You still make every move.</p>
+    <p class="hero-lede rise" style="--d:11">It's in your inbox, your LinkedIn messages and hiring posts on X. kindahired finds the roles worth your time and who you know there, and gets the application ready. You send it.</p>
 
-    <div class="hero-cta rise" style="--d:12">
-      <a class="btn btn-primary btn-xl" href="#get">Get early access</a>
-      <a class="btn btn-outline btn-xl" href="#run-it">Run it yourself<svg width="16" height="16" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-    </div>
-    <p class="hero-fine rise" style="--d:13">Free. Open source. Runs on the AI you already use.</p>
-  </section>
-
-  <!-- Product stage -->
-  <section class="wrap stage-wrap" aria-label="What kindahired looks like">
-    <div class="stage reveal">
-      <div class="ping ping-float" aria-label="A Telegram message from kindahired">
-        <svg class="ping-icon" width="32" height="32" aria-hidden="true"><use href="#app"/></svg>
-        <span class="ping-body"><span class="ping-top"><strong>kindahired</strong><span class="faint">7:02 am</span></span><span data-f="ping">Mira at Northwind is hiring for the role you saved. You two talked in October. Message her today.</span></span>
+    <form class="ask-flow rise" id="flow" style="--d:12" action="https://app-kindahired.kindavishal.dev/early-access" method="post" novalidate data-flow>
+      <ol class="flow-chips" data-done></ol>
+      <div class="flow-step" data-step="linkedin" data-label="LinkedIn profile">
+        <label class="flow-q" for="f-li">Start with your LinkedIn profile</label>
+        <div class="flow-row"><input id="f-li" name="linkedin" type="text" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="off" placeholder="linkedin.com/in/your-name" required><button class="btn btn-primary" type="button" data-next>Next<svg width="16" height="16" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        <p class="flow-hint">Later, this is how kindahired finds who you already know.</p>
       </div>
-      <div class="window">
-        <div class="win-bar">
-          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="win-url"><svg width="12" height="12" aria-hidden="true"><use href="#i-lock"/></svg>kindahired · Home</span>
-          <span class="win-spacer"></span>
-        </div>
-        <div class="win-body">
-          <aside class="app-side" aria-hidden="true">
-            <span class="app-logo"><svg width="18" height="18"><use href="#mark"/></svg>kindahired</span>
-            <span class="app-nav is-on"><svg width="16" height="16"><use href="#i-home"/></svg>Home<b>3</b></span>
-            <span class="app-nav"><svg width="16" height="16"><use href="#i-roles"/></svg>Roles<b>12</b></span>
-            <span class="app-nav"><svg width="16" height="16"><use href="#i-people"/></svg>People<b>48</b></span>
-            <span class="app-nav"><svg width="16" height="16"><use href="#i-board"/></svg>Companies<b>9</b></span>
-          </aside>
-
-          <div class="app-queue">
-            <p class="app-greet">Good morning. Three things today.</p>
-            <div class="queue" role="tablist" aria-label="Today's next moves">
-              <button class="q is-on" role="tab" aria-selected="true" data-role="0" type="button">
-                <span class="co-tile co-n" aria-hidden="true">N</span>
-                <span class="q-text"><strong>Message Mira today</strong><span>Northwind Labs · Developer Community Lead</span></span>
-              </button>
-              <button class="q" role="tab" aria-selected="false" data-role="1" type="button">
-                <span class="co-tile co-l" aria-hidden="true">L</span>
-                <span class="q-text"><strong>Reply to Priya</strong><span>Lumen Health · Product Marketing Manager</span></span>
-              </button>
-              <button class="q" role="tab" aria-selected="false" data-role="2" type="button">
-                <span class="co-tile co-p" aria-hidden="true">P</span>
-                <span class="q-text"><strong>Ask Ana for a referral</strong><span>Parcel · Community Manager</span></span>
-              </button>
-            </div>
-          </div>
-
-          <div class="app-detail" role="tabpanel" aria-live="polite">
-            <div class="thread-head">
-              <div class="co">
-                <span class="co-tile co-n" data-f="tile" aria-hidden="true">N</span>
-                <span class="co-name"><span class="title" data-f="title">Developer Community Lead</span><span class="small muted" data-f="meta">Northwind Labs · posted 2 days ago</span></span>
-              </div>
-              <span class="pill-ok" data-f="fit"><svg width="12" height="12" stroke="currentColor" aria-hidden="true"><use href="#check"/></svg><span>Strong fit</span></span>
-            </div>
-            <ul class="thread-items" data-f="items">
-              <li><span class="src" aria-label="LinkedIn"><svg width="16" height="16"><use href="#lg-linkedin"/></svg></span><span class="what">You saved the role</span><span class="when">2 days ago</span></li>
-              <li><span class="src" aria-label="X"><svg width="14" height="14"><use href="#lg-x"/></svg></span><span class="what"><strong>Mira Okafor</strong>, Head of DevRel, posted that her team is hiring</span><span class="when">Last week</span></li>
-              <li><span class="src" aria-label="Email"><svg width="16" height="16"><use href="#lg-gmail"/></svg></span><span class="what">You and Mira talked about community events, then it went quiet</span><span class="when">October</span></li>
-              <li><span class="src" aria-label="LinkedIn"><svg width="16" height="16"><use href="#lg-linkedin"/></svg></span><span class="what"><strong>Jonas Tan</strong>, a friend from your last job, works there now</span><span class="when">Since June</span></li>
-            </ul>
-            <div class="next">
-              <span class="next-label">Your next move</span>
-              <p data-f="next">Message Mira today, before you apply. A note that mentions your October chat is ready. Then ask Jonas for a referral.</p>
-              <div class="row" style="gap:8px"><button class="btn btn-primary btn-sm" type="button" data-f="b1">Copy note to Mira</button><button class="btn btn-outline btn-sm" type="button" data-f="b2">Open resume and cover note</button></div>
-            </div>
-          </div>
-        </div>
+      <div class="flow-step" data-step="email" data-label="email">
+        <label class="flow-q" for="f-email">Where should we write when you're in?</label>
+        <div class="flow-row"><input id="f-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required><button class="btn btn-primary" type="button" data-next>Next<svg width="16" height="16" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        <p class="flow-hint">Your invite and the app download go here. Nothing else.</p>
       </div>
-    </div>
+      <div class="flow-step" data-step="role" data-label="role">
+        <label class="flow-q" for="f-role">What role are you after?</label>
+        <div class="flow-row"><input id="f-role" name="role" type="text" autocomplete="organization-title" maxlength="80" placeholder="Developer Advocate" required><button class="btn btn-primary" type="button" data-next>Show me<svg width="16" height="16" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+        <p class="flow-hint">We'll show open roles like it, and when each one opened.</p>
+      </div>
+      <p class="form-note bad flow-err" role="alert" data-err hidden></p>
+      <div class="flow-out" data-out aria-live="polite" hidden></div>
+      <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+      <div class="flow-send" data-submit>
+        <button class="btn btn-primary btn-lg" type="submit">Request early access</button>
+        <p class="flow-hint">One click: it goes with the LinkedIn and email you gave. A person reads every request.</p>
+      </div>
+      <p class="flow-count" data-count></p>
+    </form>
+    <p class="hero-fine rise" style="--d:13">Free · Open source · Nothing is ever sent for you</p>
   </section>
 
   <!-- Where kindahired looks: the platforms it reads, and careers pages it watches today -->
@@ -176,91 +131,6 @@
       <div class="mq"><ul class="mq-track"><li><span class="lg" role="img" aria-label="Gmail" style="--src:url(logos/gmail.png);--h:26px;--w:92.6px"></span></li><li><span class="lg" role="img" aria-label="LinkedIn" style="--src:url(logos/linkedin.svg);--h:22px;--w:88.0px"></span></li><li><span class="lg" role="img" aria-label="X" style="--src:url(logos/x.svg);--h:22px;--w:21.5px"></span></li><li><span class="lg" role="img" aria-label="Greenhouse" style="--src:url(logos/greenhouse.svg);--h:24px;--w:107.2px"></span></li><li><span class="lg" role="img" aria-label="Lever" style="--src:url(logos/lever.png);--h:17px;--w:69.1px"></span></li><li><span class="lg" role="img" aria-label="Ashby" style="--src:url(logos/ashby.svg);--h:22px;--w:67.3px"></span></li><li><span class="lg" role="img" aria-label="SmartRecruiters" style="--src:url(logos/smartrecruiters.svg);--h:24px;--w:126.2px"></span></li><li><span class="lg" role="img" aria-label="Workday" style="--src:url(logos/workday.svg);--h:28px;--w:70.0px"></span></li><li><span class="lg" role="img" aria-label="Teamtailor" style="--src:url(logos/teamtailor.svg);--h:14px;--w:130.4px"></span></li><li><span class="lg" role="img" aria-label="Wellfound" style="--src:url(logos/wellfound.svg);--h:17px;--w:130.2px"></span></li><li><span class="lg" role="img" aria-label="Indeed" style="--src:url(logos/indeed.svg);--h:24px;--w:89.9px"></span></li></ul><ul class="mq-track" aria-hidden="true"><li><span class="lg" style="--src:url(logos/gmail.png);--h:26px;--w:92.6px"></span></li><li><span class="lg" style="--src:url(logos/linkedin.svg);--h:22px;--w:88.0px"></span></li><li><span class="lg" style="--src:url(logos/x.svg);--h:22px;--w:21.5px"></span></li><li><span class="lg" style="--src:url(logos/greenhouse.svg);--h:24px;--w:107.2px"></span></li><li><span class="lg" style="--src:url(logos/lever.png);--h:17px;--w:69.1px"></span></li><li><span class="lg" style="--src:url(logos/ashby.svg);--h:22px;--w:67.3px"></span></li><li><span class="lg" style="--src:url(logos/smartrecruiters.svg);--h:24px;--w:126.2px"></span></li><li><span class="lg" style="--src:url(logos/workday.svg);--h:28px;--w:70.0px"></span></li><li><span class="lg" style="--src:url(logos/teamtailor.svg);--h:14px;--w:130.4px"></span></li><li><span class="lg" style="--src:url(logos/wellfound.svg);--h:17px;--w:130.2px"></span></li><li><span class="lg" style="--src:url(logos/indeed.svg);--h:24px;--w:89.9px"></span></li></ul></div>
       <p class="mq-k">Watching careers pages right now at</p>
       <div class="mq mq-rev"><ul class="mq-track"><li><span class="lg" role="img" aria-label="MongoDB" style="--src:url(logos/mongodb.svg);--h:27px;--w:102.2px"></span></li><li><span class="lg" role="img" aria-label="Okta" style="--src:url(logos/okta.svg);--h:22px;--w:65.3px"></span></li><li><span class="lg" role="img" aria-label="Toast" style="--src:url(logos/toast.svg);--h:22px;--w:86.8px"></span></li><li><span class="lg" role="img" aria-label="ElevenLabs" style="--src:url(logos/elevenlabs.svg);--h:17px;--w:131.5px"></span></li><li><span class="lg" role="img" aria-label="Temporal" style="--src:url(logos/temporal.svg);--h:24px;--w:96.0px"></span></li><li><span class="lg" role="img" aria-label="Smartsheet" style="--src:url(logos/smartsheet.svg);--h:22px;--w:135.1px"></span></li><li><span class="lg" role="img" aria-label="HackerRank" style="--src:url(logos/hackerrank.svg);--h:19px;--w:178.2px"></span></li><li><span class="lg" role="img" aria-label="Adobe" style="--src:url(logos/adobe.svg);--h:22px;--w:83.5px"></span></li><li><span class="lg" role="img" aria-label="Arize AI" style="--src:url(logos/arize.svg);--h:22px;--w:84.2px"></span></li><li><span class="lg" role="img" aria-label="Helius" style="--src:url(logos/helius.svg);--h:22px;--w:104.5px"></span></li><li><span class="lg" role="img" aria-label="ZenRows" style="--src:url(logos/zenrows.svg);--h:24px;--w:166.6px"></span></li><li><span class="lg" role="img" aria-label="Exotel" style="--src:url(logos/exotel.svg);--h:26px;--w:87.9px"></span></li><li><span class="lg" role="img" aria-label="Rupeek" style="--src:url(logos/rupeek.svg);--h:22px;--w:88.5px"></span></li><li><span class="lg" role="img" aria-label="Modular" style="--src:url(logos/modular.svg);--h:20px;--w:94.0px"></span></li><li><span class="lg" role="img" aria-label="Major League Hacking" style="--src:url(logos/mlh.svg);--h:34px;--w:80.7px"></span></li></ul><ul class="mq-track" aria-hidden="true"><li><span class="lg" style="--src:url(logos/mongodb.svg);--h:27px;--w:102.2px"></span></li><li><span class="lg" style="--src:url(logos/okta.svg);--h:22px;--w:65.3px"></span></li><li><span class="lg" style="--src:url(logos/toast.svg);--h:22px;--w:86.8px"></span></li><li><span class="lg" style="--src:url(logos/elevenlabs.svg);--h:17px;--w:131.5px"></span></li><li><span class="lg" style="--src:url(logos/temporal.svg);--h:24px;--w:96.0px"></span></li><li><span class="lg" style="--src:url(logos/smartsheet.svg);--h:22px;--w:135.1px"></span></li><li><span class="lg" style="--src:url(logos/hackerrank.svg);--h:19px;--w:178.2px"></span></li><li><span class="lg" style="--src:url(logos/adobe.svg);--h:22px;--w:83.5px"></span></li><li><span class="lg" style="--src:url(logos/arize.svg);--h:22px;--w:84.2px"></span></li><li><span class="lg" style="--src:url(logos/helius.svg);--h:22px;--w:104.5px"></span></li><li><span class="lg" style="--src:url(logos/zenrows.svg);--h:24px;--w:166.6px"></span></li><li><span class="lg" style="--src:url(logos/exotel.svg);--h:26px;--w:87.9px"></span></li><li><span class="lg" style="--src:url(logos/rupeek.svg);--h:22px;--w:88.5px"></span></li><li><span class="lg" style="--src:url(logos/modular.svg);--h:20px;--w:94.0px"></span></li><li><span class="lg" style="--src:url(logos/mlh.svg);--h:34px;--w:80.7px"></span></li></ul></div>
-    </div>
-  </section>
-
-  <!-- Problem to solution -->
-  <section id="familiar" class="wrap section flow-c">
-    <h2 class="h2 reveal"><span class="ln">I had leads in four places.</span> <span class="ln">Now they're in one.</span></h2>
-    <div class="tp reveal" data-tabs>
-      <div class="tp-tabs" role="tablist" aria-label="What changes, step by step">
-        <button class="tp-tab is-on" role="tab" id="tp-0" aria-controls="tp-panel-0" aria-selected="true" type="button"><span class="bar" aria-hidden="true"><i></i></span><span class="tp-n">1</span>Stop hunting across your inbox and DMs</button>
-        <button class="tp-tab" role="tab" id="tp-1" aria-controls="tp-panel-1" aria-selected="false" type="button"><span class="bar" aria-hidden="true"><i></i></span><span class="tp-n">2</span>Start with the research done</button>
-        <button class="tp-tab" role="tab" id="tp-2" aria-controls="tp-panel-2" aria-selected="false" type="button"><span class="bar" aria-hidden="true"><i></i></span><span class="tp-n">3</span>Follow up before it goes quiet</button>
-        <button class="tp-tab" role="tab" id="tp-3" aria-controls="tp-panel-3" aria-selected="false" type="button"><span class="bar" aria-hidden="true"><i></i></span><span class="tp-n">4</span>Ask the friend who works there</button>
-      </div>
-      <div class="tp-stage">
-        <div class="scene is-on" role="tabpanel" id="tp-panel-0" aria-labelledby="tp-0">
-          <div class="scatter">
-            <div class="msg m1"><span class="src"><svg width="15" height="15"><use href="#lg-gmail"/></svg></span><span><b>Sam, recruiter</b>Quick chat this week?</span></div>
-            <div class="msg m2"><span class="src"><svg width="15" height="15"><use href="#lg-linkedin"/></svg></span><span><b>Mira Okafor</b>Loved your talk on meetups.</span></div>
-            <div class="msg m3"><span class="src"><svg width="13" height="13"><use href="#lg-x"/></svg></span><span><b>Jonas Tan</b>Posted: my team is hiring</span></div>
-            <div class="msg m4"><span class="src"><svg width="15" height="15"><use href="#lg-greenhouse"/></svg></span><span><b>Northwind careers</b>New role posted</span></div>
-          </div>
-          <div class="joined"><span class="co-tile co-n">N</span><span><b>Northwind Labs</b>4 messages, 3 people, 1 open role</span><svg width="16" height="16" stroke="currentColor" class="ok"><use href="#check"/></svg></div>
-          <p class="scene-cap">The recruiter wrote on email, the hiring manager is on LinkedIn, a teammate posted about it on X. kindahired links all of it to the role.</p>
-        </div>
-        <div class="scene" role="tabpanel" id="tp-panel-1" aria-labelledby="tp-1">
-          <div class="mini-card fitcard">
-            <div class="fit-top"><span class="co-tile co-n">N</span><span><b>Developer Community Lead</b><span class="muted">How well you fit</span></span></div>
-            <div class="meter"><span>Skills</span><i style="--w:88%"></i><em>Strong</em></div>
-            <div class="meter"><span>Experience</span><i style="--w:76%"></i><em>Good</em></div>
-            <div class="meter"><span>Location</span><i style="--w:100%"></i><em>Remote</em></div>
-            <ul class="readies">
-              <li><svg width="14" height="14" stroke="currentColor"><use href="#check"/></svg>Resume, from your own experience</li>
-              <li><svg width="14" height="14" stroke="currentColor"><use href="#check"/></svg>Cover note</li>
-              <li><svg width="14" height="14" stroke="currentColor"><use href="#check"/></svg>Who to message first</li>
-            </ul>
-          </div>
-          <p class="scene-cap">Who's likely hiring, how well you fit, and a resume and cover note made only from your own experience.</p>
-        </div>
-        <div class="scene" role="tabpanel" id="tp-panel-2" aria-labelledby="tp-2">
-          <div class="chat">
-            <div class="chat-head"><svg class="ping-icon" width="32" height="32"><use href="#app"/></svg><span><b>kindahired</b><span class="muted">in Telegram</span></span><svg class="chat-tg" width="18" height="18"><use href="#lg-telegram"/></svg></div>
-            <div class="bubble b1">Morning. Two things today.</div>
-            <div class="bubble b2">Reply to Priya at Lumen Health. She asked for times 3 days ago.</div>
-            <div class="bubble b3">Follow up with Sam. You talked 9 days ago, and nothing since.</div>
-            <div class="chat-btns b4"><span>Open the email</span><span>Remind me tomorrow</span></div>
-          </div>
-          <p class="scene-cap">A follow-up that's due or a reply you owe reaches you in Telegram, on the day it matters.</p>
-        </div>
-        <div class="scene" role="tabpanel" id="tp-panel-3" aria-labelledby="tp-3">
-          <div class="net">
-            <svg class="net-lines" viewBox="0 0 400 240" preserveAspectRatio="none"><path d="M70 120 C 140 120, 140 60, 200 60"/><path d="M230 60 C 290 60, 290 120, 330 120"/></svg>
-            <div class="node n-you"><span class="av av-you">You</span></div>
-            <div class="node n-jonas"><span class="av av-g">JT</span><small>Jonas Tan<br><span class="muted">Your old team</span></small></div>
-            <div class="node n-mira"><span class="av av-p">MO</span><small>Mira Okafor<br><span class="muted">Head of DevRel</span></small></div>
-            <div class="net-note"><b>Jonas works at Northwind.</b> Ask him for a referral before you apply. A note is ready.</div>
-          </div>
-          <p class="scene-cap">Before you apply cold, you see who you know at the company, with a note to them ready.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Look up a company: a quick, real look, then early access -->
-  <section id="look" class="wrap section look-c" aria-labelledby="look-h">
-    <div class="look-head">
-      <h2 class="h2 reveal" id="look-h">See what's waiting for you.</h2>
-      <p class="lede reveal">Type a company you'd love to work at, a job board, or paste a job link. We'll take a quick look right now.</p>
-    </div>
-
-    <div class="look reveal" data-look>
-      <form class="look-bar" role="search" action="#get" data-look-form>
-        <svg class="look-i" width="20" height="20" aria-hidden="true"><use href="#i-search"/></svg>
-        <label class="visually-hidden" for="look-q">Company, job board or job link</label>
-        <input id="look-q" name="q" type="text" autocomplete="off" spellcheck="false" maxlength="300" placeholder="A company, a job board, or paste a job link" required>
-        <button class="btn btn-primary btn-lg" type="submit">Look it up</button>
-      </form>
-      <div class="look-try" aria-label="Try one">
-        <span class="faint">Try</span>
-        <button type="button" data-try="MongoDB">MongoDB</button>
-        <button type="button" data-try="ElevenLabs">ElevenLabs</button>
-        <button type="button" data-try="Okta">Okta</button>
-        <button type="button" data-try="https://jobs.ashbyhq.com/temporal">jobs.ashbyhq.com/temporal</button>
-      </div>
-
-      <div class="look-out" aria-live="polite" data-look-out hidden></div>
     </div>
   </section>
 
@@ -294,213 +164,37 @@
     </div>
   </section>
 
-  <!-- What changes: bento -->
-  <section id="changes" class="wrap section">
-    <h2 class="h2 h2-wide reveal">What changes when it all comes together.</h2>
-    <div class="bento">
-      <article class="tile t-wide reveal">
-        <div class="tile-demo" aria-hidden="true">
-          <div class="timeline">
-            <div class="tl"><span class="src"><svg width="15" height="15"><use href="#lg-linkedin"/></svg></span><span>You saved the role</span><em>Mon</em></div>
-            <div class="tl"><span class="src"><svg width="13" height="13"><use href="#lg-x"/></svg></span><span>Mira posted her team is hiring</span><em>Tue</em></div>
-            <div class="tl"><span class="src"><svg width="15" height="15"><use href="#lg-gmail"/></svg></span><span>Sam, the recruiter, wrote to you</span><em>Wed</em></div>
-            <div class="tl"><span class="src"><svg width="15" height="15"><use href="#lg-greenhouse"/></svg></span><span>Greenhouse confirmed your application</span><em>Thu</em></div>
-          </div>
-        </div>
-        <h3>Everything about a role, in one place</h3>
-        <p>Emails, LinkedIn messages, X posts and job posts are linked to the company and the people behind it.</p>
-      </article>
-      <article class="tile reveal" style="--d:1">
-        <div class="tile-demo" aria-hidden="true">
-          <div class="ring-wrap">
-            <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="48" class="ring-track"/><circle cx="60" cy="60" r="48" class="ring-val"/></svg>
-            <span class="ring-num"><b>Strong</b><small>fit</small></span>
-          </div>
-          <span class="ready-chip"><svg width="12" height="12" stroke="currentColor"><use href="#check"/></svg>Resume and cover note ready</span>
-        </div>
-        <h3>The research is done before you sit down</h3>
-        <p>You start with context, not a blank page.</p>
-      </article>
-      <article class="tile reveal">
-        <div class="tile-demo" aria-hidden="true">
-          <div class="tg">
-            <div class="tg-msg"><svg class="ping-icon" width="32" height="32"><use href="#app"/></svg><span><b>kindahired</b>Jonas works at Parcel. Ask him before you apply.</span></div>
-            <span class="tg-time"><svg width="12" height="12"><use href="#lg-telegram"/></svg>Today, 7:02 am</span>
-          </div>
-        </div>
-        <h3>The next move, on the day it matters</h3>
-        <p>A follow-up that's due, a reply you owe, a friend at the company. You hear about it in Telegram.</p>
-      </article>
-      <article class="tile t-wide reveal" style="--d:1">
-        <div class="tile-demo" aria-hidden="true">
-          <div class="you-send">
-            <div class="draft">
-              <span class="draft-to">To: Mira Okafor</span>
-              <p>Hi Mira, we talked about community events in October. I saw your team is hiring for a Developer Community Lead…</p>
-              <span class="send-btn"><svg width="14" height="14"><use href="#i-send"/></svg>Send</span>
-            </div>
-            <div class="switches">
-              <span class="sw"><span>Apply for me</span><i></i></span>
-              <span class="sw"><span>Send for me</span><i></i></span>
-            </div>
-          </div>
-        </div>
-        <h3>You still make every move</h3>
-        <p>It never applies or sends a message for you. It gets you ready fast, so your name reaches the hiring team early.</p>
-      </article>
-    </div>
-  </section>
-
-  <!-- How the context becomes a move -->
-  <section id="who" class="wrap section tools">
-    <div class="tools-head">
-      <div>
-        <h2 class="h2 reveal">You already have the tools.</h2>
-      </div>
-      <div class="tools-copy">
-        <p class="lede reveal">You're on LinkedIn and X. You probably use AI for work every day. But none of it is working on your own job search. kindahired puts your network and your AI on the one thing that matters right now: landing your next role.</p>
-        <div class="row reveal"><a class="btn btn-primary" href="#get">Get early access</a><a class="btn btn-outline" href="how-it-works.html">How it works<svg width="14" height="14" aria-hidden="true"><use href="#i-chev-r"/></svg></a></div>
-      </div>
-    </div>
-
-    <div class="pipe reveal" aria-label="Messages from Gmail, LinkedIn, X and job boards are combined into one picture of each role. Your AI reads that picture and turns it into the next moves that land the role.">
-      <div class="pipe-col">
-        <span class="pipe-k">1 · Every platform</span>
-        <div class="pipe-card"><ul class="pipe-logos" aria-hidden="true">
-          <li><svg width="20" height="20"><use href="#lg-gmail"/></svg></li>
-          <li><svg width="20" height="20"><use href="#lg-linkedin"/></svg></li>
-          <li><svg width="17" height="17"><use href="#lg-x"/></svg></li>
-          <li><svg width="20" height="20"><use href="#lg-greenhouse"/></svg></li>
-          <li><svg width="20" height="20"><use href="#lg-wellfound"/></svg></li>
-          <li><svg width="20" height="20"><use href="#lg-indeed"/></svg></li>
-        </ul></div>
-        <p>Messages, posts, saved roles and job pages</p>
-      </div>
-      <svg class="pipe-arrow" viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h56M50 1l6 5-6 5"/></svg>
-      <div class="pipe-col">
-        <span class="pipe-k">2 · One context</span>
-        <div class="ctx" aria-hidden="true">
-          <div class="ctx-top"><span class="co-tile co-n">N</span><b>Northwind Labs</b></div>
-          <span class="chip-c">Open role: Community Lead</span>
-          <span class="chip-c">Mira, Head of DevRel · talked in Oct</span>
-          <span class="chip-c">Jonas, old teammate · works there</span>
-          <span class="chip-c">Your fit: strong</span>
-        </div>
-        <p>Every role, with the people and history behind it</p>
-      </div>
-      <svg class="pipe-arrow" viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h56M50 1l6 5-6 5"/></svg>
-      <div class="pipe-col">
-        <span class="pipe-k">3 · Your AI works it out</span>
-        <div class="brain" aria-hidden="true">
-          <svg width="30" height="30"><use href="#lg-claude"/></svg>
-          <span class="think"><i></i><i></i><i></i></span>
-          <small>Who matters, what's urgent and what to say</small>
-        </div>
-        <p>Runs on your own Claude plan</p>
-      </div>
-      <svg class="pipe-arrow" viewBox="0 0 60 12" aria-hidden="true"><path d="M0 6h56M50 1l6 5-6 5"/></svg>
-      <div class="pipe-col">
-        <span class="pipe-k">4 · Your next moves</span>
-        <ol class="moves" aria-hidden="true">
-          <li><span>1</span>Message Mira today</li>
-          <li><span>2</span>Ask Jonas for a referral</li>
-          <li><span>3</span>Apply with the ready resume</li>
-        </ol>
-        <p>In Telegram and on your dashboard</p>
-      </div>
-    </div>
-
-    <ul class="fit-row">
-      <li class="reveal"><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>You have a presence on LinkedIn or X, and people you could reach out to.</span></li>
-      <li class="reveal" style="--d:1"><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>You already use AI tools like Claude for your work.</span></li>
-      <li class="reveal" style="--d:2"><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>You're juggling more leads, chats and follow-ups than you can keep in your head.</span></li>
-      <li class="reveal" style="--d:3"><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>You'd rather reach a person on the team than be one more application in the pile.</span></li>
-    </ul>
-  </section>
-
-  <!-- What you need -->
-  <section id="need" class="wrap section need-c" aria-labelledby="need-h">
-    <div class="need-head reveal">
-      <h2 class="h2" id="need-h">What you need, and what it never does.</h2>
-      <p class="lede">No surprises after you sign up. This is the whole list.</p>
-    </div>
-    <div class="need-grid">
-      <div class="card need-card reveal">
-        <h3>You need</h3>
-        <ul class="need-list">
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-laptop"/></svg></span><span><b>A computer for the app</b><small>Mac, Windows or Linux. The work happens there, so new roles are prepared while it's on.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#lg-claude"/></svg></span><span><b>An AI plan you already have</b><small>A Claude plan by default, or a ChatGPT plan. No plan? Pay as you go through OpenRouter.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#lg-gmail"/></svg></span><span><b>Gmail, read-only</b><small>It reads job mail and your calendar. It can't send, delete or change anything.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#lg-telegram"/></svg></span><span><b>Telegram or the Android app</b><small>Where new roles and reminders reach you. Everyone in early access gets the Android app.</small></span></li>
-        </ul>
-        <h4 class="need-sub">Optional</h4>
-        <ul class="need-list">
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#lg-linkedin"/></svg></span><span><b>LinkedIn</b><small>Read through your own signed-in browser: job conversations, saved jobs and who you know.</small></span></li>
-          <li><span class="need-ic"><svg width="16" height="16" aria-hidden="true"><use href="#lg-x"/></svg></span><span><b>X, paid per use</b><small>Your own X developer key. X charges per post read, about half a cent, under a monthly cap you set.</small></span></li>
-        </ul>
-      </div>
-      <div class="card need-card need-never reveal" style="--d:1">
-        <h3>It never</h3>
-        <ul class="need-list">
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg></span><span><b>Applies for you</b><small>It gets the application ready. You submit it.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg></span><span><b>Sends a message or follows up</b><small>It drafts the note. Every send is your tap.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg></span><span><b>Opens messages that aren't about work</b><small>Mail and LinkedIn chats unrelated to your search are skipped and never stored.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg></span><span><b>Posts, likes or follows on X</b><small>It only reads hiring posts.</small></span></li>
-          <li><span class="need-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-lock"/></svg></span><span><b>Sells your data or tracks you</b><small>No ads and no analytics, on this site or in the app.</small></span></li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- Get it -->
-  <section id="get" class="wrap section get-c">
-    <h2 class="h2 reveal">It's free. Pick how you want to run it.</h2>
-    <div class="get-grid">
-      <form class="card get-card reveal" id="ask" novalidate>
-        <h3>Early access</h3>
-        <p class="muted">We run the hard part for you. You install one app, sign in, and you're set. Ask for a spot and you'll get an email when you're in.</p>
-        <p class="live-row" data-live="get" aria-live="polite" hidden></p>
-        <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>
-        <label class="field"><span>LinkedIn profile</span><input type="text" inputmode="url" spellcheck="false" autocapitalize="off" name="linkedin" required autocomplete="url" placeholder="linkedin.com/in/your-name"></label>
-        <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
-        <button class="btn btn-primary btn-lg" type="submit">Join the waitlist</button>
-        <p class="form-note" role="status" aria-live="polite"></p>
-        <details class="already">
-          <summary>Already in? Get the app<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary>
-          <div class="row" style="margin-top:12px">
-            <a class="btn btn-outline" id="dl-main" href="https://github.com/kindavishal/kindahired/releases/latest">Download the app</a>
-            <a class="btn btn-ghost" href="how-it-works.html#setup">Setup steps</a>
-          </div>
-          <p class="muted small" id="dl-other" style="margin-top:8px"></p>
-        </details>
-      </form>
-      <div class="card get-card reveal" id="run-it" style="--d:1">
-        <h3>Run it yourself</h3>
-        <p class="muted">The code is public. Fork it and run it on your own computer, with your own accounts. Setup takes about 20 minutes, and everything stays with you.</p>
-        <div class="term" aria-hidden="true"><span class="faint">$</span> git clone github.com/kindavishal/kindahired<span class="caret"></span></div>
-        <ul class="fit-list tight">
-          <li><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>Your own copy, nothing shared with us</span></li>
-          <li><svg width="18" height="18" aria-hidden="true"><use href="#check"/></svg><span>Change anything you like</span></li>
-        </ul>
-        <div class="row">
-          <a class="btn btn-primary btn-lg" href="https://github.com/kindavishal/kindahired#run-your-own-copy">Open the setup guide</a>
-          <a class="btn btn-ghost btn-lg" href="https://github.com/kindavishal/kindahired">See the code</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- FAQ -->
+  <!-- Questions -->
   <section id="faq" class="wrap section faq-c">
     <div class="faq-side reveal">
       <h2 class="h2">Questions</h2>
+      <p class="muted">The details are on <a href="how-it-works.html">How it works</a>.</p>
     </div>
     <div class="faq-list reveal">
-      <details open><summary>Does it apply or send messages for me?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>No. It gets everything ready: who to message, what to say, your resume and cover note. What goes out, and when, is always your call.</p></div></details>
+      <details open><summary>How does it work?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>In the app you connect Gmail, LinkedIn and, if you like, X. kindahired links every message to the role and the people behind it, watches the companies you pick, and gets your resume, cover note and messages ready. You send them. <a href="how-it-works.html">See how it works</a>.</p></div></details>
+      <details><summary>Does it apply or send messages for me?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>No. It gets everything ready: who to message, what to say, your resume and cover note. What goes out, and when, is always your call.</p></div></details>
+      <details><summary>What do I need?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>A computer for the app, an AI plan you already have (Claude or ChatGPT), a Gmail account, and Telegram or the Android app on your phone. LinkedIn and X are optional. <a href="how-it-works.html#need">See the full list</a>.</p></div></details>
+      <details><summary>Who gets access, and how fast?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>A person reads every request and approves it by hand, quickly while seats are open. Everyone in early access gets the desktop app and the Android app. Don't want to wait? <a href="#own">Run it yourself</a> today.</p></div></details>
+      <details><summary>What happens to my data?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>The form keeps your email, your LinkedIn link and the role you typed, for your request. In the app, it reads your Gmail and calendar without being able to send anything, and skips messages that aren't about work. Nothing is sold, and there are no ads or analytics. <a href="how-it-works.html#privacy">See exactly where your data goes</a>.</p></div></details>
       <details><summary>Is it really free?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>Yes, both ways. The AI work runs on your own AI plan, so there's nothing for us to charge you for. X is the one optional extra that costs money, and X charges you for it, not us.</p></div></details>
-      <details><summary>What do I need?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>A computer for the app, an AI plan, a Gmail account, and Telegram or the Android app on your phone. LinkedIn and X are optional. <a href="#need">See the full list</a>.</p></div></details>
-      <details><summary>What happens to my data?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>It reads your Gmail and calendar without being able to send anything, and it skips messages that aren't about work. Nothing is sold, and there are no ads. <a href="how-it-works.html#privacy">See exactly where your data goes</a>.</p></div></details>
-      <details><summary>Why "kindahired"?<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="ans"><p>Because it won't promise you the job. It gets you ready, keeps you on time, and leaves the last step to you.</p></div></details>
+    </div>
+  </section>
+
+  <!-- Make it your own -->
+  <section id="own" class="wrap section own-c">
+    <div class="card own-card reveal">
+      <div class="own-copy">
+        <h2 class="h3-lg">Make it your own</h2>
+        <p class="muted">kindahired is open source. Fork it and run it on your own computer with your own accounts. No approval needed, setup takes about 20 minutes, and everything stays with you.</p>
+        <div class="row">
+          <a class="btn btn-primary" href="https://github.com/kindavishal/kindahired#run-your-own-copy">Open the setup guide</a>
+          <a class="btn btn-ghost" href="https://github.com/kindavishal/kindahired"><svg width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>See the code</a>
+        </div>
+      </div>
+      <div class="own-side">
+        <div class="term" aria-hidden="true"><span class="faint">$</span> git clone github.com/kindavishal/kindahired<span class="caret"></span></div>
+        <p class="muted small">Already in early access? <a id="dl-main" href="https://github.com/kindavishal/kindahired/releases/latest">Download the app</a>. <span id="dl-other"></span></p>
+      </div>
     </div>
   </section>
 
@@ -511,8 +205,8 @@
       <h2 class="display-sm reveal">Your next job might be one message away.</h2>
       <p class="reveal">Don't let it sit in your inbox.</p>
       <div class="row reveal" style="justify-content:center">
-        <a class="btn btn-light btn-xl" href="#get">Get early access</a>
-        <a class="btn btn-dark-outline btn-xl" href="#run-it">Run it yourself</a>
+        <a class="btn btn-light btn-xl" href="#flow">Get early access</a>
+        <a class="btn btn-dark-outline btn-xl" href="#own">Run it yourself</a>
       </div>
     </div>
     <footer class="wrap footer-c">
@@ -522,7 +216,7 @@
           <p>Your next job is already in your network. Free and open source.</p>
           <a class="f-gh" href="https://github.com/kindavishal/kindahired"><svg width="16" height="16" aria-hidden="true"><use href="#i-github"/></svg>Star on GitHub</a>
         </div>
-        <nav aria-label="Product"><b>Product</b><a href="how-it-works.html">How it works</a><a href="#get">Early access</a><a href="#run-it">Run it yourself</a></nav>
+        <nav aria-label="Product"><b>Product</b><a href="how-it-works.html">How it works</a><a href="what-changes.html">What changes</a><a href="#flow">Early access</a><a href="#own">Run it yourself</a></nav>
         <nav aria-label="Open source"><b>Open source</b><a href="https://github.com/kindavishal/kindahired">Code</a><a href="https://github.com/kindavishal/kindahired#run-your-own-copy">Setup guide</a><a href="https://github.com/kindavishal/kindahired/releases/latest">Releases</a></nav>
         <nav aria-label="Trust"><b>Trust</b><a href="how-it-works.html#privacy">Where your data goes</a><a href="privacy.html">Privacy policy</a></nav>
       </div>
@@ -533,6 +227,6 @@
 <script src="get.js" defer></script>
 <script src="site.js" defer></script>
 <script src="home.js" defer></script>
-<script src="look.js" defer></script>
+<script src="flow.js" defer></script>
 </body>
 </html>
