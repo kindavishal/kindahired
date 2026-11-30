@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OPENROUTER_FREE } from "./free-models.ts";
 import { logEvent } from "../db/index.ts";
 import { PlanUnavailableError } from "./errors.ts";
 import { strictSchema, type Provider } from "./provider.ts";
@@ -17,7 +18,7 @@ const list = (v: string | undefined, fallback: string) =>
 // set by the setup page from OpenRouter's own key check), so its defaults are free models too.
 const freeOnly = () => process.env.OPENROUTER_FREE_ONLY === "1";
 // openrouter/free picks any free model that is up, for when both Gemma models are busy.
-const FREE = "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,openrouter/free";
+const FREE = OPENROUTER_FREE;
 
 /** The model list for quick steps: the first is the primary, the rest are backups. */
 export const openrouterQuickModels = () =>

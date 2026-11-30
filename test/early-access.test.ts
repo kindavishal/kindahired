@@ -75,7 +75,9 @@ let dir = "";
 let router: Router;
 let base = "";
 let provisioned: string[] = [];
-const sentMail: { to: string; subject: string; text: string }[] = [];
+const sentMail: { to: string; subject: string; text: string; replyTo?: string; headers?: Record<string, string> }[] = [];
+const stoppedEmails = new Set<string>();
+const aiAsked: string[] = [];
 const LANDING = "https://landing.example";
 const GW = "gw-secret";
 
@@ -114,9 +116,12 @@ beforeEach(async () => {
   sentMail.length = 0;
   router = await startRouter({
     sendMail: async (m) => { sentMail.push(m); },
+    stopped: () => new Set(stoppedEmails), pause: async () => {},
+    aiFetch: (async (_url: string | URL, init?: RequestInit) => { aiAsked.push(String(init?.body ?? "")); return new Response(JSON.stringify({ model: "x:free", choices: [{ message: { content: '{"title": "P2 needs a hand", "text": "", "people": ["P2"]}' } }] }), { status: 200 }); }) as typeof fetch,
     port: 0, hubDir: dir, botToken: "REAL", webhookSecret: "wh", telegramBase: fakeBase, botUsername: "b", log: () => {}, deps,
-    env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING },
-    engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : null),
+    env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING, OPENROUTER_API_KEY: "test-key" },
+    engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : p.id === "cy" ? { lastSeen: null, queued: 0 } : null),
+    automation: false,
   });
   base = `http://127.0.0.1:${router.port}`;
 });
@@ -216,12 +221,21 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const h = (email: string, extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": email, "x-forwarded-host": "hub.example", ...extra });
   assert.equal((await fetch(`${base}/admin`, { headers: { "x-kindahired-email": "boss@example.com" } })).status, 403);
   assert.equal((await fetch(`${base}/admin`, { headers: h("ana@example.com") })).status, 403);
-  const page = await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text();
-  assert.match(page, /Early access · 1 waiting/);
-  assert.match(page, /new@example\.com/);
-  assert.match(page, /Online<span class="sub">seen just now/);
-  assert.match(page, /Engine not answering/);
-  assert.match(page, /isn&#39;t answering/);
+  const view = async (path: string) => (await fetch(`${base}${path}`, { headers: h("boss@example.com") })).text();
+  const access = await view("/admin/access");
+  assert.match(access, /Early access · 1 waiting/);
+  assert.match(access, /new@example\.com/);
+  const people = await view("/admin/people");
+  assert.match(people, /Online<\/span><span class="sub">seen just now/);
+  assert.match(people, /Engine not answering/);
+  const today = await view("/admin");
+  assert.match(today, /Decide on new@example\.com/);
+  assert.match(today, /isn&#39;t answering/);
+  assert.equal((await fetch(`${base}/admin/nope`, { headers: h("boss@example.com") })).status, 404);
+  const found = await (await fetch(`${base}/admin/search.json?q=ana`, { headers: h("boss@example.com") })).json() as { html: string };
+  assert.match(found.html, /href="\/admin\/people\/ana"/);
+  assert.equal((await fetch(`${base}/admin/search.json?q=ana`, { headers: h("ana@example.com") })).status, 403);
+  assert.match(await view("/admin/search?q=how%20many%20people"), /2 people are on the hub/);
   const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h("boss@example.com") })).json() as { totals: { pending: number; people: number } };
   assert.equal(insights.totals.pending, 1);
   assert.equal(insights.totals.people, 2);
@@ -231,7 +245,42 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const ok = await decline("https://hub.example");
   assert.equal(ok.status, 303);
   assert.match(decodeURIComponent(ok.headers.get("location")!), /Declined new@example\.com/);
-  assert.match(await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text(), /Early access · 0 waiting/);
+  assert.match(await (await fetch(`${base}/admin/access`, { headers: h("boss@example.com") })).text(), /Early access · 0 waiting/);
+});
+
+test("/admin Today: set an item aside, bring it back, mark it handled", async () => {
+  await ask({ email: "later@example.com", linkedin: "linkedin.com/in/later" });
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const page0 = async () => (await fetch(`${base}/admin`, { headers: h() })).text();
+  // The queue only; set-aside items are listed after it.
+  const today = async () => (await page0()).split("Set aside ·")[0];
+  const set = (body: Record<string, string>, origin = "https://hub.example", referer = "https://hub.example/admin/people") =>
+    fetch(`${base}/admin/today/snooze`, { method: "POST", redirect: "manual", headers: h({ origin, referer, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(body).toString() });
+  assert.match(await today(), /Decide on later@example\.com/);
+  const id = /Decide on later@example\.com[\s\S]*?name="key" value="request:(\d+)"/.exec(await today())![1];
+
+  assert.equal((await set({ key: `request:${id}`, for: "1d" }, "https://evil.example")).status, 403);
+  const r = await set({ key: `request:${id}`, for: "1d" });
+  assert.equal(r.status, 303);
+  // Back to the view the button was on.
+  assert.match(r.headers.get("location")!, /^\/admin\/people\?flash=/);
+  assert.match(decodeURIComponent(r.headers.get("location")!), /Set aside until/);
+  let page = await today();
+  assert.doesNotMatch(page, /Decide on later@example\.com/);
+  assert.match(await page0(), /Set aside · \d+<\/h2>[\s\S]*Decide on later@example\.com/);
+
+  await set({ key: `request:${id}`, for: "undo", next: "/admin" });
+  assert.match(await today(), /Decide on later@example\.com/);
+
+  // Handled stays hidden while the reasons are the same, and comes back when they change.
+  page = await today();
+  const text = new RegExp(`name="key" value="request:${id}"><input type="hidden" name="text" value="([^"]*)"`).exec(page)![1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
+  await set({ key: `request:${id}`, for: "done", text });
+  assert.doesNotMatch(await today(), /Decide on later@example\.com/);
+  await set({ key: `request:${id}`, for: "done", text: "something else" });
+  assert.match(await today(), /Decide on later@example\.com/);
+
+  assert.match(decodeURIComponent((await set({ key: "<script>", for: "1d" })).headers.get("location")!), /isn't there any more/);
 });
 
 test("a step that failed shows on /admin with a retry", async () => {
@@ -256,7 +305,7 @@ test("declining emails them once; Waiting for room on /admin lets them in with a
   await post("decline");
   assert.equal(sentMail.length, 1);
 
-  const page = await (await fetch(`${base}/admin`, { headers: h })).text();
+  const page = await (await fetch(`${base}/admin/access`, { headers: h })).text();
   assert.match(page, /Waiting for room · 1/);
   assert.match(page, /seats free/);
   assert.match(page, /Let in/);
@@ -267,14 +316,140 @@ test("declining emails them once; Waiting for room on /admin lets them in with a
   const letIn = await post("approve");
   assert.match(decodeURIComponent(letIn.headers.get("location")!), /Let in new@example\.com/);
   assert.deepEqual(provisioned, ["add new", "engine new", "invite new@example.com after wait"]);
-  assert.doesNotMatch(await (await fetch(`${base}/admin`, { headers: h })).text(), /Waiting for room/);
+  assert.doesNotMatch(await (await fetch(`${base}/admin/access`, { headers: h })).text(), /Waiting for room/);
 });
 
 test("Waiting for room says when no seats are free, and flags free seats as needing attention", async () => {
   const { adminPage, adminInsights } = await import("../src/hub/admin-page.ts");
   const declined = { id: 4, email: "w@example.com", linkedin: "https://www.linkedin.com/in/w", created_at: 0, status: "declined" as const, decided_at: 0, person: null, steps: null, telegram_message: null, verified: 0 };
-  assert.match(adminPage({ requests: [declined], people: [], seatsLeft: 0 }), /no seats free/);
+  assert.match(adminPage({ requests: [declined], people: [], seatsLeft: 0, view: "access" }), /no seats free/);
   const ins = adminInsights({ requests: [declined], people: [], seatsLeft: 3 });
   assert.ok(ins.attention.some((a) => /waiting for room/.test(a.who) && /3 seats are free/.test(a.text)));
   assert.ok(!adminInsights({ requests: [declined], people: [], seatsLeft: 0 }).attention.some((a) => /waiting for room/.test(a.who)));
+});
+
+test("/admin person page: write by email or Telegram, logged once, and keep a note", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const page = async (q = "") => (await fetch(`${base}/admin/people/ana${q}`, { headers: h() })).text();
+  const post = (path: string, body: Record<string, string>, origin = "https://hub.example") =>
+    fetch(`${base}/admin/people/ana/${path}`, { method: "POST", redirect: "manual", headers: h({ origin, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(body).toString() });
+  const flash = (r: Response) => decodeURIComponent(r.headers.get("location")!);
+
+  let html = await page("?note=no-app");
+  assert.match(html, /<h1>ana@example\.com<\/h1>/);
+  assert.match(html, /value="Your kindahired desktop app"/);
+  assert.match(html, /Sent to them <span class="muted">nothing yet/);
+  assert.match(await (await fetch(`${base}/admin/people/nobody`, { headers: h() })).text(), /Nobody on the hub has that id/);
+
+  assert.equal((await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?" }, "https://evil.example")).status, 403);
+  assert.equal(sentMail.length, 0);
+  const r = await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?", template: "blank" });
+  assert.equal(r.status, 303);
+  assert.match(flash(r), /^\/admin\/people\/ana\?flash=Emailed ana@example\.com/);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "ana@example.com");
+  assert.equal(sentMail[0].subject, "Hello");
+  assert.match(sentMail[0].text, /How is it going\?/);
+  // A double click doesn't send it twice.
+  assert.match(flash(await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?" })), /wasn't sent again/);
+  assert.equal(sentMail.length, 1);
+  assert.match(flash(await post("message", { channel: "email", subject: "", body: "Hi,\n\nNo subject" })), /Add a subject/);
+  assert.match(flash(await post("message", { channel: "email", subject: "x", body: "Hi," })), /Write a message first/);
+
+  calls.length = 0;
+  assert.match(flash(await post("message", { channel: "telegram", body: "Quick check: all good?" })), /Sent on Telegram/);
+  const tg = calls.find((c) => c.method === "sendMessage")!;
+  assert.equal(tg.body.chat_id, 111);
+  assert.equal(tg.body.text, "Quick check: all good?");
+
+  html = await page();
+  assert.match(html, /Sent to them <span class="muted">2/);
+  assert.match(html, /You wrote to them/);
+
+  assert.match(flash(await post("note", { text: "Travels a lot." })), /Note saved/);
+  assert.match(await page(), /Travels a lot\./);
+});
+
+test("/admin messages: write to a group, each filled in, with a stop link; stopped and unknown people skipped", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const send = (form: [string, string][], origin = "https://hub.example") =>
+    fetch(`${base}/admin/messages/send`, { method: "POST", redirect: "manual", headers: h({ origin, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(form).toString() });
+  const flash = (r: Response) => decodeURIComponent(r.headers.get("location")!);
+
+  const compose = await (await fetch(`${base}/admin/messages/new?ids=ana&ids=boss&ids=ghost&note=no-telegram`, { headers: h() })).text();
+  assert.match(compose, /Write to 2 people/);
+  assert.match(compose, /value="Get kindahired nudges on Telegram"/);
+  assert.match(await (await fetch(`${base}/admin/messages`, { headers: h() })).text(), /Write to a group/);
+
+  const form: [string, string][] = [["groups", "1"], ["template_0", "blank"], ["subject_0", "Hello"], ["body_0", "Hi,\n\nThis went to {email}."], ["to_0", "ana"], ["to_0", "boss"], ["to_0", "ghost"]];
+  assert.equal((await send(form, "https://evil.example")).status, 403);
+  stoppedEmails.add("boss@example.com");
+  sentMail.length = 0;
+  const r = await send(form);
+  assert.match(flash(r), /^\/admin\/messages\?flash=Sent 1 email\. Skipped 1/);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "ana@example.com");
+  assert.match(sentMail[0].text, /This went to ana@example\.com\./);
+  assert.equal(sentMail[0].replyTo, "hired@kindavishal.dev");
+  assert.match(sentMail[0].text, /Don't want emails like this\? https:\/\/.+\/emails\/stop\?e=ana%40example\.com&t=/);
+  assert.ok(sentMail[0].headers?.["List-Unsubscribe"]);
+  assert.match(await (await fetch(`${base}/admin/messages`, { headers: h() })).text(), /This went to|Hello/);
+  // The same note again a moment later is a double click, not a second email.
+  assert.match(flash(await send(form)), /Nothing sent/);
+  assert.equal(sentMail.length, 1);
+  stoppedEmails.clear();
+});
+
+test("/admin automatic nudges: sent on their own in sending hours, once; paused or late sends nothing", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", origin: "https://hub.example", "content-type": "application/x-www-form-urlencoded", ...extra });
+  await ask({ email: "cy@example.com", linkedin: "linkedin.com/in/cy" });
+  const page = await (await fetch(`${base}/admin/access`, { headers: h() })).text();
+  const id = /\/admin\/requests\/(\d+)\/approve[\s\S]*?/.exec(page.slice(page.indexOf("cy@example.com")))![1];
+  await fetch(`${base}/admin/requests/${id}/approve`, { method: "POST", redirect: "manual", headers: h() });
+  const approvedAt = Date.now();
+  savePeople([person("boss", "boss@example.com", 900), person("ana", "ana@example.com", 111), person("cy", "cy@example.com", null)], dir);
+  // 11:00 and 22:00 India time, two days after they got in.
+  const day2 = Math.floor((approvedAt + 2 * 86_400_000 + 5.5 * 3_600_000) / 86_400_000) * 86_400_000 - 5.5 * 3_600_000;
+  sentMail.length = 0;
+
+  assert.deepEqual(await router.automate(day2 + 22 * 3_600_000), ["outside sending hours"]);
+  assert.equal(sentMail.length, 0);
+  const out = await router.automate(day2 + 11 * 3_600_000);
+  assert.deepEqual(out, ["setup-app-1 to cy: sent"]);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "cy@example.com");
+  assert.equal(sentMail[0].subject, "Getting you set up");
+  assert.match(sentMail[0].text, /Don't want emails like this\?/);
+  // Once: the next run that day has nothing to send.
+  assert.deepEqual(await router.automate(day2 + 12 * 3_600_000), []);
+  const messages = await (await fetch(`${base}/admin/messages`, { headers: h() })).text();
+  assert.match(messages, /sent automatically/);
+  assert.match(messages, /<span class="auto-on">On\.<\/span>/);
+
+  // Paused: nothing, even when the second nudge is due.
+  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=pause-nudges" });
+  assert.deepEqual(await router.automate(day2 + 3 * 86_400_000 + 11 * 3_600_000), ["paused"]);
+  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=resume-nudges" });
+  assert.deepEqual(await router.automate(day2 + 3 * 86_400_000 + 11 * 3_600_000), ["setup-app-2 to cy: sent"]);
+
+  // Everyone's activity has its own page; there's nothing to start or stop.
+  const act = await (await fetch(`${base}/admin/activity`, { headers: h() })).text();
+  assert.match(act, /<h1>Activity<\/h1>/);
+  assert.equal((await fetch(`${base}/admin/challenge`, { headers: h() })).status, 404);
+});
+
+test("/admin ask: a question search can't answer goes to a free model, without anyone's email", async () => {
+  const h = { "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example" };
+  aiAsked.length = 0;
+  const found = await (await fetch(`${base}/admin/search.json?q=${encodeURIComponent("what should I focus on this week?")}`, { headers: h })).json() as { html: string };
+  assert.match(found.html, /data-ask=/);
+  assert.equal(aiAsked.length, 0);
+  const asked = await (await fetch(`${base}/admin/ask.json?q=${encodeURIComponent("what should I focus on this week?")}`, { headers: h })).json() as { html: string };
+  assert.match(asked.html, /AI answer · x:free/);
+  assert.match(asked.html, /ana@example\.com needs a hand/);
+  assert.equal(aiAsked.length, 1);
+  assert.doesNotMatch(aiAsked[0], /@example\.com/);
+  assert.equal((await fetch(`${base}/admin/ask.json?q=hi`, { headers: { ...h, "x-kindahired-email": "ana@example.com" } })).status, 403);
+  const page = await (await fetch(`${base}/admin/search?q=${encodeURIComponent("what else should I know today?")}&ai=1`, { headers: h })).text();
+  assert.match(page, /AI answer · x:free/);
 });
