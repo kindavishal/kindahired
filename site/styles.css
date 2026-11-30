@@ -247,7 +247,22 @@ details p { margin-top: 10px; color: var(--ink-2); }
 .form-note:empty { display: none; }
 .form-note.bad { color: var(--danger); }
 .get-done { display: flex; flex-direction: column; gap: 8px; }
-.get-done p { font-size: 15px; line-height: 22px; }
+.get-done { gap: 14px; }
+.done-h { display: flex; align-items: center; gap: 10px; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.done-h svg, .done-ok svg { stroke: var(--ok); flex: none; }
+.done-sub { font-size: 15px; line-height: 22px; color: var(--ink-2); }
+.done-k { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.done-li { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.done-li .done-k { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; color: var(--ink); }
+.done-li-row { display: flex; gap: 8px; }
+.done-li-row input { flex: 1; min-width: 0; font: inherit; font-size: 15px; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.done-li-row .btn { height: 40px; }
+.done-ok { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
+.done-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.done-steps li { counter-increment: s; position: relative; padding-left: 36px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; line-height: 21px; color: var(--ink-2); }
+.done-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.done-steps b { color: var(--ink); font-size: 15px; font-weight: 600; }
+.done-steps .btn { margin-top: 6px; }
 .setup-tight { margin: 0; grid-template-columns: 1fr; gap: 16px; }
 .btn-ghost { background: transparent; color: var(--ink); }
 .btn-ghost:hover { background: var(--surface-2); }

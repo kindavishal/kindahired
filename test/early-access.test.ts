@@ -12,11 +12,10 @@ import { inviteMail } from "../src/hub/emails.ts";
 import { provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
 
-test("the form: an email and a LinkedIn profile link, cleaned up", () => {
+test("the form: an email, and a LinkedIn profile link if given, cleaned up", () => {
   assert.deepEqual(validateRequest(" Asha@Example.com ", "linkedin.com/in/asha-rao/?trk=x"), { email: "asha@example.com", linkedin: "https://www.linkedin.com/in/asha-rao" });
   assert.deepEqual(validateRequest("a@b.co", "https://in.linkedin.com/in/asha"), { email: "a@b.co", linkedin: "https://www.linkedin.com/in/asha" });
   assert.ok("error" in validateRequest("not an email", "linkedin.com/in/a"));
-  assert.ok("error" in validateRequest("a@b.co", ""));
   assert.ok("error" in validateRequest("a@b.co", "https://linkedin.com/company/acme"));
   assert.ok("error" in validateRequest("a@b.co", "https://evil.example/in/asha"));
 });
@@ -143,6 +142,31 @@ test("a request is stored once and the operator gets Approve and Decline in Tele
   assert.equal((await ask({ email: "NEW@example.com", linkedin: "linkedin.com/in/new" })).status, 200);
   await settle();
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 1);
+});
+
+test("an email alone is a request, and a later ask fills in its LinkedIn link once", async () => {
+  assert.deepEqual(validateRequest("solo@example.com", ""), { email: "solo@example.com", linkedin: "" });
+  const before = calls.filter((c) => c.method === "sendMessage").length;
+  assert.equal((await ask({ email: "solo@example.com" }, "5.6.7.8")).status, 200);
+  await settle();
+  const sent = calls.filter((c) => c.method === "sendMessage");
+  assert.equal(sent.length, before + 1);
+  assert.match(sent.at(-1)!.body.text, /No LinkedIn yet/);
+  assert.equal((await ask({ email: "solo@example.com", linkedin: "linkedin.com/in/solo" }, "5.6.7.8")).status, 200);
+  await settle();
+  assert.equal(calls.filter((c) => c.method === "sendMessage").length, before + 1);
+  const edit = calls.filter((c) => c.method === "editMessageText").at(-1);
+  assert.match(edit?.body.text ?? "", /linkedin\.com\/in\/solo/);
+  assert.equal(edit?.body.reply_markup.inline_keyboard[0].length, 2);
+});
+
+test("a LinkedIn link already on a request is never replaced", () => {
+  const db = new DatabaseSync(":memory:");
+  initRequests(db);
+  addRequest(db, { email: "a@example.com", linkedin: "https://www.linkedin.com/in/first", ip: "a" });
+  const again = addRequest(db, { email: "a@example.com", linkedin: "https://www.linkedin.com/in/second", ip: "a" });
+  assert.ok(!("error" in again) && !again.filled && again.request.linkedin === "https://www.linkedin.com/in/first");
+  db.close();
 });
 
 test("the waitlist counts only requests still waiting for a decision", () => {

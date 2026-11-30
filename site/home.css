@@ -67,6 +67,15 @@
 .hero-lede { margin-top: 28px; max-width: 620px; font-size: 18px; line-height: 28px; color: var(--ink-2); text-wrap: pretty; }
 .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
 .hero-fine { margin-top: 20px; font-size: 13px; color: var(--ink-3); }
+.hero-c .hero-look { width: 100%; max-width: 720px; margin: 36px auto 0; text-align: left; }
+.hero-look .look-out { width: min(1040px, calc(100vw - 48px)); margin-inline: calc((min(1040px, calc(100vw - 48px)) - 100%) / -2); }
+.hero-look + .hero-cta { margin-top: 28px; align-items: center; }
+.text-link { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--ink-2); text-decoration: none; padding: 8px 4px; transition: color 150ms var(--ease); }
+.text-link:hover { color: var(--ink); }
+.text-link svg { transition: transform 200ms var(--ease); }
+.text-link:hover svg { transform: translateX(2px); }
+.text-link-dark { color: #a3a3a3; }
+.text-link-dark:hover { color: #fafafa; }
 
 /* ---------- Product stage ---------- */
 .stage {
@@ -462,6 +471,9 @@
   .hero-lede { font-size: 16px; line-height: 25px; }
   .hero-cta { width: 100%; }
   .hero-cta .btn { flex: 1 1 100%; }
+  .hero-c .hero-look { margin-top: 28px; }
+  .hero-look .look-out { width: 100%; margin-inline: 0; }
+  .hero-cta .text-link { flex: 1 1 100%; justify-content: center; }
   .stage { padding: 12px 12px 0; border-radius: 20px; }
   .ping-float { align-self: stretch; max-width: none; }
   .app-detail .thread-head, .app-detail .thread-items li, .app-detail .next { padding-inline: 16px; }

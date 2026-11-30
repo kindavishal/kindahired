@@ -89,7 +89,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   // ---------- Telegram ----------
 
   const requestText = (r: AccessRequest, outcome = "") =>
-    `<b>Early access request</b>\n${esc(r.email)}${r.verified ? " (email confirmed)" : ""}\n${esc(r.linkedin)}${outcome ? `\n\n${outcome}` : ""}`;
+    `<b>Early access request</b>\n${esc(r.email)}${r.verified ? " (email confirmed)" : ""}\n${r.linkedin ? esc(r.linkedin) : "No LinkedIn yet"}${outcome ? `\n\n${outcome}` : ""}`;
   const stepsText = (steps: Step[]) => steps.map((s) => `${s.ok ? "✓" : "✕"} ${esc(s.name)}: ${esc(s.detail)}`).join("\n");
 
   async function notify(r: AccessRequest) {
@@ -113,6 +113,17 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       await ctx.telegramJson("editMessageText", {
         chat_id: chat, message_id: r.telegram_message, text: requestText(r, outcome), parse_mode: "HTML", disable_web_page_preview: true,
         reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
+    }
+  }
+
+  /** A pending request changed (its LinkedIn link came in): same message, buttons kept. */
+  async function refreshMessage(r: AccessRequest) {
+    if (!r.telegram_message) return;
+    for (const chat of adminChats()) {
+      await ctx.telegramJson("editMessageText", {
+        chat_id: chat, message_id: r.telegram_message, text: requestText(r), parse_mode: "HTML", disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: [[{ text: "Approve", callback_data: `ea:approve:${r.id}` }, { text: "Decline", callback_data: `ea:decline:${r.id}` }]] },
       }).catch(() => undefined);
     }
   }
@@ -201,7 +212,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     if (added.created) {
       ctx.log(`early access: request from ${v.email}`);
       void notify(added.request);
-    }
+    } else if (added.filled) void refreshMessage(added.request);
     reply(200, { ok: true });
   }
 

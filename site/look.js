@@ -54,13 +54,11 @@
   const ask = (company) => {
     const f = el("form", { class: "ask", novalidate: true },
       el("p", { class: "ask-h", text: company ? `Get the full picture on ${company}.` : "Get the full picture." }),
-      el("p", { class: "ask-sub", text: "Ask for early access with your email and LinkedIn. You'll connect X and Gmail when you're in." }),
+      el("p", { class: "ask-sub", text: "Get early access with just your email. You'll connect Gmail, LinkedIn and X when you're in." }),
       el("div", { class: "ask-row" },
         el("label", { class: "visually-hidden", for: "ask-email", text: "Email" }),
         el("input", { id: "ask-email", type: "email", name: "email", required: true, autocomplete: "email", placeholder: "you@example.com" }),
-        el("label", { class: "visually-hidden", for: "ask-li", text: "LinkedIn profile" }),
-        el("input", { id: "ask-li", type: "text", name: "linkedin", inputmode: "url", required: true, autocomplete: "url", spellcheck: "false", autocapitalize: "off", placeholder: "linkedin.com/in/your-name" }),
-        el("button", { class: "btn btn-primary", type: "submit", text: "Join the waitlist" }),
+        el("button", { class: "btn btn-primary", type: "submit", text: "Get early access" }),
       ),
       el("label", { class: "hp", "aria-hidden": "true" }, "Website ", el("input", { name: "website", tabindex: "-1", autocomplete: "off" })),
       seatLine(),
@@ -74,7 +72,7 @@
       if (missing) {
         missing.focus();
         note.className = "form-note bad";
-        note.textContent = missing.name === "email" ? "Enter your email address." : "Add your LinkedIn profile link.";
+        note.textContent = "Enter your email address.";
         return;
       }
       button.disabled = true;
@@ -82,10 +80,8 @@
       note.textContent = "Sending…";
       try {
         await window.khAsk(data);
-        f.replaceChildren(
-          el("p", { class: "ask-h" }, icon("check", 16), "You're on the list."),
-          el("p", { class: "ask-sub", text: `You'll get an email at ${data.email.trim()} when you're in.${company ? ` ${company} will be waiting.` : ""}` }),
-        );
+        f.id = "ask-look";
+        window.khDone(f, { email: data.email, company });
       } catch (err) {
         button.disabled = false;
         note.className = "form-note bad";

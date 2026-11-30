@@ -464,7 +464,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
     return `<tr data-f-status="${esc(failed(r) ? "approved, steps failed" : r.status)}" data-f-email="${r.verified ? "Confirmed" : "Not confirmed"}">
-<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div><a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
+<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div>${r.linkedin ? `<a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : `<span class="muted">No LinkedIn yet</span>`}${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
 <td data-sort="${r.status === "pending" ? r.created_at : r.decided_at ?? ""}">${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
 <td><div class="actions">${r.status === "pending"
       ? button(`/admin/requests/${r.id}/approve`, "Approve", "primary") + button(`/admin/requests/${r.id}/decline`, "Decline")

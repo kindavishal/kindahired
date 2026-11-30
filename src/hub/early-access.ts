@@ -45,12 +45,12 @@ CREATE INDEX IF NOT EXISTS access_requests_ip ON access_requests (ip, created_at
   if (!cols.includes("verified")) db.exec("ALTER TABLE access_requests ADD COLUMN verified INTEGER NOT NULL DEFAULT 0");
 }
 
-/** Checks the form: an email address and a LinkedIn profile link. */
+/** Checks the form: an email address, and a LinkedIn profile link if one was given ("" when not). */
 export function validateRequest(rawEmail: unknown, rawLinkedin: unknown): { email: string; linkedin: string } | { error: string } {
   const email = String(rawEmail ?? "").trim().toLowerCase();
   if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter your email address." };
   let text = String(rawLinkedin ?? "").trim();
-  if (!text) return { error: "Add your LinkedIn profile link." };
+  if (!text) return { email, linkedin: "" };
   if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
   let u: URL;
   try {
@@ -68,13 +68,17 @@ export const PER_IP_PER_HOUR = 5;
 
 /**
  * Adds a request. An email that already asked gets the existing request back (`created` false), so
- * asking twice is harmless and tells nobody whether an address was already there.
+ * asking twice is harmless and tells nobody whether an address was already there. The site asks
+ * for the email first and the LinkedIn link after, so a second ask can fill in a LinkedIn link the
+ * request doesn't have yet (`filled` true). It never replaces one that's there.
  */
-export function addRequest(db: DatabaseSync, r: { email: string; linkedin: string; ip: string; verified?: boolean }, now = Date.now()): { request: AccessRequest; created: boolean } | { error: "rate" } {
+export function addRequest(db: DatabaseSync, r: { email: string; linkedin: string; ip: string; verified?: boolean }, now = Date.now()): { request: AccessRequest; created: boolean; filled?: boolean } | { error: "rate" } {
   const existing = db.prepare("SELECT * FROM access_requests WHERE email = ?").get(r.email) as AccessRequest | undefined;
   if (existing) {
     if (r.verified && !existing.verified) db.prepare("UPDATE access_requests SET verified = 1 WHERE id = ?").run(existing.id);
-    return { request: { ...existing, verified: r.verified ? 1 : existing.verified }, created: false };
+    const filled = !existing.linkedin && !!r.linkedin && existing.status === "pending";
+    if (filled) db.prepare("UPDATE access_requests SET linkedin = ? WHERE id = ?").run(r.linkedin, existing.id);
+    return { request: { ...existing, verified: r.verified ? 1 : existing.verified, linkedin: filled ? r.linkedin : existing.linkedin }, created: false, filled };
   }
   const recent = db.prepare("SELECT count(*) AS n FROM access_requests WHERE ip = ? AND created_at > ?").get(r.ip, now - 3_600_000) as { n: number };
   if (recent.n >= PER_IP_PER_HOUR) return { error: "rate" };
