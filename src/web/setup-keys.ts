@@ -67,7 +67,7 @@ export function updateEnvText(text: string, changes: Record<string, string | nul
   return out.length ? out.join("\n") + "\n" : "";
 }
 
-const readEnv = () => (existsSync(envFile()) ? readFileSync(envFile(), "utf8") : "");
+export const readEnv = () => (existsSync(envFile()) ? readFileSync(envFile(), "utf8") : "");
 
 /** Done once there is an AI key for the quick steps, in the settings file or the hub's. */
 export function keysDone(): boolean {
@@ -75,7 +75,7 @@ export function keysDone(): boolean {
   return Boolean(v.get("GEMINI_API_KEY") || v.get("ANTHROPIC_API_KEY") || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY);
 }
 
-function writeEnv(text: string): void {
+export function writeEnv(text: string): void {
   const file = envFile();
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, text, { mode: 0o600 });
@@ -145,6 +145,9 @@ const BOOT = crypto.randomUUID();
 const exitSoon = () => { setTimeout(() => process.exit(0), 1000); };
 let restart: () => void = exitSoon;
 
+/** Restarts the engine once this response has been sent, so new settings take effect. */
+export const restartAfter = (res: http.ServerResponse) => res.on("finish", () => restart());
+
 /** Tests swap the restart so the process stays up. Pass nothing to restore it. */
 export function setRestart(fn?: () => void): void {
   restart = fn ?? exitSoon;
@@ -181,8 +184,8 @@ ${errorBox(o.errors ?? [])}
 </div>`, { tab: "setup", flash: o.flash });
 }
 
-function restartingPage(): string {
-  const done = "/setup/keys?flash=" + encodeURIComponent("Saved.");
+/** Saves, then waits for the restarted engine and goes to `done`. */
+export function restartingPage(done = "/setup/keys?flash=" + encodeURIComponent("Saved.")): string {
   return page("Saving · kindahired", `<noscript><meta http-equiv="refresh" content="8;url=${esc(done)}"></noscript>
 <div class="stack setup"><h1>Saving…</h1>
 <p class="lede">This takes a few seconds. The page reloads when it's done.</p>

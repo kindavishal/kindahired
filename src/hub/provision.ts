@@ -72,7 +72,7 @@ export function inviteText(email: string, site: string): { subject: string; text
   const subject = "You're in: kindahired early access";
   const steps = [
     `Download the app for Mac, Windows or Linux: ${site}`,
-    "Install Claude Code and sign in to your Claude account: https://claude.com/claude-code",
+    "Set up your AI connection: the download page lists what to install for it.",
     `Open kindahired and sign in with ${email}. We'll email you a code.`,
   ];
   const text = `You're in.\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nReply to this email if anything gets in the way.\n\nkindahired`;

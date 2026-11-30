@@ -57,8 +57,9 @@ export const FEATURES: Record<string, { label: string; area: string }> = {
   "desktop.pause": { label: "Pause preparing", area: "Desktop app" },
   "desktop.resume": { label: "Resume preparing", area: "Desktop app" },
   "desktop.settings": { label: "Desktop settings", area: "Desktop app" },
-  "desktop.check_claude": { label: "Check Claude Code again", area: "Desktop app" },
-  "desktop.get_claude": { label: "Get Claude Code", area: "Desktop app" },
+  // These two keys are historical (the app still sends them for any connection); only the labels are neutral.
+  "desktop.check_claude": { label: "Check the AI connection again", area: "Desktop app" },
+  "desktop.get_claude": { label: "Get the AI connection set up", area: "Desktop app" },
   "desktop.check_updates": { label: "Check for updates", area: "Desktop app" },
   "desktop.install_update": { label: "Restart to update", area: "Desktop app" },
   "desktop.quit": { label: "Quit the app", area: "Desktop app" },
