@@ -7,6 +7,8 @@ import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { peekService } from "./peek.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
+import { declinedMail, links } from "./emails.ts";
+import { smtpSender, type SendMail } from "./mail.ts";
 import type { EngineStats } from "../worker/stats.ts";
 
 /**
@@ -19,7 +21,7 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin                            the operator's page (only through the gateway, after sign-in)
  *   GET  /admin/insights.json              the same numbers as JSON, for scripts and trackers
  *   POST /admin/requests/<id>/approve      approve (or retry what failed)
- *   POST /admin/requests/<id>/decline
+ *   POST /admin/requests/<id>/decline      decline, and email them that we'll write when there's room
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -32,6 +34,8 @@ export interface EarlyAccessContext {
   env?: NodeJS.ProcessEnv;
   /** Asks an engine for its worker status; null when it doesn't answer. Tests replace it. */
   engineStatus?: (p: Person) => Promise<PersonRow["app"]>;
+  /** How emails go out. Defaults to SMTP from hub.env; tests replace it. */
+  sendMail?: SendMail;
   /** Asks an engine for its counts (see worker/stats.ts); null when it doesn't answer. Tests replace it. */
   engineStats?: (p: Person) => Promise<EngineStats | null>;
 }
@@ -60,6 +64,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   const adminChats = () => loadPeople(ctx.dir).filter((p) => isAdmin(p.email) && p.chatId !== null).map((p) => p.chatId!);
   const origins = () => (env.LANDING_ORIGIN ?? "https://kindahired.kindavishal.dev").split(",").map((o) => o.trim()).filter(Boolean);
   const approving = new Set<number>();
+  const seats = () => seatsLeft(hubCapacity(env), loadPeople(ctx.dir).length);
 
   const askEngine = async <T>(p: Person, route: string): Promise<T | null> => {
     try {
@@ -119,9 +124,19 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     if (!r) return "That request isn't there any more.";
     if (verb === "decline") {
       if (r.status === "approved") return `${r.email} is already approved.`;
+      if (r.status === "declined") return `${r.email} is already declined.`;
       recordDecision(ctx.db, id, { status: "declined" });
-      await updateMessage(r, "Declined.");
-      return `Declined ${r.email}.`;
+      // They hear back either way. Letting them in later (Waiting for room on /admin) sends the invite.
+      let emailed = "";
+      try {
+        await (ctx.sendMail ?? smtpSender(env))(declinedMail(r.email, links(env)));
+        emailed = " They got the email.";
+      } catch (err) {
+        ctx.log(`early access: couldn't email ${r.email} about the decline: ${err instanceof Error ? err.message : err}`);
+        emailed = " The email didn't go out, so they haven't heard.";
+      }
+      await updateMessage(r, `Declined.${emailed}`);
+      return `Declined ${r.email}.${emailed}`;
     }
     if (approving.has(id)) return `Already approving ${r.email}.`;
     approving.add(id);
@@ -133,7 +148,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       const allOk = steps.every((s) => s.ok);
       ctx.log(`early access: approved ${r.email} as ${person}${allOk ? "" : " (some steps failed)"}`);
       await updateMessage(r, `${allOk ? "Approved." : "Approved, but some steps failed. Retry them from /admin."}\n${stepsText(steps)}`);
-      return allOk ? `Approved ${r.email}. They have an account, can sign in, and got the invite.` : `Approved ${r.email}, but some steps failed: ${steps.filter((s) => !s.ok).map((s) => `${s.name} (${s.detail})`).join("; ")}`;
+      const verb = r.status === "declined" ? "Let in" : "Approved";
+      return allOk ? `${verb} ${r.email}. They have an account, can sign in, and got the invite.` : `Approved ${r.email}, but some steps failed: ${steps.filter((s) => !s.ok).map((s) => `${s.name} (${s.detail})`).join("; ")}`;
     } finally {
       approving.delete(id);
     }
@@ -274,10 +290,10 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const requests = listRequests(ctx.db, 1000);
     if (json) {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-      return void res.end(JSON.stringify(adminInsights({ requests, people }), null, 2));
+      return void res.end(JSON.stringify(adminInsights({ requests, people, seatsLeft: seats() }), null, 2));
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    res.end(adminPage({ requests, people, flash: url.searchParams.get("flash") ?? undefined }));
+    res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined }));
   }
 
   return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };

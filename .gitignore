@@ -11,3 +11,6 @@ context/playbook.md
 *.plist
 # Design screenshots taken from real data
 docs/screenshots/
+
+# Update email previews (npm run hub -- send-update)
+*.preview.html

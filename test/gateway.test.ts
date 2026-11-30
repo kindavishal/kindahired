@@ -203,7 +203,7 @@ const form = (fields: Record<string, string>, origin: string | null = base) => (
   method: "POST", redirect: "manual" as const, body: new URLSearchParams(fields).toString(),
   headers: { "content-type": "application/x-www-form-urlencoded", ...(origin ? { origin } : {}) },
 });
-const lastCode = (to: string) => mails.filter((m) => m.to === to).at(-1)!.subject.slice(0, 6);
+const lastCode = (to: string) => mails.filter((m) => m.to === to && /^\d{6} /.test(m.subject)).at(-1)!.subject.slice(0, 6);
 const cookieOf = (r: Response) => (r.headers.get("set-cookie") ?? "").split(";")[0];
 
 async function signIn(email: string, next = "/") {
@@ -221,6 +221,8 @@ test("sign in with an emailed code reaches your own dashboard", async () => {
   assert.match(await sent.text(), /We sent a 6-digit code to <strong>sam@example.com/);
   const mail = mails.at(-1)!;
   assert.equal(mail.to, "sam@example.com");
+  assert.match(mail.html, /<table role="presentation"/);
+  assert.match(mail.text, /It works for 10 minutes/);
   assert.match(mail.subject, /^\d{6} is your kindahired code$/);
   // A wrong code first.
   const wrongCode = lastCode("sam@example.com") === "000000" ? "111111" : "000000";
@@ -282,4 +284,43 @@ test("codes are limited per email", async () => {
   const sixth = await fetch(`${base}/signin`, form({ email: "busy@example.com" }));
   assert.equal(sixth.status, 429);
   assert.match(await sixth.text(), /That&#39;s a lot of codes/);
+});
+
+test("the welcome goes once, on someone's first sign-in, and only to people with an account", async () => {
+  const welcomes = (to: string) => mails.filter((m) => m.to === to && m.subject === "Welcome to kindahired").length;
+  await signIn("ana@example.com");
+  await signIn("ana@example.com");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(welcomes("ana@example.com"), 1);
+  await signIn("stranger@example.com");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(welcomes("stranger@example.com"), 0);
+});
+
+test("people who signed in before the welcome existed don't get one", async () => {
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), "jh-gw-")), "gateway.db");
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE sessions (hash TEXT PRIMARY KEY, email TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)");
+  db.prepare("INSERT INTO sessions VALUES ('h', 'old@example.com', 1, 9999999999999)").run();
+  db.close();
+  const store = openSigninStore(file, SECRET);
+  assert.equal(store.firstWelcome("old@example.com"), false);
+  assert.equal(store.firstWelcome("new@example.com"), true);
+  assert.equal(store.firstWelcome("new@example.com"), false);
+  store.close();
+});
+
+test("Stop these emails: a signed link asks first, then stops updates; a forged one does nothing", async () => {
+  const { stopToken } = await import("../src/hub/emails.ts");
+  const url = `/emails/stop?e=${encodeURIComponent("sam@example.com")}&t=${stopToken(SECRET, "sam@example.com")}`;
+  const ask = await fetch(base + url);
+  assert.equal(ask.status, 200);
+  assert.match(await ask.text(), /Stop update emails\?/);
+  const forged = await fetch(`${base}/emails/stop?e=sam%40example.com&t=${"0".repeat(32)}`, { method: "POST" });
+  assert.equal(forged.status, 400);
+  // One-click unsubscribe posts straight to the link, with no origin.
+  const done = await fetch(base + url, { method: "POST", body: "List-Unsubscribe=One-Click" });
+  assert.equal(done.status, 200);
+  assert.match(await done.text(), /No more update emails/);
 });

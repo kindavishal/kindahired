@@ -1,12 +1,21 @@
 import { adminCommands } from "./admin.ts";
 import { macCommands } from "./mac.ts";
 import { loadHubEnv } from "./router.ts";
+import { realUpdateDeps, sendUpdate } from "./updates.ts";
 
 /** Hub admin commands: `npm run hub -- <command> [args]`. */
 
 type Command = { usage: string; run: (args: string[]) => Promise<void> };
 
 const commands: Record<string, Command> = {
+  "send-update": {
+    usage: "send-update <file.json> [--send]   email a product update to everyone on the hub (a preview without --send)",
+    async run(args) {
+      const file = args.find((a) => !a.startsWith("--"));
+      if (!file) throw new Error("Give the update file, for example docs/update-email.example.json");
+      for (const line of await sendUpdate(file, args.includes("--send"), realUpdateDeps())) console.log(line);
+    },
+  },
   "telegram:webhook": {
     usage: "telegram:webhook <public url>   point the bot's webhook at the hub (adds /telegram/webhook to a bare domain)",
     async run([raw]) {

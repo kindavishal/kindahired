@@ -1,5 +1,6 @@
 import { addPerson } from "./admin.ts";
 import { startPersonEngine } from "./mac.ts";
+import { inviteMail, links } from "./emails.ts";
 import { mailFrom, smtpSender, type SendMail } from "./mail.ts";
 import { loadPeople } from "./people.ts";
 import { personIdFor, type AccessRequest } from "./early-access.ts";
@@ -17,7 +18,8 @@ export interface Step { name: StepName; ok: boolean; detail: string }
 export interface ProvisionDeps {
   addPerson: (id: string, email: string) => void;
   startEngine: (id: string) => string;
-  sendInvite: (email: string) => Promise<string>;
+  /** `afterWait` when they were declined before and are being let in now. */
+  sendInvite: (email: string, o?: { afterWait?: boolean }) => Promise<string>;
   people: () => { id: string; email: string }[];
 }
 
@@ -27,13 +29,13 @@ export const realDeps = (): ProvisionDeps => ({
     if (process.platform !== "darwin") throw new Error(`Start it with: sudo systemctl enable --now kindahired-engine@${id}`);
     return startPersonEngine(id);
   },
-  sendInvite: (email) => sendInvite(email),
+  sendInvite: (email, o) => sendInvite(email, o),
   people: () => loadPeople(),
 });
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export async function provision(req: Pick<AccessRequest, "email" | "person">, deps: ProvisionDeps, previous: Step[] = []): Promise<{ person: string; steps: Step[] }> {
+export async function provision(req: Pick<AccessRequest, "email" | "person"> & { status?: AccessRequest["status"] }, deps: ProvisionDeps, previous: Step[] = []): Promise<{ person: string; steps: Step[] }> {
   const done = (name: StepName) => previous.some((s) => s.name === name && s.ok);
   const steps: Step[] = [];
   const people = deps.people();
@@ -61,29 +63,14 @@ export async function provision(req: Pick<AccessRequest, "email" | "person">, de
   };
   await run("engine", () => deps.startEngine(person));
   // The invite goes out only once their dashboard is running, so signing in works straight away.
-  if (steps.find((s) => s.name === "engine")?.ok) await run("email", () => deps.sendInvite(req.email));
+  if (steps.find((s) => s.name === "engine")?.ok) await run("email", () => deps.sendInvite(req.email, { afterWait: req.status === "declined" }));
   else steps.push({ name: "email", ok: false, detail: "Not sent: their dashboard isn't running yet." });
   return { person, steps };
 }
 
-// ---------- The invite email ----------
+// ---------- The invite email (its words and layout are in emails.ts) ----------
 
-export function inviteText(email: string, site: string): { subject: string; text: string; html: string } {
-  const subject = "You're in: kindahired early access";
-  const steps = [
-    `Download the app for Mac, Windows or Linux: ${site}`,
-    "Set up your AI connection: the download page lists what to install for it.",
-    `Open kindahired and sign in with ${email}. We'll email you a code.`,
-  ];
-  const text = `You're in.\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nReply to this email if anything gets in the way.\n\nkindahired`;
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const link = (s: string) => esc(s).replace(/(https:\/\/[^\s]+)/g, '<a href="$1">$1</a>');
-  const html = `<p>You're in.</p><ol>${steps.map((s) => `<li>${link(s)}</li>`).join("")}</ol><p>Reply to this email if anything gets in the way.</p><p>kindahired</p>`;
-  return { subject, text, html };
-}
-
-export async function sendInvite(email: string, env: NodeJS.ProcessEnv = process.env, send: SendMail = smtpSender(env)): Promise<string> {
-  const site = env.LANDING_URL || "https://kindahired.kindavishal.dev";
-  await send({ to: email, ...inviteText(email, site) });
+export async function sendInvite(email: string, o: { afterWait?: boolean } = {}, env: NodeJS.ProcessEnv = process.env, send: SendMail = smtpSender(env)): Promise<string> {
+  await send(inviteMail(email, o, links(env)));
   return `Invite sent from ${mailFrom(env).replace(/^.*<|>$/g, "")}`;
 }
