@@ -195,6 +195,20 @@ export function welcomeMail(to: string, l: Links = links()): Mail {
   };
 }
 
+// ---------- A personal note from /admin ----------
+
+/** A note the operator wrote to one person, in the same card as the other emails. Paragraphs split on blank lines. */
+export function noteMail(to: string, subject: string, text: string, l: Links = links()): Mail {
+  const why = "You're getting this because you use kindahired. Reply any time; a person reads it.";
+  const paras = text.trim().split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const body = paras.map((s, i) => p(esc(s).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, (u) => link(u.replace(/&#38;/g, "&"), u)), i === paras.length - 1 ? "0" : undefined)).join("");
+  return {
+    to, subject,
+    text: plain(paras, why),
+    html: page({ links: l, title: subject, preheader: paras[1] ?? paras[0] ?? subject, body, why }),
+  };
+}
+
 // ---------- Product updates ----------
 
 export interface Update {

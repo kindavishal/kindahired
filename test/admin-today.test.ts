@@ -40,10 +40,9 @@ test("Today ranks urgent work first and gives each item the button that does it"
   // One item per person, with every reason, and a ready-made email for the most important one.
   const away = items.find((i) => i.key === "person:away")!;
   assert.ok(away.reasons.length >= 3);
-  assert.match(away.actions[0].href!, /^mailto:away%40example\.com\?subject=kindahired%20is%20paused/);
-  assert.match(decodeURIComponent(away.actions[0].href!), /hasn't checked in for 3 days.*4 jobs waiting/);
-  assert.ok(away.actions.some((a) => /link Telegram/.test(a.label)));
-  assert.equal(away.actions.at(-1)!.href, "/admin/people#p-away");
+  assert.equal(away.actions[0].label, "Write: app is offline");
+  assert.ok(away.actions.some((a) => /link telegram/.test(a.label)));
+  assert.equal(away.actions.at(-1)!.href, "/admin/people/away");
 
   // A fresh request is still on the list, just lower down.
   const fresh = items.find((i) => i.key === "request:2")!;
@@ -56,6 +55,14 @@ test("Today ranks urgent work first and gives each item the button that does it"
 
   assert.ok(!items.some((i) => i.key === "person:fine"));
   assert.ok(items.some((i) => i.key === "person:new" && /install the app/.test(i.actions[0].label)));
+});
+
+test("Today says when a person was last written to, and links to their page to write again", () => {
+  const sent = { id: 1, person: "away", channel: "email" as const, subject: "kindahired is paused on your computer", body: "x", sent_at: Date.parse("2026-11-28T10:00:00Z"), ok: 1, error: null, template: "offline" };
+  const { items } = todayItems({ ins: adminInsights({ requests, people, seatsLeft: 1, now: NOW }), requests, seatsLeft: 1, snoozes: [], links: L, now: NOW, lastSent: new Map([["away", sent]]) });
+  const away = items.find((i) => i.key === "person:away")!;
+  assert.equal(away.reasons.at(-1), "You wrote to them on 28 Nov: kindahired is paused on your computer");
+  assert.equal(away.actions[0].href, "/admin/people/away?note=offline#compose");
 });
 
 test("snoozed items leave the queue; handled ones come back when their reasons change", () => {
@@ -79,4 +86,19 @@ test("the page has Today, People, Access and Insights, and Today is the default"
   assert.match(html, /Mark handled/);
   assert.doesNotMatch(adminPage({ requests: [], people: [], now: NOW, links: L }), /First of/);
   assert.match(adminPage({ requests: [], people: [], now: NOW, links: L }), /All clear/);
+});
+
+test("the person page: stage, numbers against the hub, setup checklist and ready-made notes", async () => {
+  const { notesFor } = await import("../src/hub/admin-today.ts");
+  const ins = adminInsights({ requests, people, now: NOW });
+  const away = ins.people.find((p) => p.id === "away")!;
+  const offline = notesFor(away, L, NOW).find((n) => n.key === "offline")!;
+  assert.match(offline.body, /hasn't checked in for 3 days, so kindahired is paused with 4 jobs waiting/);
+  const html = adminPage({ requests, people, now: NOW, links: L, view: "person", person: { id: "away", messages: [], note: null, picked: "offline" } });
+  assert.match(html, /<li class="now" aria-current="step">Applying<\/li>/);
+  assert.match(html, /hub median/);
+  assert.match(html, /Linked Telegram/);
+  assert.match(html, /value="kindahired is paused on your computer"/);
+  assert.match(html, /Telegram \(not linked\)/);
+  assert.match(adminPage({ requests, people, now: NOW, view: "people" }), /href="\/admin\/people\/away"/);
 });

@@ -2,13 +2,15 @@ import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { ADMIN_VIEWS, adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
+import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
 import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { peekService } from "./peek.ts";
 import { loadPeople, type Person } from "./people.ts";
 import { provision, type ProvisionDeps, type Step } from "./provision.ts";
-import { declinedMail, links } from "./emails.ts";
+import { declinedMail, links, noteMail } from "./emails.ts";
+import { initMessages, lastSent, logMessage, messagesFor, noteOf, recentDuplicate, saveNote, type Channel } from "./admin-messages.ts";
 import { smtpSender, type SendMail } from "./mail.ts";
 import type { EngineStats } from "../worker/stats.ts";
 
@@ -25,6 +27,9 @@ import type { EngineStats } from "../worker/stats.ts";
  *   POST /admin/requests/<id>/decline      decline, and email them that we'll write when there's room
  *   GET  /admin/people, /access, /insights the other views (/admin itself is Today, the queue)
  *   POST /admin/today/snooze               set a Today item aside: for=1d|3d|7d, done (handled), undo
+ *   GET  /admin/people/<id>                one person's page
+ *   POST /admin/people/<id>/message        write to them: channel=email|telegram, subject, body (logged)
+ *   POST /admin/people/<id>/note           the operator's private note on them
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -69,6 +74,36 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   const approving = new Set<number>();
   const seats = () => seatsLeft(hubCapacity(env), loadPeople(ctx.dir).length);
   initSnoozes(ctx.db);
+  initMessages(ctx.db);
+
+  /** Writes to one person from their admin page, by email or Telegram, and logs it either way. */
+  async function sendToPerson(id: string, form: URLSearchParams): Promise<string> {
+    const p = loadPeople(ctx.dir).find((x) => x.id === id);
+    if (!p) return "Nobody on the hub has that id.";
+    const channel: Channel = form.get("channel") === "telegram" ? "telegram" : "email";
+    const body = (form.get("body") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 4000);
+    const subject = (form.get("subject") ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 150);
+    const template = /^[a-z-]{1,20}$/.test(form.get("template") ?? "") ? form.get("template") : null;
+    if (!body || body === "Hi,") return "Write a message first.";
+    if (channel === "email" && !subject) return "Add a subject for the email.";
+    if (channel === "telegram" && p.chatId === null) return `${p.email} hasn't linked Telegram. Send it by email instead.`;
+    const msg = { person: id, channel, subject: channel === "email" ? subject : "", body };
+    if (recentDuplicate(ctx.db, msg)) return "You sent this exact message a few minutes ago, so it wasn't sent again.";
+    let error: string | null = null;
+    try {
+      if (channel === "email") await (ctx.sendMail ?? smtpSender(env))(noteMail(p.email, subject, body, links(env)));
+      else {
+        const res = await ctx.telegramJson("sendMessage", { chat_id: p.chatId, text: body, disable_web_page_preview: true });
+        const out = (await res.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+        if (!out?.ok) throw new Error(out?.description ?? `Telegram said ${res.status}`);
+      }
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      ctx.log(`admin: couldn't send ${channel} to ${id}: ${error}`);
+    }
+    logMessage(ctx.db, { ...msg, sent_at: Date.now(), ok: error ? 0 : 1, error, template });
+    return error ? `It didn't go out: ${error}` : channel === "email" ? `Emailed ${p.email}.` : `Sent on Telegram to ${p.email}.`;
+  }
 
   const askEngine = async <T>(p: Person, route: string): Promise<T | null> => {
     try {
@@ -275,7 +310,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end("Not for you.");
     }
     const m = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|decline)$/);
-    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze")) {
+    const pm = url.pathname.match(/^\/admin\/people\/([a-z0-9-]+)(?:\/(message|note))?$/);
+    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || pm?.[2])) {
       // A change must come from the admin page itself.
       const from = String(req.headers.origin ?? req.headers.referer ?? "");
       let ok = false;
@@ -285,9 +321,11 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       // Back to the view the button was on.
       let back = form.get("next") ?? "";
       if (!back) try { back = new URL(String(req.headers.referer ?? "")).pathname; } catch { /* none */ }
-      if (!(back in ADMIN_VIEWS)) back = "/admin";
+      if (!(back in ADMIN_VIEWS) && !/^\/admin\/people\/[a-z0-9-]+$/.test(back)) back = "/admin";
       let flash: string;
       if (m) flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
+      else if (pm?.[2] === "message") { back = `/admin/people/${pm[1]}`; flash = await sendToPerson(pm[1], form); }
+      else if (pm?.[2] === "note") { back = `/admin/people/${pm[1]}`; saveNote(ctx.db, pm[1], (form.get("text") ?? "").slice(0, 4000)); flash = "Note saved."; }
       else {
         const key = form.get("key") ?? "", choice = form.get("for") ?? "";
         const until = snoozeUntil(choice);
@@ -301,7 +339,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end();
     }
     const json = url.pathname === "/admin/insights.json";
-    const view = ADMIN_VIEWS[url.pathname];
+    const view = ADMIN_VIEWS[url.pathname] ?? (pm && !pm[2] ? "person" : undefined);
     if ((!view && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
     const people = await Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => {
       const [app, stats] = await Promise.all([engineStatus(p), engineStats(p)]);
@@ -313,7 +351,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end(JSON.stringify(adminInsights({ requests, people, seatsLeft: seats() }), null, 2));
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env) }));
+    res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env), lastSent: lastSent(ctx.db),
+      person: view === "person" ? { id: pm![1], messages: messagesFor(ctx.db, pm![1]), note: noteOf(ctx.db, pm![1]), picked: (url.searchParams.get("note") as NoteKey | null) } : undefined }));
   }
 
   return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };

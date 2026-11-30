@@ -2,12 +2,13 @@ import type { AccessRequest } from "./early-access.ts";
 import type { Attention, Insights, Issue, PersonInsight } from "./admin-page.ts";
 import type { Links } from "./emails.ts";
 import type { Snooze } from "./admin-snooze.ts";
+import type { SentMessage } from "./admin-messages.ts";
 
 /**
  * The Today view of /admin: one ranked queue of what the operator should do now, the same idea
  * as Home in the dashboard. Every item carries the button that does it: decide a request, retry a
- * failed setup, let someone in when there's room, or email a person a ready-made note (it opens
- * in the operator's own mail app). Anything can be snoozed or marked handled; handled items come
+ * failed setup, let someone in when there's room, or write to a person from a ready-made note (on
+ * their page, admin-person.ts). Anything can be snoozed or marked handled; handled items come
  * back when their reasons change.
  */
 
@@ -18,7 +19,7 @@ export interface TodayAction {
   primary?: boolean;
   /** A POST to this /admin path. */
   post?: string;
-  /** A link: a mailto, a page on /admin, or an outside page. */
+  /** A link: a page on /admin, or an outside page. */
   href?: string;
 }
 
@@ -53,41 +54,38 @@ const parseSteps = (json: string | null): { name: string; ok: boolean; detail: s
   try { return json ? JSON.parse(json) : []; } catch { return []; }
 };
 
-/** A ready-made note for a person, opened in the operator's mail app. */
-export function noteFor(issue: Issue, p: PersonInsight, l: Links, now: number): { label: string; subject: string; body: string } | null {
+export type NoteKey = "no-app" | "offline" | "no-telegram" | "overdue" | "no-roles" | "interview" | "blank";
+export interface Note { key: NoteKey; label: string; subject: string; body: string }
+
+/** The ready-made notes the operator can start from on a person's page; Today links to the one that fits. */
+export function notesFor(p: PersonInsight, l: Links, now: number): Note[] {
   const s = p.stats;
   const offlineDays = p.app?.lastSeen ? Math.max(1, Math.round((now - Date.parse(p.app.lastSeen)) / (24 * HOUR))) : 0;
-  const end = "\n\nIf something got in the way, just reply and tell me.\n";
-  switch (issue) {
-    case "no-app": return {
-      label: "Email: install the app", subject: "Your kindahired desktop app",
-      body: `Hi,\n\nYour kindahired account is ready, but the desktop app isn't installed yet. It does the searching and applying on your computer, so nothing runs until it's in.\n\nDownload it here: ${l.site}${end}`,
-    };
-    case "offline": return {
-      label: "Email: app is offline", subject: "kindahired is paused on your computer",
-      body: `Hi,\n\nYour computer hasn't checked in for ${offlineDays} ${offlineDays === 1 ? "day" : "days"}, so kindahired is paused${p.app?.queued ? ` with ${p.app.queued} jobs waiting` : ""}. Opening the desktop app picks up where it left off.${end}`,
-    };
-    case "no-telegram": return {
-      label: "Email: link Telegram", subject: "Get kindahired nudges on Telegram",
-      body: `Hi,\n\nLink Telegram in kindahired (Settings, then Telegram) and you'll get a nudge when a reply comes in or a role is closing. You can also mark things done from the chat.${end}`,
-    };
-    case "overdue": return {
-      label: "Email: check in", subject: "A few things are waiting for you",
-      body: `Hi,\n\n${s?.actions.overdue ?? "A few"} actions in kindahired are past their date. Want a hand picking the ones worth doing? Reply with what's getting in the way and I'll help.\n`,
-    };
-    case "no-roles": return {
-      label: "Email: no new roles", subject: "No new roles this week",
-      body: `Hi,\n\nkindahired hasn't found new roles for you this week. That usually means the search is too narrow or a source stopped working. Reply and I'll take a look with you.\n`,
-    };
-    default: return null;
-  }
+  const end = "\n\nIf something got in the way, just reply and tell me.";
+  return [
+    { key: "no-app", label: "Install the app", subject: "Your kindahired desktop app",
+      body: `Hi,\n\nYour kindahired account is ready, but the desktop app isn't installed yet. It does the searching and applying on your computer, so nothing runs until it's in.\n\nDownload it here: ${l.site}${end}` },
+    { key: "offline", label: "App is offline", subject: "kindahired is paused on your computer",
+      body: `Hi,\n\nYour computer hasn't checked in for ${offlineDays || "a few"} ${offlineDays === 1 ? "day" : "days"}, so kindahired is paused${p.app?.queued ? ` with ${p.app.queued} jobs waiting` : ""}. Opening the desktop app picks up where it left off.${end}` },
+    { key: "no-telegram", label: "Link Telegram", subject: "Get kindahired nudges on Telegram",
+      body: `Hi,\n\nLink Telegram in kindahired (Settings, then Telegram) and you'll get a nudge when a reply comes in or a role is closing. You can also mark things done from the chat.${end}` },
+    { key: "overdue", label: "Check in", subject: "A few things are waiting for you",
+      body: `Hi,\n\n${s?.actions.overdue || "A few"} actions in kindahired are past their date. Want a hand picking the ones worth doing? Reply with what's getting in the way and I'll help.` },
+    { key: "no-roles", label: "No new roles", subject: "No new roles this week",
+      body: "Hi,\n\nkindahired hasn't found new roles for you this week. That usually means the search is too narrow or a source stopped working. Reply and I'll take a look with you." },
+    { key: "interview", label: "Good luck", subject: "Good luck with your interview",
+      body: "Hi,\n\nI saw you have an interview going. Good luck! If there's anything kindahired could do better to help you prepare, reply and tell me." },
+    { key: "blank", label: "Blank", subject: "", body: "Hi,\n\n" },
+  ];
 }
 
-const mailto = (to: string, subject: string, body: string) =>
-  `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+/** The note that fits an issue, if there is one. */
+export const noteFor = (issue: Issue, p: PersonInsight, l: Links, now: number): Note | null =>
+  notesFor(p, l, now).find((n) => n.key === issue) ?? null;
+
 
 /** Everything on Today, ranked, plus what's set aside. */
-export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number }): { items: TodayItem[]; hidden: TodayItem[] } {
+export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsLeft: number | null; snoozes: Snooze[]; links: Links; now: number; lastSent?: Map<string, SentMessage> }): { items: TodayItem[]; hidden: TodayItem[] } {
   const { ins, now } = o;
   const all: TodayItem[] = [];
 
@@ -143,12 +141,18 @@ export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsL
     const level = list.map((a) => a.level).sort((a, b) => RANK[a] - RANK[b])[0];
     const actions: TodayAction[] = [];
     const notes = EMAIL_ORDER.filter((i) => list.some((a) => a.issue === i)).map((i) => noteFor(i, p, o.links, now)).filter((n) => n !== null);
-    notes.forEach((n, i) => actions.push({ label: n.label, primary: i === 0, href: mailto(p.email, n.subject, n.body) }));
-    actions.push({ label: "See in People", href: `/admin/people#p-${encodeURIComponent(id)}` });
+    const page = `/admin/people/${encodeURIComponent(id)}`;
+    notes.forEach((n, i) => actions.push({ label: `Write: ${n.label.toLowerCase()}`, primary: i === 0, href: `${page}?note=${n.key}#compose` }));
+    actions.push({ label: "Open their page", primary: !notes.length, href: page });
+    const last = o.lastSent?.get(id);
     all.push({
       key: `person:${id}`, level, weight: list.reduce((t, a) => t + a.weight, 0) + list.length,
       title: p.email,
-      reasons: list.sort((a, b) => RANK[a.level] - RANK[b.level] || b.weight - a.weight).map((a) => cap(a.text)),
+      reasons: [
+        ...list.sort((a, b) => RANK[a.level] - RANK[b.level] || b.weight - a.weight).map((a) => cap(a.text)),
+        // A date, not "2 days ago", so a handled item doesn't come back just because time passed.
+        ...(last ? [`You wrote to them on ${new Date(last.sent_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}: ${last.subject}`] : []),
+      ],
       actions,
     });
   }

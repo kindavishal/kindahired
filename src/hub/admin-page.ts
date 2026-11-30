@@ -5,7 +5,9 @@ import { FEATURES, type Channel } from "../db/usage.ts";
 import { TABLE_CSS, TABLE_JS } from "../web/table-tools.ts";
 import { links, type Links } from "./emails.ts";
 import type { Snooze } from "./admin-snooze.ts";
-import { todayItems, todayView } from "./admin-today.ts";
+import { notesFor, todayItems, todayView, type NoteKey } from "./admin-today.ts";
+import type { SentMessage } from "./admin-messages.ts";
+import { personView, stageOf } from "./admin-person.ts";
 
 /**
  * The operator's /admin pages, served by the router behind the gateway's sign-in, with a sidebar
@@ -382,7 +384,7 @@ function personRow(p: PersonInsight, now: number): string {
   const replyRate = s && s.outreach.sent ? `${pct(s.outreach.replied, s.outreach.sent)}% replied` : "";
   const jobs = s ? s.jobs24h.done + s.jobs24h.failed : 0;
   return `<tr id="p-${esc(p.id)}" data-f-health="${esc(h.label)}" data-f-telegram="${p.telegram ? "Linked" : "Not linked"}">
-<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><div class="who">${esc(p.email)}</div><span class="muted">${esc(p.id)}</span></td>
+<td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><a class="who" href="/admin/people/${encodeURIComponent(p.id)}">${esc(p.email)}</a><span class="sub">${stageOf(p)}</span></td>
 <td data-label="App" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="health"><span class="dot t-${h.tone}"></span>${h.label}</span><span class="sub">${[
     p.health === "offline" || p.health === "online" ? seen : "",
     p.app?.queued ? `${p.app.queued} queued` : "",
@@ -479,15 +481,21 @@ document.addEventListener("toggle",e=>{const d=e.target;if(d.matches&&d.matches(
 document.addEventListener("click",e=>open().forEach(o=>{if(!o.contains(e.target))o.open=false}));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")open().forEach(o=>{o.open=false;o.querySelector("summary").focus()})})})();`;
 
-export type AdminView = "today" | "people" | "access" | "insights";
+export type AdminView = "today" | "people" | "access" | "insights" | "person";
 export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights" };
-const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights" };
+const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person" };
 
-export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links }): string {
+export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links;
+  /** Everything sent from /admin, last message per person (Today shows it). */
+  lastSent?: Map<string, SentMessage>;
+  /** For the person view. */
+  person?: { id: string; messages: SentMessage[]; note: { text: string; updated_at: number } | null; picked: NoteKey | null };
+}): string {
   const now = o.now ?? Date.now();
   const view = o.view ?? "today";
   const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
-  const today = todayItems({ ins, requests: o.requests, seatsLeft: o.seatsLeft ?? null, snoozes: o.snoozes ?? [], links: o.links ?? links(), now });
+  const today = todayItems({ ins, requests: o.requests, seatsLeft: o.seatsLeft ?? null, snoozes: o.snoozes ?? [], links: o.links ?? links(), now, lastSent: o.lastSent });
+  const who = o.person ? ins.people.find((p) => p.id === o.person!.id) ?? null : null;
   const t = ins.totals, su = ins.signups;
   const pending = o.requests.filter((r) => r.status === "pending");
   const decided = o.requests.filter((r) => r.status === "approved");
@@ -512,6 +520,10 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const reporting = ins.people.filter((p) => p.stats).length;
 
   const views: Record<AdminView, () => string> = {
+    person: () => who
+      ? personView({ p: who, ins, now, request: o.requests.find((r) => r.person === who.id) ?? o.requests.find((r) => r.status === "approved" && r.email.toLowerCase() === who.email.toLowerCase()) ?? null,
+        messages: o.person!.messages, note: o.person!.note, notes: notesFor(who, o.links ?? links(), now), picked: o.person!.picked })
+      : `<header class="page-head"><h1>Not found</h1><p class="lede">Nobody on the hub has that id. <a href="/admin/people">Back to People</a></p></header>`,
     today: () => todayView({ ins, items: today.items, hidden: today.hidden, now }),
     people: () => `<header class="page-head"><h1>People</h1><p class="lede">How everyone on the hub is doing, the ones needing you first.</p></header>
 <section class="tiles" aria-label="People at a glance">
@@ -557,7 +569,7 @@ ${usageSection(ins.usage, ins.people.length, now)}`,
   const urgent = today.items.filter((i) => i.level === "high").length;
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>${TITLES[view]} · kindahired admin</title><style>
+<meta name="color-scheme" content="light dark"><title>${esc(who ? who.email : TITLES[view])} · kindahired admin</title><style>
 :root{--bg:#fafafa;--surface:#fff;--ink:#0a0a0a;--ink-2:#404040;--ink-3:#6b6b6b;--line:#e5e5e5;--track:#f0f0f0;--accent:#171717;--on-accent:#fafafa;--bar:#262626;--bar-2:#d4d4d4;--bar-3:#8a8a8a;--ok:#15803d;--warn:#a16207;--bad:#c10007;--idle:#a3a3a3;--info:#eff6ff;--bad-bg:#fef2f2;--warn-bg:#fefce8}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0a;--surface:#171717;--ink:#fafafa;--ink-2:#d4d4d4;--ink-3:#a3a3a3;--line:#2e2e2e;--track:#262626;--accent:#fafafa;--on-accent:#0a0a0a;--bar:#e5e5e5;--bar-2:#525252;--bar-3:#a3a3a3;--ok:#86efac;--warn:#fde047;--bad:#fca5a5;--idle:#737373;--info:#172554;--bad-bg:#2a1212;--warn-bg:#262110}}
 *{scrollbar-width:none}::-webkit-scrollbar{display:none;width:0;height:0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/20px ui-sans-serif,-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -587,6 +599,19 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}.btn.sm{height
 .menu-pop button,.menu-pop a{all:unset;box-sizing:border-box;display:flex;flex-direction:column;padding:6px 8px;border-radius:4px;font-size:13px;cursor:pointer;width:100%}
 .menu-pop form{margin:0}.menu-pop button:hover,.menu-pop a:hover{background:var(--track)}.menu-pop button span{color:var(--ink-3);font-size:12px}.menu-pop hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webkit-details-marker{display:none}details.more>summary h2::before{content:"▸";color:var(--ink-3)}details.more[open]>summary h2::before{content:"▾"}
+.crumb{margin:0 0 2px;font-size:13px;color:var(--ink-3)}.person-head h1{overflow-wrap:anywhere}.person-head .row-actions{margin-top:12px}
+.chip.stage{color:var(--ink);border-color:var(--line)}.tiles.tiles-3{grid-template-columns:repeat(3,minmax(0,1fr))}@container (max-width:620px){.tiles.tiles-3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stages{list-style:none;margin:0;padding:0;display:flex;gap:4px;flex-wrap:wrap}.stages li{flex:1 1 110px;padding:8px 10px;border-radius:6px;background:var(--track);color:var(--ink-3);font-size:13px;border-top:3px solid var(--line)}
+.stages li.done{color:var(--ink-2);border-top-color:var(--bar-3)}.stages li.now{background:var(--surface);color:var(--ink);font-weight:600;border:1px solid var(--line);border-top:3px solid var(--bar)}
+.checks{list-style:none;margin:0;padding:6px 0}.checks li{display:flex;gap:10px;padding:6px 14px;color:var(--ink-3)}.checks li.ok{color:var(--ink)}
+.tick{flex:none;width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);font-size:11px;line-height:15px;text-align:center}.checks li.ok .tick{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.compose{display:flex;flex-direction:column;gap:12px}.compose form{display:flex;flex-direction:column;gap:12px}
+.templates{display:flex;flex-wrap:wrap;gap:6px}.chip-link{font-size:13px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink-2)}.chip-link:hover{border-color:var(--ink-3)}.chip-link.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.channel{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}.channel label{display:flex;gap:6px;align-items:center}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}.field input,.field textarea{font:inherit;font-weight:400;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);width:100%}
+.field textarea{resize:vertical;line-height:20px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.msg details{margin-top:4px;font-size:13px}.msg summary{cursor:pointer}.msg-body{white-space:pre-wrap;font:inherit;font-size:13px;margin:6px 0 0;padding:10px;background:var(--track);border-radius:6px}
+.flash.soft{background:var(--track);color:var(--ink-2)}a.who{text-decoration:none}a.who:hover{text-decoration:underline}
 .done-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.empty-state{color:var(--ink-2)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}
@@ -628,7 +653,7 @@ details.decided>summary{cursor:pointer;list-style:none}details.decided>summary::
 ${TABLE_CSS}</style></head><body><div class="shell">
 <aside class="sidebar"><div class="brand">kindahired <span class="muted">admin</span></div><nav class="nav" aria-label="Admin">
 ${nav("today", "/admin", "Today", urgent || today.items.length, urgent > 0)}
-${nav("people", "/admin/people", "People", ins.people.length)}
+${nav(view === "person" ? "person" : "people", "/admin/people", "People", ins.people.length)}
 ${nav("access", "/admin/access", "Access", pending.length, pending.some((r) => now - r.created_at >= 24 * HOUR))}
 ${nav("insights", "/admin/insights", "Insights", null)}
 </nav><div class="sidebar-foot">Updated ${new Date(now).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}<br><a href="/admin/insights.json">Numbers as JSON</a></div></aside>

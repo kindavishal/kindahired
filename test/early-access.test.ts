@@ -311,3 +311,45 @@ test("Waiting for room says when no seats are free, and flags free seats as need
   assert.ok(ins.attention.some((a) => /waiting for room/.test(a.who) && /3 seats are free/.test(a.text)));
   assert.ok(!adminInsights({ requests: [declined], people: [], seatsLeft: 0 }).attention.some((a) => /waiting for room/.test(a.who)));
 });
+
+test("/admin person page: write by email or Telegram, logged once, and keep a note", async () => {
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const page = async (q = "") => (await fetch(`${base}/admin/people/ana${q}`, { headers: h() })).text();
+  const post = (path: string, body: Record<string, string>, origin = "https://hub.example") =>
+    fetch(`${base}/admin/people/ana/${path}`, { method: "POST", redirect: "manual", headers: h({ origin, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(body).toString() });
+  const flash = (r: Response) => decodeURIComponent(r.headers.get("location")!);
+
+  let html = await page("?note=no-app");
+  assert.match(html, /<h1>ana@example\.com<\/h1>/);
+  assert.match(html, /value="Your kindahired desktop app"/);
+  assert.match(html, /Sent to them <span class="muted">nothing yet/);
+  assert.match(await (await fetch(`${base}/admin/people/nobody`, { headers: h() })).text(), /Nobody on the hub has that id/);
+
+  assert.equal((await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?" }, "https://evil.example")).status, 403);
+  assert.equal(sentMail.length, 0);
+  const r = await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?", template: "blank" });
+  assert.equal(r.status, 303);
+  assert.match(flash(r), /^\/admin\/people\/ana\?flash=Emailed ana@example\.com/);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "ana@example.com");
+  assert.equal(sentMail[0].subject, "Hello");
+  assert.match(sentMail[0].text, /How is it going\?/);
+  // A double click doesn't send it twice.
+  assert.match(flash(await post("message", { channel: "email", subject: "Hello", body: "Hi,\n\nHow is it going?" })), /wasn't sent again/);
+  assert.equal(sentMail.length, 1);
+  assert.match(flash(await post("message", { channel: "email", subject: "", body: "Hi,\n\nNo subject" })), /Add a subject/);
+  assert.match(flash(await post("message", { channel: "email", subject: "x", body: "Hi," })), /Write a message first/);
+
+  calls.length = 0;
+  assert.match(flash(await post("message", { channel: "telegram", body: "Quick check: all good?" })), /Sent on Telegram/);
+  const tg = calls.find((c) => c.method === "sendMessage")!;
+  assert.equal(tg.body.chat_id, 111);
+  assert.equal(tg.body.text, "Quick check: all good?");
+
+  html = await page();
+  assert.match(html, /Sent to them <span class="muted">2/);
+  assert.match(html, /You wrote to them/);
+
+  assert.match(flash(await post("note", { text: "Travels a lot." })), /Note saved/);
+  assert.match(await page(), /Travels a lot\./);
+});
