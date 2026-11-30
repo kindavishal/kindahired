@@ -8,8 +8,10 @@ import { kvSet, useMemoryDb } from "../src/db/index.ts";
 import type { ClaudeResult } from "../src/llm/claude-code.ts";
 import { claudeResearch, claudeStructured, PlanUnavailableError } from "../src/llm/providers.ts";
 import { isAccountError } from "../src/jobs.ts";
-import { refusedArgs, startWorker, type Spawner } from "../src/worker/client.ts";
-import { claimJob, completeJob, enqueueClaude, workerOnline, workerStatus, WorkerOfflineError } from "../src/worker/queue.ts";
+import { refusedArgs, refusedCodexArgs, startWorker, type CodexSpawner, type Spawner } from "../src/worker/client.ts";
+import { codexProvider } from "../src/llm/codex.ts";
+import { createServer } from "node:http";
+import { claimJob, completeJob, enqueueCli, enqueueClaude, workerOnline, workerStatus, WorkerOfflineError } from "../src/worker/queue.ts";
 import { startServer } from "../src/web/server.ts";
 import { describeStep } from "../src/worker/describe.ts";
 import { upsertOpportunity } from "../src/db/opportunities.ts";
@@ -179,4 +181,134 @@ test("the desktop app's menu counts arrive at /worker/usage; only known desktop 
   assert.deepEqual(await res.json(), { ok: true, recorded: 502 });
   const rows = usageSince(new Date(Date.now() - 86_400_000).toISOString()).filter((r) => r.channel === "desktop");
   assert.deepEqual(rows.map((r) => [r.feature, r.n]).sort(), [["desktop.open", 500], ["desktop.pause", 2]]);
+});
+
+const codexArgs = (extra: string[] = []) => [
+  "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config", "--ignore-rules",
+  "-m", "some-model", "-c", 'model_reasoning_effort="high"', ...extra, "-",
+];
+
+test("a Codex step goes through the worker with its cli, and the answer comes back", async () => {
+  process.env.JH_CLAUDE_VIA = "worker";
+  const calls: { args: string[]; prompt: string }[] = [];
+  const spawnCodex: CodexSpawner = async (args, prompt) => { calls.push({ args, prompt }); return { text: '{"ok":true}', usage: { output_tokens: 1 } }; };
+  const claude = fakeClaude();
+  const worker = startWorker({ hub, token: TOKEN, spawn: claude.spawn, spawnCodex, claimWaitMs: 200, backoffMs: 50 });
+  try {
+    await waitFor(() => workerOnline());
+    const out = await codexProvider.structured("test.step", z.object({ ok: z.boolean() }), { system: "Be brief.", prompt: "Is it ok?" }, false);
+    assert.deepEqual(out, { ok: true });
+    const text = await codexProvider.research("test.research", { system: "Look it up.", prompt: "Who?" }, false);
+    assert.equal(text, '{"ok":true}');
+  } finally {
+    await worker.stop();
+  }
+  assert.equal(claude.calls.length, 0, "Claude Code didn't run");
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].args.includes("--output-schema-json"));
+  assert.ok(calls[0].prompt.includes("<task>"));
+  assert.equal(refusedCodexArgs(calls[0].args), null);
+  assert.equal(refusedCodexArgs(calls[1].args), null);
+});
+
+test("a queued job keeps its cli through claim and complete", async () => {
+  kvSet("worker.lastSeen", new Date().toISOString());
+  const codex = enqueueCli("codex", codexArgs(), "hi", 5000, "Reading something");
+  const claude = enqueueClaude(["-p"], "hello", 5000);
+  const a = await claimJob(1000);
+  const b = await claimJob(1000);
+  assert.equal(a?.cli, "codex");
+  assert.deepEqual(a?.args, codexArgs());
+  assert.equal(b?.cli, "claude");
+  assert.equal(completeJob(a!.id, { result: { text: "done", usage: { n: 1 } } }), true);
+  assert.equal(completeJob(b!.id, { result: { is_error: false, result: "ok" } }), true);
+  assert.deepEqual(await codex, { text: "done", usage: { n: 1 } });
+  assert.deepEqual(await claude, { is_error: false, result: "ok" });
+});
+
+test("the hub accepts a Codex result at /worker/complete", async () => {
+  kvSet("worker.lastSeen", new Date().toISOString());
+  const answer = enqueueCli("codex", codexArgs(), "hi", 5000);
+  const job = await claimJob(1000);
+  const res = await fetch(new URL("worker/complete", hub), {
+    method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ id: job!.id, result: { text: "fine" } }),
+  });
+  assert.deepEqual(await res.json(), { ok: true });
+  assert.deepEqual(await answer, { text: "fine" });
+});
+
+test("Codex arguments are checked against their own strict allow-list", () => {
+  assert.equal(refusedCodexArgs(codexArgs()), null);
+  assert.equal(refusedCodexArgs(codexArgs(["-c", 'web_search="live"'])), null);
+  assert.equal(refusedCodexArgs(codexArgs(["--output-schema-json", '{"type":"object"}'])), null);
+  assert.equal(refusedCodexArgs(["exec", "--model", "m", "-"]), null);
+  assert.match(refusedCodexArgs(["exec", "--sandbox", "danger-full-access", "-"])!, /read-only/);
+  assert.match(refusedCodexArgs(["exec", "-c", "shell=bash", "-"])!, /-c may only/);
+  assert.match(refusedCodexArgs(["exec", "-c", 'model_reasoning_effort="extreme"', "-"])!, /-c may only/);
+  assert.match(refusedCodexArgs(["exec", "--dangerously-bypass-approvals-and-sandbox", "-"])!, /isn't allowed/);
+  assert.match(refusedCodexArgs(["exec", "--full-auto", "-"])!, /isn't allowed/);
+  assert.match(refusedCodexArgs(["exec", "--add-dir", "/", "-"])!, /isn't allowed/);
+  assert.match(refusedCodexArgs(["exec", "-m", "--sandbox"])!, /no value/);
+  assert.match(refusedCodexArgs(["exec", "--output-schema-json", "{nope", "-"])!, /JSON/);
+  assert.match(refusedCodexArgs(["exec", "-", "--json"])!, /last/);
+  assert.match(refusedCodexArgs(["exec", "do something"])!, /isn't allowed/);
+  assert.ok(refusedCodexArgs("exec"));
+  // Claude Code's allow-list doesn't let Codex arguments through.
+  assert.ok(refusedArgs(codexArgs()));
+  assert.ok(refusedArgs(["exec"]));
+  assert.ok(refusedArgs(["-p", "--sandbox", "read-only"]));
+});
+
+test("a Codex job with refused or unknown arguments never runs", async () => {
+  const claude = fakeClaude();
+  const codexCalls: string[][] = [];
+  const spawnCodex: CodexSpawner = async (args) => { codexCalls.push(args); return { text: "x" }; };
+  const worker = startWorker({ hub, token: TOKEN, spawn: claude.spawn, spawnCodex, claimWaitMs: 200, backoffMs: 50 });
+  try {
+    await waitFor(() => workerOnline());
+    await assert.rejects(enqueueCli("codex", ["exec", "--sandbox", "danger-full-access", "-"], "hi", 5000), /refused args/);
+    await assert.rejects(enqueueCli("codex", ["-p", "--tools", ""], "hi", 5000), /refused args/);
+    await assert.rejects(enqueueCli("claude", codexArgs(), "hi", 5000), /refused args/);
+  } finally {
+    await worker.stop();
+  }
+  assert.equal(claude.calls.length, 0);
+  assert.equal(codexCalls.length, 0);
+});
+
+test("a job from an older hub with no cli runs as Claude Code", async () => {
+  const completed: Record<string, unknown>[] = [];
+  let handed = false;
+  const old = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/worker/claim") {
+        const job = handed ? null : { id: 7, args: ["-p", "--effort", "low"], prompt: "legacy", timeoutMs: 5000 };
+        handed = true;
+        return res.end(JSON.stringify({ job }));
+      }
+      if (req.url === "/worker/complete") completed.push(JSON.parse(body));
+      res.end("{}");
+    });
+  });
+  old.listen(0);
+  await once(old, "listening");
+  const claude = fakeClaude();
+  const worker = startWorker({
+    hub: `http://127.0.0.1:${(old.address() as AddressInfo).port}/`, token: TOKEN, spawn: claude.spawn,
+    spawnCodex: async () => { throw new Error("must not run"); }, claimWaitMs: 100, backoffMs: 50,
+  });
+  try {
+    await waitFor(() => completed.length > 0);
+  } finally {
+    await worker.stop();
+    old.closeAllConnections();
+    old.close();
+  }
+  assert.equal(claude.calls.length, 1);
+  assert.equal(claude.calls[0].prompt, "legacy");
+  assert.equal((completed[0].result as ClaudeResult).result, "Found it.");
 });

@@ -4,6 +4,9 @@ import path from "node:path";
 import { env, PATHS, ROOT } from "./config.ts";
 import { all, get, kvGet } from "./db/index.ts";
 import { findDuplicates, mergeOpportunities } from "./db/merge.ts";
+import { providerId } from "./llm/provider.ts";
+import { mainProvider } from "./llm/registry.ts";
+import { checkConnection } from "./llm/check.ts";
 import { AI_MODE, quickProvider } from "./llm/client.ts";
 import { GEMINI_MODEL, geminiAvailable } from "./llm/providers.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, watchPage } from "./jobs.ts";
@@ -35,9 +38,10 @@ const stripTags = (s: string) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&"
 const commands: Record<string, [string, () => Promise<unknown>]> = {
   status: ["Show what's connected and what's waiting", async () => {
     const ok = (b: boolean) => (b ? "yes" : "no ");
+    console.log(`AI connection     ${mainProvider().label} (${providerId()})`);
     console.log(`AI mode           ${AI_MODE}`);
     console.log(`Quick steps       ${quickProvider()}`);
-    console.log(`Gemini          ${ok(geminiAvailable())}  (${GEMINI_MODEL}; screening falls back to Claude Code without it)`);
+    console.log(`Gemini          ${ok(geminiAvailable())}  (${GEMINI_MODEL}; screening falls back to the AI connection without it)`);
     console.log(`Google (Gmail)    ${ok(googleConnected())}  last sync: ${kvGet("gmail.lastSync") ?? "never"}`);
     console.log(`Google Calendar   ${ok(calendarReady())}  ${calendarReady() ? "" : "(run auth:google to allow it)"}`);
     console.log(`LinkedIn messages ${ok(existsSync(PATHS.browserProfile))}  last read: ${kvGet("linkedin.inbox.lastSync") ?? "never"}`);
@@ -50,6 +54,10 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     for (const r of all<{ status: string; n: number }>("SELECT status, count(*) n FROM opportunities GROUP BY status ORDER BY n DESC")) console.log(`  ${r.status.padEnd(14)} ${r.n}`);
     const q = get<{ n: number }>("SELECT count(*) n FROM opportunities WHERE pack_status = 'queued'")!.n;
     console.log(`Packs queued      ${q}`);
+  }],
+  "ai:check": ["Test the AI connection: one quick answer, one written answer and one web search", async () => {
+    const ok = await checkConnection((line) => console.log(line));
+    if (!ok) process.exitCode = 1;
   }],
   "auth:google": ["Connect Gmail (read-only) and Sheets", connectGoogle],
   "linkedin:login": ["Log in to LinkedIn once in a browser window", linkedinLogin],

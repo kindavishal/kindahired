@@ -1,4 +1,6 @@
 import type http from "node:http";
+import { providerId } from "../llm/provider.ts";
+import { mainProvider } from "../llm/registry.ts";
 import { APP_PAGE, hasApp, inApp, openInAppUrl } from "./app-presence.ts";
 import { esc, icon, linkButton, page } from "./ui.ts";
 
@@ -49,17 +51,29 @@ function downloadButtons(d: Downloads | null): string {
   return `<div class="btn-row">${btns.join("")}</div>${winNote}`;
 }
 
-/** The person's own "Get the app" page: downloads, Claude Code, sign in. */
+/** The install step for the current connection, or "" when the AI needs nothing installed. */
+function connectionStep(): string {
+  switch (providerId()) {
+    case "claude-code":
+      return `<li><p>Install <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> and sign in to your Claude account.</p><p class="muted small">On Windows, install the Windows version of Claude Code (it may ask for Git for Windows too). A copy inside WSL won't work with the app.</p></li>`;
+    case "codex":
+      return `<li><p>Install the <a href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener">Codex CLI</a> and sign in with your ChatGPT account.</p><p class="muted small">On Windows, install the Windows version; a copy inside WSL won't work with the app.</p></li>`;
+    case "openrouter":
+      return "";
+  }
+}
+
+/** The person's own "Get the app" page: downloads, the AI connection's install step, sign in. */
 function appPage(downloads: Downloads | null): string {
   const connected = hasApp();
   const status = connected
     ? `<div class="callout accent" role="status"><p>Your app is connected.</p>${inApp() ? "" : linkButton(openInAppUrl("/"), `Open in the app${icon("external")}`)}</div>`
     : "";
   return page("Get the app · kindahired", `<div class="stack"><div><h1>Get the kindahired app</h1>
-<p class="lede">Your applications and research are prepared by the app on your computer, with your own Claude plan.</p></div>${status}
+<p class="lede">${providerId() === "openrouter" ? "The kindahired app runs on your computer and connects to your dashboard." : `Your applications and research are prepared by the app on your computer, with ${mainProvider().label}.`}</p></div>${status}
 <ol class="steps">
 <li><p>Download the app and install it.</p>${downloadButtons(downloads)}</li>
-<li><p>Install <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> and sign in to your Claude account.</p><p class="muted small">On Windows, install the Windows version of Claude Code (it may ask for Git for Windows too). A copy inside WSL won't work with the app.</p></li>
+${connectionStep()}
 <li><p>Open the app and sign in with your email.</p></li>
 </ol></div>`, { tab: "setup" });
 }

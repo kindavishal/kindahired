@@ -3,8 +3,9 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { MODEL } from "../config.ts";
 import { logEvent } from "../db/index.ts";
+import { mainProvider } from "./registry.ts";
 import {
-  claudeResearch, claudeStructured, geminiAvailable, geminiResearch, geminiSearchAvailable, geminiStructured, GeminiUnavailableError, researchSystem,
+  geminiAvailable, geminiResearch, geminiSearchAvailable, geminiStructured, GeminiUnavailableError, researchSystem,
   type Effort, type ResearchOpts, type StructuredOpts,
 } from "./providers.ts";
 
@@ -104,16 +105,17 @@ async function apiResearch(
 /**
  * Where each step runs. JH_AI picks the mode:
  *   hybrid (default): quick steps (email screening, reading postings, extraction) on Gemini
- *                     when GEMINI_API_KEY is set, else Claude Code; the fit read and writing
- *                     (resume, cover note, outreach) through Claude Code on my Claude plan.
- *   claude:           everything through Claude Code.
+ *                     when GEMINI_API_KEY is set, else the chosen connection's small model; the
+ *                     fit read and writing (resume, cover note, outreach) on its top model.
+ *   claude:           everything on the chosen connection (JH_PROVIDER, see provider.ts).
  *   api:              the Anthropic API with an API key (needs credit).
  * JH_QUICK=haiku moves the quick steps to Haiku on the Anthropic API (needs ANTHROPIC_API_KEY),
  * ahead of Gemini. Quick steps through Claude Code run on JH_CLAUDE_QUICK_MODEL (default haiku).
  * When a provider is missing or out of quota, the step falls through to the next one.
  */
 const MODE = (process.env.JH_AI ?? "hybrid") as "hybrid" | "claude" | "api";
-// The fit read stays on Claude: it's the decision I act on, and smaller models misapply the playbook.
+// The fit read stays on the connection's top model: it's the decision I act on, and smaller models
+// misapply the playbook.
 const QUICK_STEPS = new Set(["company.category", "company.screen", "gmail.classify", "status.review", "x.screen", "identify.parse", "posting.parse", "profile.parse", "source.extract"]);
 /** The steps that decide whether a newly found role is worth a look. */
 const SCREEN_STEPS = new Set(["company.screen", "gmail.classify", "x.screen", "source.extract"]);
@@ -126,10 +128,10 @@ export function haikuAvailable(): boolean {
   return process.env.JH_QUICK === "haiku" && Boolean(process.env.ANTHROPIC_API_KEY) && Date.now() >= haikuOutUntil;
 }
 /** Which provider quick steps use right now (for `jh status`). */
-export function quickProvider(): "haiku" | "gemini" | "claude-code" {
+export function quickProvider(): string {
   if (MODE === "hybrid" && haikuAvailable()) return "haiku";
   if (MODE === "hybrid" && geminiAvailable()) return "gemini";
-  return "claude-code";
+  return mainProvider().id;
 }
 /** Clears a Haiku outage (tests). */
 export function resetHaiku() { haikuOutUntil = 0; }
@@ -157,11 +159,11 @@ async function routedStructured<S extends z.ZodType>(label: string, schema: S, o
       if (!haikuDown(err, label)) throw err;
     }
   }
-  // JH_SCREEN_VIA=claude: the first screen of new roles runs on the quick model of your own plan,
+  // JH_SCREEN_VIA=claude: the first screen of new roles runs on the chosen connection's quick model,
   // with Gemini only as the fallback. Gemini Flash-Lite calls nearly every role "adjacent".
   if (MODE === "hybrid" && SCREEN_STEPS.has(step) && process.env.JH_SCREEN_VIA === "claude") {
     try {
-      return await claudeStructured(label, schema, opts, true);
+      return await mainProvider().structured(label, schema, opts, true);
     } catch (err) {
       if (!geminiAvailable()) throw err;
       logEvent("screen.claude_failed", label, String(err).slice(0, 200));
@@ -174,7 +176,7 @@ async function routedStructured<S extends z.ZodType>(label: string, schema: S, o
       if (!(err instanceof GeminiUnavailableError)) throw err;
     }
   }
-  return claudeStructured(label, schema, opts, quick);
+  return mainProvider().structured(label, schema, opts, quick);
 }
 
 async function routedResearch(label: string, opts: ResearchOpts): Promise<string> {
@@ -194,7 +196,7 @@ async function routedResearch(label: string, opts: ResearchOpts): Promise<string
       if (!(err instanceof GeminiUnavailableError)) throw err;
     }
   }
-  return claudeResearch(label, opts, quick);
+  return mainProvider().research(label, opts, quick);
 }
 
 export const AI_MODE = MODE;

@@ -2,10 +2,11 @@ import { EventEmitter } from "node:events";
 import type { DatabaseSync } from "node:sqlite";
 import { db, kvGet, kvSet, nowIso } from "../db/index.ts";
 import type { ClaudeResult } from "../llm/claude-code.ts";
+import type { CodexResult } from "../llm/codex-cli.ts";
 import { PlanUnavailableError } from "../llm/errors.ts";
 
 /**
- * On the hub, Claude Code runs on the person's own computer. The engine queues each call here, the
+ * On the hub, Claude Code (or Codex) runs on the person's own computer. The engine queues each call here, the
  * desktop worker claims it over HTTP (see routes.ts), runs it, and sends the result back.
  */
 
@@ -27,19 +28,24 @@ export class WorkerOfflineError extends PlanUnavailableError {
 }
 
 /** `title` says what the job is doing, for the desktop app's menu ("Writing your resume for Toast"). */
-export interface ClaimedJob { id: number; args: string[]; prompt: string; timeoutMs: number; title?: string }
-export type Completion = { result: ClaudeResult } | { error: string; planUnavailable?: boolean };
+export type Cli = "claude" | "codex";
+/** `cli` says which program runs the job; the arguments are for that program. */
+export interface ClaimedJob { id: number; cli: Cli; args: string[]; prompt: string; timeoutMs: number; title?: string }
+/** The CLI's own result: a ClaudeResult for claude, a CodexResult for codex. */
+export type CliResult = ClaudeResult | CodexResult;
+export type Completion = { result: CliResult } | { error: string; planUnavailable?: boolean };
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS worker_jobs (
   id INTEGER PRIMARY KEY,
-  args TEXT NOT NULL,              -- JSON array of claude arguments
+  cli TEXT NOT NULL DEFAULT 'claude',  -- claude | codex
+  args TEXT NOT NULL,              -- JSON array of CLI arguments
   prompt TEXT NOT NULL,
   timeout_ms INTEGER NOT NULL,
   title TEXT,                      -- what it's doing, in the person's words
   attempts INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'queued',   -- queued | claimed | done | failed
-  result TEXT,                     -- JSON ClaudeResult
+  result TEXT,                     -- JSON result of the CLI
   error TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   claimed_at TEXT,
@@ -47,7 +53,7 @@ CREATE TABLE IF NOT EXISTS worker_jobs (
 );
 `;
 
-interface Waiter { resolve: (r: ClaudeResult) => void; reject: (e: Error) => void }
+interface Waiter { resolve: (r: CliResult) => void; reject: (e: Error) => void }
 interface State { waiters: Map<number, Waiter>; timers: Map<number, NodeJS.Timeout> }
 // Keyed by database, so a test's fresh in-memory database starts clean.
 const states = new WeakMap<DatabaseSync, State>();
@@ -61,6 +67,7 @@ function open(): { d: DatabaseSync; s: State } {
     d.exec(SCHEMA);
     // Older databases made the table before it had a title.
     if (!(d.prepare("SELECT 1 FROM pragma_table_info('worker_jobs') WHERE name = 'title'").get())) d.exec("ALTER TABLE worker_jobs ADD COLUMN title TEXT");
+    if (!(d.prepare("SELECT 1 FROM pragma_table_info('worker_jobs') WHERE name = 'cli'").get())) d.exec("ALTER TABLE worker_jobs ADD COLUMN cli TEXT NOT NULL DEFAULT 'claude'");
     // Nobody is waiting for jobs left over from before a restart.
     d.prepare("UPDATE worker_jobs SET status = 'failed', error = 'The engine restarted before this finished', finished_at = ? WHERE status IN ('queued', 'claimed')").run(nowIso());
     d.prepare("DELETE FROM worker_jobs WHERE finished_at < ?").run(new Date(Date.now() - 24 * 3600_000).toISOString());
@@ -81,12 +88,17 @@ export function workerOnline(now = Date.now()): boolean {
 
 /** Queues one Claude Code call for the desktop worker and waits for its answer. */
 export async function enqueueClaude(args: string[], prompt: string, timeoutMs: number, title?: string): Promise<ClaudeResult> {
+  return (await enqueueCli("claude", args, prompt, timeoutMs, title)) as ClaudeResult;
+}
+
+/** Queues one call of a CLI for the desktop worker and waits for its answer. */
+export async function enqueueCli(cli: Cli, args: string[], prompt: string, timeoutMs: number, title?: string): Promise<CliResult> {
   if (!workerOnline()) throw new WorkerOfflineError();
   const { d, s } = open();
-  const row = d.prepare("INSERT INTO worker_jobs (args, prompt, timeout_ms, title) VALUES (?, ?, ?, ?) RETURNING id")
-    .get(JSON.stringify(args), prompt, timeoutMs, title ?? null) as { id: number };
+  const row = d.prepare("INSERT INTO worker_jobs (cli, args, prompt, timeout_ms, title) VALUES (?, ?, ?, ?, ?) RETURNING id")
+    .get(cli, JSON.stringify(args), prompt, timeoutMs, title ?? null) as { id: number };
   const id = Number(row.id);
-  const answer = new Promise<ClaudeResult>((resolve, reject) => s.waiters.set(id, { resolve, reject }));
+  const answer = new Promise<CliResult>((resolve, reject) => s.waiters.set(id, { resolve, reject }));
   // A job still in the queue when the computer drops off fails now instead of waiting for it.
   const watch = setInterval(() => {
     if (!workerOnline()) settle(d, s, id, { error: new WorkerOfflineError() }, ["queued"]);
@@ -117,27 +129,27 @@ function takeNext(): ClaimedJob | null {
   const { d, s } = open();
   const row = d.prepare(`UPDATE worker_jobs SET status = 'claimed', claimed_at = ?, attempts = attempts + 1
     WHERE id = (SELECT id FROM worker_jobs WHERE status = 'queued' ORDER BY id LIMIT 1)
-    RETURNING id, args, prompt, timeout_ms, title`).get(nowIso()) as { id: number; args: string; prompt: string; timeout_ms: number; title: string | null } | undefined;
+    RETURNING id, cli, args, prompt, timeout_ms, title`).get(nowIso()) as { id: number; cli: string; args: string; prompt: string; timeout_ms: number; title: string | null } | undefined;
   if (!row) return null;
   const id = Number(row.id), timeoutMs = Number(row.timeout_ms);
   clearTimeout(s.timers.get(id));
   const timer = setTimeout(() => reclaim(d, s, id, timeoutMs), timeoutMs + graceMs());
   timer.unref();
   s.timers.set(id, timer);
-  return { id, args: JSON.parse(row.args), prompt: row.prompt, timeoutMs, ...(row.title ? { title: row.title } : {}) };
+  return { id, cli: row.cli === "codex" ? "codex" : "claude", args: JSON.parse(row.args), prompt: row.prompt, timeoutMs, ...(row.title ? { title: row.title } : {}) };
 }
 
 /** A claim that didn't finish in time goes back in the queue once, then fails. */
 function reclaim(d: DatabaseSync, s: State, id: number, timeoutMs: number) {
   s.timers.delete(id);
-  const row = d.prepare("SELECT status, attempts FROM worker_jobs WHERE id = ?").get(id) as { status: string; attempts: number } | undefined;
+  const row = d.prepare("SELECT status, attempts, cli FROM worker_jobs WHERE id = ?").get(id) as { status: string; attempts: number; cli: string } | undefined;
   if (row?.status !== "claimed") return;
   if (Number(row.attempts) < MAX_ATTEMPTS) {
     d.prepare("UPDATE worker_jobs SET status = 'queued', claimed_at = NULL WHERE id = ? AND status = 'claimed'").run(id);
     bus.emit("queued");
     return;
   }
-  settle(d, s, id, { error: new Error(`Claude Code on your computer didn't finish within ${Math.round(timeoutMs / 60000)} min, twice`) }, ["claimed"]);
+  settle(d, s, id, { error: new Error(`${row.cli === "codex" ? "Codex" : "Claude Code"} on your computer didn't finish within ${Math.round(timeoutMs / 60000)} min, twice`) }, ["claimed"]);
 }
 
 /** Puts a claimed job back, for a worker that hung up before it received it. */
@@ -157,7 +169,7 @@ export function completeJob(id: number, c: Completion): boolean {
   return settle(d, s, id, { error: c.planUnavailable ? new PlanUnavailableError(msg) : new Error(msg) }, ["claimed"]);
 }
 
-function settle(d: DatabaseSync, s: State, id: number, outcome: { result?: ClaudeResult; error?: Error }, from: string[]): boolean {
+function settle(d: DatabaseSync, s: State, id: number, outcome: { result?: CliResult; error?: Error }, from: string[]): boolean {
   const changed = d.prepare(`UPDATE worker_jobs SET status = ?, result = ?, error = ?, finished_at = ?
     WHERE id = ? AND status IN (${from.map(() => "?").join(", ")})`).run(
     outcome.error ? "failed" : "done",
