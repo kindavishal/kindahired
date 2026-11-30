@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { existsSync } from "node:fs";
 import { AI_MODE } from "./llm/client.ts";
+import { mainProvider } from "./llm/registry.ts";
 import { geminiAvailable, PlanUnavailableError } from "./llm/providers.ts";
 import { WorkerOfflineError } from "./worker/queue.ts";
 import { loadProfile, localClock, PATHS } from "./config.ts";
@@ -36,7 +37,7 @@ export function isAccountError(err: unknown): boolean {
 
 /** One Telegram notice per 12 hours about an account problem, instead of one per failed call. */
 export async function warnAccountOnce(err: unknown) {
-  // On the hub, Claude steps run on my own computer: that being off is its own notice, not a plan problem.
+  // On the hub, CLI steps run on my own computer: that being off is its own notice, not a plan problem.
   const offline = err instanceof WorkerOfflineError;
   const key = offline ? "ai.warnedOfflineAt" : "ai.warnedAt";
   const last = kvGet(key);
@@ -48,7 +49,7 @@ export async function warnAccountOnce(err: unknown) {
   }
   const text = String(err);
   const reason = err instanceof PlanUnavailableError
-    ? (/limit/i.test(text) ? "your Claude plan hit its usage limit for now" : `Claude Code isn't available (${text.slice(0, 120)})`)
+    ? `${mainProvider().label} isn't available right now (signed out, out of usage or credit)${/limit/i.test(text) ? "" : `: ${text.slice(0, 120)}`}`
     : /credit balance/i.test(text) ? "the Anthropic account is out of credit" : "the Anthropic API key was rejected";
   await send(`Paused: ${reason}. Nothing is lost. Everything picks up again once it's fixed.`, undefined, { silent: true }).catch(() => {});
 }

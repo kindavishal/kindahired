@@ -2,11 +2,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { spawnClaude, type ClaudeResult } from "../llm/claude-code.ts";
+import { spawnCodex, SCHEMA_JSON_FLAG, type CodexResult } from "../llm/codex-cli.ts";
 import { PlanUnavailableError } from "../llm/errors.ts";
 
 /**
- * The desktop worker. It takes Claude Code jobs from the person's engine on the hub, runs them on
- * this computer (on the person's own Claude plan), and sends the answers back.
+ * The desktop worker. It takes Claude Code and Codex jobs from the person's engine on the hub, runs
+ * them on this computer (under the person's own sign-in), and sends the answers back.
  *
  *   npm run worker -- --hub https://<hub domain>/ --token <worker token>
  *
@@ -46,6 +47,45 @@ export function refusedArgs(args: unknown): string | null {
   return null;
 }
 
+// What the engine sends to Codex (see llm/codex.ts). Stricter still: values are matched exactly.
+const CODEX_BARE_FLAGS = new Set(["exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"]);
+const CODEX_CONFIG = /^(model_reasoning_effort="(minimal|low|medium|high|xhigh)"|web_search="live")$/;
+
+/** Why these Codex arguments can't be run, or null when they're allowed. */
+export function refusedCodexArgs(args: unknown): string | null {
+  if (!Array.isArray(args) || !args.every((a) => typeof a === "string")) return "the arguments aren't a list of strings";
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i] as string;
+    if (CODEX_BARE_FLAGS.has(flag)) continue;
+    if (flag === "-") {
+      if (i !== args.length - 1) return "- must be last";
+      continue;
+    }
+    if (flag === "--sandbox") {
+      if (args[++i] !== "read-only") return "--sandbox may only be read-only";
+      continue;
+    }
+    if (flag === "-m" || flag === "--model") {
+      const value = args[++i];
+      if (value === undefined || value.startsWith("-")) return `${flag} has no value`;
+      continue;
+    }
+    if (flag === "-c") {
+      const value = args[++i];
+      if (value === undefined || !CODEX_CONFIG.test(value)) return "-c may only set the reasoning effort or web search";
+      continue;
+    }
+    if (flag === SCHEMA_JSON_FLAG) {
+      const value = args[++i];
+      try { JSON.parse(value ?? ""); } catch { return `${flag} needs a JSON schema`; }
+      continue;
+    }
+    return `${flag.slice(0, 60)} isn't allowed`;
+  }
+  return null;
+}
+
+export type CodexSpawner = (args: string[], prompt: string, timeoutMs: number) => Promise<CodexResult>;
 export type Spawner = (args: string[], prompt: string, timeoutMs: number) => Promise<ClaudeResult>;
 
 export interface WorkerStatus {
@@ -66,17 +106,20 @@ export interface WorkerOptions {
   onStatus?: (s: WorkerStatus) => void;
   /** For tests: runs a job instead of the real Claude Code. */
   spawn?: Spawner;
+  /** For tests: runs a Codex job instead of the real Codex. */
+  spawnCodex?: CodexSpawner;
   /** Wait after a network error. Default 30 s. */
   backoffMs?: number;
   /** How long each claim may wait on the hub. Default (and cap) 25 s. */
   claimWaitMs?: number;
 }
 
-interface Job { id: number; args: unknown; prompt: string; timeoutMs: number; title?: unknown }
+interface Job { id: number; cli?: unknown; args: unknown; prompt: string; timeoutMs: number; title?: unknown }
 
 export function startWorker(opts: WorkerOptions): { stop: () => Promise<void>; status: () => WorkerStatus } {
   const base = new URL(opts.hub.endsWith("/") ? opts.hub : opts.hub + "/");
   const spawner = opts.spawn ?? spawnClaude;
+  const codexSpawner = opts.spawnCodex ?? spawnCodex;
   const backoffMs = opts.backoffMs ?? 30_000;
   const stopping = new AbortController();
   let status: WorkerStatus = { state: "connecting", running: 0, done: 0, doing: [] };
@@ -101,13 +144,16 @@ export function startWorker(opts: WorkerOptions): { stop: () => Promise<void>; s
   });
 
   async function run(job: Job): Promise<Record<string, unknown>> {
-    const why = refusedArgs(job.args);
+    // An older engine sends no cli: those jobs are Claude Code.
+    const cli = job.cli ?? "claude";
+    const why = cli === "claude" ? refusedArgs(job.args) : cli === "codex" ? refusedCodexArgs(job.args) : "unknown cli";
     if (why) {
       console.error(`Worker: refused job ${job.id}: ${why}`);
       return { id: job.id, error: "refused args", planUnavailable: false };
     }
     try {
-      return { id: job.id, result: await spawner(job.args as string[], String(job.prompt ?? ""), Number(job.timeoutMs) || 20 * 60_000) };
+      const run = cli === "codex" ? codexSpawner : spawner;
+      return { id: job.id, result: await run(job.args as string[], String(job.prompt ?? ""), Number(job.timeoutMs) || 20 * 60_000) };
     } catch (err) {
       return { id: job.id, error: String((err as Error)?.message ?? err), planUnavailable: err instanceof PlanUnavailableError };
     }

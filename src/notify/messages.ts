@@ -1,4 +1,4 @@
-import { waitingFor } from "../web/app-presence.ts";
+import { appWork, waitingFor } from "../web/app-presence.ts";
 import { recordUse, telegramTextFeature } from "../db/usage.ts";
 import { loadProfile, TIMEZONE } from "../config.ts";
 import { followAccount, stopThread, unfollowAccount, xStatus } from "../pipeline/x.ts";
@@ -594,7 +594,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
           updateOpportunity(id, { pack_status: "approved" });
           if (o.status === "skipped" || o.status === "dropped") updateOpportunity(id, { status: "found" }, { byUser: true });
           const wait = waitingFor();
-          const note = wait === "install" ? "Your application is prepared by the kindahired app on your computer, with your own Claude plan. Install it and it starts on its own."
+          const note = wait === "install" ? `${appWork("Your application is prepared")} Install it and it starts on its own.`
             : wait === "open" ? "It starts when the kindahired app is open on your computer."
             : "Preparing your application: resume, cover note and people to contact. Usually 2 to 4 minutes.";
           const download = wait === "install" && process.env.JH_PUBLIC_URL ? [[{ text: "Download the app", url: new URL("app", process.env.JH_PUBLIC_URL).toString() } as Button]] : undefined;

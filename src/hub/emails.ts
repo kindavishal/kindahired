@@ -124,7 +124,7 @@ export function inviteMail(to: string, o: { afterWait?: boolean } = {}, l: Links
     : "Thanks for waiting. Your account is ready. Three steps and kindahired starts working on your search.";
   const steps = [
     { title: "Download the app", text: "For Mac, Windows or Linux.", extra: button(`${l.site}/#get`, "Download kindahired") },
-    { title: "Install Claude Code", text: `Then sign in to your Claude account. kindahired uses it to research roles and prepare your notes. ${link("https://claude.com/claude-code", "Get Claude Code")}` },
+    { title: "Set up your AI connection", text: `kindahired uses it to research roles and prepare your notes. The ${link(`${l.site}/#get`, "download page")} lists what to install for it.` },
     { title: "Sign in to kindahired", text: `Open the app and sign in with ${strong(esc(to))}. We'll email you a code.` },
   ];
   const body = chip("Early access approved") + h1("You're in.") + p(lede) + list(steps, true) + p("Stuck on any step? Reply to this email and tell us where.", "0");
@@ -134,7 +134,7 @@ export function inviteMail(to: string, o: { afterWait?: boolean } = {}, l: Links
     text: plain([
       "You're in.", lede,
       `1. Download the app for Mac, Windows or Linux: ${l.site}/#get`,
-      "2. Install Claude Code and sign in to your Claude account: https://claude.com/claude-code",
+      "2. Set up your AI connection: the download page lists what to install for it.",
       `3. Open kindahired and sign in with ${to}. We'll email you a code.`,
       "Stuck on any step? Reply to this email and tell us where.",
     ], why),

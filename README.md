@@ -34,7 +34,7 @@ All commands run from this folder.
 cp .env.example .env
 ```
 
-Fill in `MY_EMAILS` (the addresses you send from, comma separated). No API key is needed in the default setup. Times are shown in this computer's time zone; set `JH_TIMEZONE` (for example `Europe/London`) to use another.
+Fill in `MY_EMAILS` (the addresses you send from, comma separated). No API key is needed in the default setup (see "AI setup" below to pick your AI connection). Times are shown in this computer's time zone; set `JH_TIMEZONE` (for example `Europe/London`) to use another.
 
 #### Your profile
 
@@ -48,22 +48,139 @@ cp context/playbook.example.md context/playbook.md
 - **`context/profile.json`**: your name, headline, location, contact details and portfolio link go on every resume. `targets` lists the role families you're going for; the tool screens postings against them and builds its Gmail, X and LinkedIn searches from them. Add `keywords` (short phrases such as `"devrel"`) if the targets alone don't catch how roles are usually titled.
 - **`context/playbook.md`**: the rules every step follows: where you can work, how you write, what to skip. Fill in the bracketed parts.
 
-#### AI setup (free: Gemini's free tier and your Claude plan)
+#### AI setup: connect one of three AI connections
 
-The AI work is split by what each step needs:
+kindahired needs one AI connection to read postings, judge fit and write your packs. Pick one. If you run a hub, people set this on the dashboard's Setup, "AI connection" page instead of editing `.env`.
 
-- **Quick steps run on Gemini Flash-Lite** when `GEMINI_API_KEY` is set: email screening (10 emails per request) and pulling the details out of a posting's page. Each takes a second or two. The fit read stays on Claude Code, because it's the decision you act on. Gemini's free tier doesn't include Google Search, so when a role has no readable link, the web search runs through Claude Code. Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). The free tier allows about 15 requests a minute and a few hundred a day; past that, these steps fall back to Claude Code. On the free tier Google may use what you send to improve its products.
+**Which should I pick?**
 
-- **Without a Gemini key, quick steps run through Claude Code** too. It works, but it's slower and counts toward your plan.
-- **Optional: `JH_QUICK=haiku`** runs the quick steps on Claude Haiku through the Anthropic API (needs `ANTHROPIC_API_KEY` with credit), ahead of Gemini. If the key or credit fails, it's off for 3 hours. Quick steps through Claude Code use Haiku too (`JH_CLAUDE_QUICK_MODEL` to change it).
-- **Fit reads, resumes, cover notes, people research and DMs run through Claude Code**, logged in to your Claude plan. It's the same quality as your Project chats, with no API credit.
+- **Claude Code**: you already pay for Claude (Pro, Max, Ultra, Team, Enterprise or a Console account). Runs on your plan. This is the default.
+- **Codex**: you have ChatGPT. It is included in the Free, Go, Plus, Pro, Business, Edu and Enterprise plans.
+- **OpenRouter**: you have neither, or you want pay-per-use with one key and many models. On a hub it runs on the hub, so the desktop app doesn't need to be open for applications to be prepared.
 
-To set it up:
+You choose with one line in `.env`:
 
-1. Make sure Claude Code is logged in to your Claude account. Run `claude` once and check that it starts.
-2. Optional but recommended: put a free Gemini key in `.env` as `GEMINI_API_KEY`.
+```
+JH_PROVIDER=claude-code
+```
 
-Until a Gemini key is set, recent email is screened through Claude Code, and the 90-day backfill waits so it doesn't use up your plan. Each pack takes several Claude Code steps and counts toward your plan's usage limits. If you hit a limit, packs wait and the bot tells you.
+Use `claude-code`, `codex` or `openrouter`. If you leave it out, it's `claude-code`.
+
+Some steps below use a **terminal**, a window where you type commands. On a Mac, open Terminal (Applications, then Utilities). On Windows, search the Start menu for PowerShell.
+
+##### Option A: Claude Code (your Claude plan)
+
+Needs a Claude Pro, Max, Ultra, Team, Enterprise or Console account. The free claude.ai plan doesn't include Claude Code. The official guide is at [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup).
+
+1. Open a terminal and install it.
+
+   macOS, Linux or WSL:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   irm https://claude.ai/install.ps1 | iex
+   ```
+
+   Windows CMD:
+
+   ```
+   curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd
+   ```
+
+   Other ways: Homebrew (`brew install --cask claude-code`) or WinGet (`winget install Anthropic.ClaudeCode`). Git for Windows is optional.
+2. Open a new terminal window and check it worked. It should print a version number.
+
+   ```bash
+   claude --version
+   ```
+
+   If it says `claude` isn't found, follow the "Fix your PATH" section at [code.claude.com/docs/en/troubleshoot-install](https://code.claude.com/docs/en/troubleshoot-install).
+3. Sign in. Run this and follow the prompts in your browser.
+
+   ```bash
+   claude
+   ```
+4. Set `JH_PROVIDER=claude-code` (or leave it out).
+
+On Windows, install it natively (PowerShell or CMD), not inside WSL. The kindahired app can't use a copy inside WSL. kindahired runs Claude Code with API keys removed, so it always uses your plan.
+
+##### Option B: Codex (your ChatGPT plan)
+
+Codex is included in the ChatGPT Free, Go, Plus, Pro, Business, Edu and Enterprise plans. Usage limits vary by plan and are shared with other agent features ([pricing](https://developers.openai.com/codex/pricing)). The official guide is at [developers.openai.com/codex/cli](https://developers.openai.com/codex/cli).
+
+1. Open a terminal and install it.
+
+   macOS or Linux:
+
+   ```bash
+   curl -fsSL https://chatgpt.com/codex/install.sh | sh
+   ```
+
+   Windows (from a new PowerShell window):
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"
+   ```
+
+   Other ways: `npm install -g @openai/codex`, or Homebrew (`brew install --cask codex`).
+2. Sign in. Run this, and the first time choose "Sign in with ChatGPT".
+
+   ```bash
+   codex
+   ```
+
+   (`codex login` also works.)
+3. Check that you're signed in.
+
+   ```bash
+   codex login status
+   ```
+
+   If it says you're logged in using an API key, your calls bill that OpenAI key, not your ChatGPT plan. To use your plan, run `codex logout`, then sign in with ChatGPT again.
+4. Set `JH_PROVIDER=codex`.
+
+kindahired removes `OPENAI_API_KEY` and `CODEX_API_KEY` from Codex's environment, so it uses your plan. To bill a key on purpose, set `JH_CODEX_BILLING=key`. A key saved by a Codex login still bills the key. Optional: `JH_CODEX_MODEL` and `JH_CODEX_QUICK_MODEL` pick the models (the defaults are Codex's own).
+
+On Windows, install it natively, not inside WSL, for the same reason as Claude Code. Web search for research steps inside Codex is best effort.
+
+##### Option C: OpenRouter (pay per use)
+
+One key gives you many models, and you pay for what you use. Docs: [openrouter.ai/docs](https://openrouter.ai/docs).
+
+1. Create an account at [openrouter.ai](https://openrouter.ai).
+2. Create a key on the [API keys page](https://openrouter.ai/keys). Give it a name and choose a credit limit (or no limit). Limits can also reset daily, weekly or monthly. The key starts with `sk-or-v1-`. Treat it like a password. If it leaks, delete it at [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys).
+3. Add credits at [openrouter.ai/settings/credits](https://openrouter.ai/settings/credits). It accepts major credit cards, AliPay and USDC. A 5.5% fee applies to credit purchases ($0.80 minimum), and 5% for crypto.
+4. Put these two lines in `.env`:
+
+   ```
+   JH_PROVIDER=openrouter
+   OPENROUTER_API_KEY=sk-or-v1-your-key-here
+   ```
+
+Free models allow 20 requests a minute, and 50 requests a day in total until you've bought at least 10 credits, then 1,000 a day.
+
+Accounts with no credits use free models for every step (`google/gemma-4-31b-it:free`, then `google/gemma-4-26b-a4b-it:free`, then `openrouter/free`). With credits, by default, quick steps try `google/gemma-4-26b-a4b-it:free`, then `qwen/qwen3.8-flash`. Writing tries `moonshotai/kimi-k3.1-pro`, then `deepseek/deepseek-v4.1-flash`. To change them, set `JH_OPENROUTER_QUICK_MODEL` and `JH_OPENROUTER_MODEL` to a comma-separated list (the first is tried first, the rest are backups). Only providers that don't store or train on your prompts are used, and with credits also only providers with zero data retention (no free model offers it, so accounts on free models only keep the first rule). If no provider for a model can hold answers to a strict schema, kindahired asks for plain JSON and checks it instead. To allow any provider, set `JH_OPENROUTER_ZDR=0`.
+
+##### Check that it works
+
+Once your connection is set up, run this from the kindahired folder. It makes three small test calls (a quick answer, a written answer and a web search) and tells you how to fix anything that fails:
+
+```bash
+npm run jh -- ai:check
+```
+
+##### Optional extras
+
+- **A free Gemini key** (`GEMINI_API_KEY`, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) makes quick steps faster: email screening and pulling the details out of a posting's page. The free tier allows about 15 requests a minute and a few hundred a day; past that, these steps use your connection's small model. On the free tier Google may use what you send to improve its products. Without a key, quick steps run on your connection's small model.
+- **`JH_AI`** sets how steps are split. `hybrid` (default) sends quick steps to Gemini when a key is set and everything else to your connection. `claude` runs everything on your connection (the name is historical). `api` uses the Anthropic API and needs `ANTHROPIC_API_KEY` with credit.
+- **`JH_QUICK=haiku`** runs quick steps on Claude Haiku through the Anthropic API (needs `ANTHROPIC_API_KEY` with credit), ahead of Gemini. If the key or credit fails, it's off for 3 hours. Quick steps through Claude Code use Haiku too (`JH_CLAUDE_QUICK_MODEL` to change it).
+
+Until a Gemini key is set, recent email is screened on your connection's small model, and the 90-day backfill waits so it doesn't use up your plan. Each pack takes several AI steps and counts toward your plan's usage limits. If you hit a limit, packs wait and the bot tells you.
 
 #### 2. Google: Gmail and Calendar (read-only) and your tracker sheet
 

@@ -260,16 +260,16 @@ test("cross-origin and origin-less POSTs are refused on every setup route", asyn
 
 test("setup checklist and the one Home callout", async () => {
   const html = await (await get("/setup")).text();
-  for (const t of ["Profile", "How you work", "AI key", "Google", "Telegram", "Install the app"]) assert.match(html, new RegExp(`>${t}<`));
+  for (const t of ["Profile", "How you work", "AI connection", "Other keys and settings", "Google", "Telegram", "Install the app"]) assert.match(html, new RegExp(`>${t}<`));
   const home = await (await get("/")).text();
-  assert.match(home, /Finish setup \(\d of 6\)/);
+  assert.match(home, /Finish setup \(\d of 7\)/);
   assert.ok(!home.includes("Connect Telegram"));
   assert.ok(!home.includes("Install the desktop app"));
 });
 
 test("setup routes don't exist outside hub mode", async () => {
   delete process.env.JH_HUB;
-  for (const p of ["/setup", "/setup/profile", "/setup/playbook", "/setup/keys", "/setup/keys/ping", "/setup/export"]) {
+  for (const p of ["/setup", "/setup/profile", "/setup/playbook", "/setup/keys", "/setup/keys/ping", "/setup/ai", "/setup/export"]) {
     assert.equal((await get(p)).status, 404, p);
     assert.equal((await post(p, {})).status, 404, p);
   }
@@ -332,5 +332,34 @@ test("app page shows no token; /desktop sends everyone to it", async () => {
     assert.equal(desk.headers.get("location"), "/app");
   } finally {
     delete process.env.JH_WORKER_TOKEN;
+  }
+});
+
+test("AI connection: the gate and the app page follow JH_PROVIDER", async () => {
+  const { aiGate } = await import("../src/web/app-presence.ts");
+  const saved = { via: process.env.JH_CLAUDE_VIA, prov: process.env.JH_PROVIDER };
+  process.env.JH_CLAUDE_VIA = "worker";
+  try {
+    process.env.JH_PROVIDER = "openrouter";
+    assert.equal(aiGate(), "run"); // runs on the hub, no app needed
+    let app = await (await get("/app")).text();
+    assert.ok(!/Install the[^<]*<a|Codex CLI|Claude Code/.test(app));
+    assert.match(app, /Open the app and sign in/);
+
+    process.env.JH_PROVIDER = "codex";
+    assert.equal(aiGate(), "download");
+    app = await (await get("/app")).text();
+    assert.match(app, /href="https:\/\/developers\.openai\.com\/codex\/cli"[^>]*>Codex CLI/);
+    assert.match(app, /sign in with your ChatGPT account/);
+    assert.match(app, /a copy inside WSL won't work/i);
+    assert.ok(!app.includes("Claude"));
+
+    process.env.JH_PROVIDER = "claude-code";
+    app = await (await get("/app")).text();
+    assert.match(app, /https:\/\/claude\.com\/claude-code/);
+  } finally {
+    for (const [k, v] of [["JH_CLAUDE_VIA", saved.via], ["JH_PROVIDER", saved.prov]] as const) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
   }
 });

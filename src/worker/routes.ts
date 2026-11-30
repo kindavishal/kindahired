@@ -69,8 +69,9 @@ export async function handleWorker(req: IncomingMessage, res: ServerResponse, ur
     try { body = await readJson(req); } catch { return json(400, { error: "bad body" }); }
     const id = Number(body.id);
     if (!Number.isInteger(id)) return json(400, { error: "id missing" });
-    const r = body.result as { is_error?: unknown } | undefined;
-    if (r && typeof r === "object" && typeof r.is_error === "boolean") {
+    // A Claude Code result has is_error; a Codex result has the final text.
+    const r = body.result as { is_error?: unknown; text?: unknown } | undefined;
+    if (r && typeof r === "object" && (typeof r.is_error === "boolean" || typeof r.text === "string")) {
       return json(200, { ok: completeJob(id, { result: body.result as never }) });
     }
     if (typeof body.error === "string") {

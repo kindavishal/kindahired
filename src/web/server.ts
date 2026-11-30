@@ -33,7 +33,7 @@ import { clearOpened, directActions, openedTasks, openTask, type Direct } from "
 import { rankTasks, type Ranked } from "./rank.ts";
 import { telegramConnectRoute } from "./telegram-connect.ts";
 import { desktopConnectRoute } from "./desktop-connect.ts";
-import { APP_PAGE, claudeButton, claudeGate, claudeHint, waitingFor, withViewer } from "./app-presence.ts";
+import { APP_PAGE, appWork, aiButton, aiGate, aiHint, waitingFor, withViewer } from "./app-presence.ts";
 import { googleConnectRoute } from "./google-connect.ts";
 import { setupCallout, setupRoute } from "./setup.ts";
 import { hubMode, refuseCrossOrigin, sameOrigin } from "./forms.ts";
@@ -41,6 +41,7 @@ import { fromGateway, fromMobileApp, gatewaySecret } from "../hub/gateway-secret
 import { mobileApiRoute } from "./mobile-api.ts";
 import { setupProfileRoute } from "./setup-profile.ts";
 import { setupPlaybookRoute } from "./setup-playbook.ts";
+import { setupAiRoute } from "./setup-ai.ts";
 import { setupKeysRoute } from "./setup-keys.ts";
 import { setupExportRoute } from "./setup-export.ts";
 import {
@@ -600,7 +601,7 @@ const CONF: Record<string, [string, string]> = { high: ["Confirmed", "ok"], medi
 /** The note on a role whose pack is queued or building: honest about whether the app is there to build it. */
 function packingNote(): string {
   switch (waitingFor()) {
-    case "install": return `<div class="callout accent" role="status"><p>Your application is prepared by the kindahired app on your computer, with your own Claude plan. Install it and it starts on its own.</p>${linkButton(APP_PAGE, `${icon("download")}Download the app`, "primary")}</div>`;
+    case "install": return `<div class="callout accent" role="status"><p>${appWork("Your application is prepared")} Install it and it starts on its own.</p>${linkButton(APP_PAGE, `${icon("download")}Download the app`, "primary")}</div>`;
     case "open": return `<div class="callout accent" role="status">Your application starts when the kindahired app is open on your computer.</div>`;
     case "running": return `<div class="callout accent" role="status">Your application is being prepared. It arrives in Telegram and on this page, usually within a few minutes.</div>`;
   }
@@ -609,11 +610,11 @@ function packingNote(): string {
 /** Who's hiring: people with how sure and why, the team, signals, people I know, related openings. */
 function hiringSection(o: Opportunity, pending: boolean): string {
   const b: HiringBrief | null = getBrief(o);
-  const button = claudeButton(`/o/${o.id}/research`, b ? `${icon("refresh")}Research again` : "Research who's hiring", `/o/${o.id}`, { variant: b ? "quiet" : "default" });
+  const button = aiButton(`/o/${o.id}/research`, b ? `${icon("refresh")}Research again` : "Research who's hiring", `/o/${o.id}`, { variant: b ? "quiet" : "default" });
   const head = `<div class="section-head"><h2>Who's hiring</h2>${b ? `<span class="tail small muted">Researched ${day(b.researched_at)}${b.sources.length ? ` from ${esc(b.sources.join(", "))}` : ""}</span>` : ""}</div>`;
   if (pending) return `<section class="block">${head}<div class="callout accent" role="status">Researching who's hiring. This takes a few minutes; reload the page to see it.</div></section>`;
   if (!b) {
-    const why = claudeGate() === "download" ? `${claudeHint("Who's hiring is researched")}` : "It runs on its own for roles you're about to apply to or have applied to.";
+    const why = aiGate() === "download" ? `${aiHint("Who's hiring is researched")}` : "It runs on its own for roles you're about to apply to or have applied to.";
     return `<section class="block">${head}<div class="panel">${emptyState("Not researched yet", `${why} ${button}`)}</div></section>`;
   }
   const link = (url: string | null, label: string) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : "");
@@ -721,8 +722,8 @@ function detail(id: number, q: URLSearchParams) {
     hasResume ? linkButton(`/resume/${o.id}/edit`, "Edit resume", "quiet") : "",
     isOpen ? postButton(`/o/${o.id}/applied`, "Mark applied", { variant: o.apply_url ? "default" : "primary" }) : "",
     packing ? "" : o.pack_status === "ready"
-      ? claudeButton(`/o/${o.id}/repack`, `${icon("refresh")}Prepare again`, `/o/${o.id}`, { variant: "quiet", confirm: "Prepare this application again? The fit read, resume and drafts are written again." })
-      : isOpen ? claudeButton(`/o/${o.id}/build`, "Prepare my application", `/o/${o.id}`) : "",
+      ? aiButton(`/o/${o.id}/repack`, `${icon("refresh")}Prepare again`, `/o/${o.id}`, { variant: "quiet", confirm: "Prepare this application again? The fit read, resume and drafts are written again." })
+      : isOpen ? aiButton(`/o/${o.id}/build`, "Prepare my application", `/o/${o.id}`) : "",
     `<span class="spacer"></span>`,
     !isClosed && o.status !== "offer" && postingLinks(o).length ? postButton(`/o/${o.id}/check`, "Check if still open", { variant: "quiet" }) : "",
     !isClosed && o.status !== "offer" ? postButton(`/o/${o.id}/closed`, "Posting closed", { variant: "quiet", confirm: `Mark ${o.role} at ${o.company} as closed? ${isOpen ? "It leaves your list" : "The application is closed"} and its reminders stop.` }) : "",
@@ -800,7 +801,7 @@ ${r.reply ? `<div class="callout" style="margin-top:14px"><b>Their reply:</b> ${
 ${roleNav(o, q.get("in"))}
 <header class="role-head"><h1>${esc(o.role)}</h1><p class="company">${esc(o.company)}</p>
 <div class="badges">${statusBadge(o.status)}${fitBadge(o.fit_verdict)}${closes?.tone ? badge(closes.text, closes.tone) : ""}</div></header>
-<div class="toolbar">${toolbar}</div>${!packing && (isOpen || o.pack_status === "ready") ? claudeHint("Applications are prepared") : ""}
+<div class="toolbar">${toolbar}</div>${!packing && (isOpen || o.pack_status === "ready") ? aiHint("Applications are prepared") : ""}
 <div class="split flip"><div class="stack">${main || emptyState("Not prepared yet", "Prepare your application to get the fit read, resume and drafts.")}</div>
 <aside><div class="panel"><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div></aside></div>`,
     { tab: "roles", flash: q.get("flash") });
@@ -1177,6 +1178,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
       if (setupRoute(req, res, url)) return;
       if (await setupProfileRoute(req, res, url)) return;
       if (await setupPlaybookRoute(req, res, url)) return;
+      if (await setupAiRoute(req, res, url)) return;
       if (await setupKeysRoute(req, res, url)) return;
       if (setupExportRoute(req, res, url)) return;
       const m = url.pathname.match(/^\/(a|o|r)\/(\d+)\/(\w+)$/);
@@ -1329,7 +1331,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
           }
           const wait = waitingFor();
           return htmlOut(message("Saved", esc(result),
-            `<p class="muted">${wait === "install" ? "Your application (fit read, resume, cover note and people to contact) is prepared by the kindahired app on your computer, with your own Claude plan. Install it and it starts on its own."
+            `<p class="muted">${wait === "install" ? `${appWork("Your application (fit read, resume, cover note and people to contact) is prepared")} Install it and it starts on its own.`
               : wait === "open" ? "Your application (fit read, resume, cover note and people to contact) starts when the kindahired app is open on your computer. It appears under Roles."
               : "Your application (fit read, resume, cover note and people to contact) arrives in Telegram when it's ready, usually within a few minutes. It also appears under Roles."}</p>
 <div class="btn-row">${wait === "install" ? linkButton(APP_PAGE, `${icon("download")}Download the app`, "primary") + linkButton("/", "Back to Home", "quiet") : linkButton("/", "Back to Home", "primary")}${backLink ? linkButton(backLink, "Back to the job", "quiet") : ""}</div>`));

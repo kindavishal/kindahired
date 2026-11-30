@@ -120,7 +120,7 @@ test("the status page explains the unverified-app screen and the Home callout sh
   assert.match(page, /Connect Google/);
   assert.match(page, /Go to kindahired/);
   // Home folds Google into the one setup callout; the checklist links here.
-  assert.match(await (await get("/")).text(), /Finish setup \(\d of 6\)/);
+  assert.match(await (await get("/")).text(), /Finish setup \(\d of 7\)/);
   assert.match(await (await get("/setup")).text(), /href="\/google"/);
 });
 
