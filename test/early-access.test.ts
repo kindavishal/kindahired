@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
 import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
-import { inviteText, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
+import { androidAccess, inviteText, PLAY_TEST_OPT_IN, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
 
 test("the form: an email and a LinkedIn profile link, cleaned up", () => {
@@ -29,6 +29,18 @@ test("the invite says what to do, with this email", () => {
   const m = inviteText("asha@example.com", "https://kindahired.example");
   assert.match(m.text, /Download the app for Mac, Windows or Linux: https:\/\/kindahired\.example/);
   assert.match(m.text, /sign in with asha@example\.com\. We'll email you a code/);
+  assert.doesNotMatch(m.text, /Android/);
+});
+
+test("with a testers group set, the invite also says how to get the Android app", () => {
+  assert.equal(androidAccess({}), undefined);
+  const android = androidAccess({ ANDROID_TESTERS_GROUP_URL: "https://groups.google.com/g/kindahired" });
+  assert.deepEqual(android, { group: "https://groups.google.com/g/kindahired", optIn: PLAY_TEST_OPT_IN });
+  const m = inviteText("asha@example.com", "https://kindahired.example", android);
+  assert.match(m.text, /Join the testers group with the Google account on your phone: https:\/\/groups\.google\.com\/g\/kindahired/);
+  assert.match(m.text, /install kindahired from Google Play: https:\/\/play\.google\.com\/apps\/testing\/com\.kindavishal\.kindahired/);
+  assert.match(m.html, /<a href="https:\/\/groups\.google\.com\/g\/kindahired">/);
+  assert.equal(androidAccess({ ANDROID_TESTERS_GROUP_URL: "g", ANDROID_OPT_IN_URL: "https://x.example/t" })?.optIn, "https://x.example/t");
 });
 
 function fakeDeps(fail: Partial<Record<"engine" | "invite", boolean>> = {}) {

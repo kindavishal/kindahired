@@ -43,11 +43,17 @@ Play Console › **Create app**:
 New personal accounts must run a **closed test with at least 12 testers, opted in for 14 days in a
 row**, before Play allows a production release. Early access fits this:
 
-1. **Testing › Closed testing › Create track** (or use the default "Closed testing - Alpha").
-2. **Testers:** an email list of the early-access people (their Google account emails), at least 12.
+1. **Testing › Closed testing**: the default "Closed testing - Alpha" track, available in every
+   country (only testers can install it).
+2. **Testers:** the Google Group **kindahired@googlegroups.com**, set so anyone can join. Feedback
+   goes to hired@kindavishal.dev. Testers join with the Google account on their phone, which may not
+   be the email they use for kindahired.
 3. **Create release:** upload `app-release.aab`. Release name `0.1.0 (1)`. Release notes: "First
    release: your kindahired dashboard on Android, with alerts that replace the Telegram bot."
-4. Share the opt-in link with the testers. They must stay opted in for 14 days.
+4. **New people get access by themselves:** with `ANDROID_TESTERS_GROUP_URL=https://groups.google.com/g/kindahired`
+   in hub.env, the "You're in" email that approving someone sends carries two links: join the group,
+   then join the test (https://play.google.com/apps/testing/com.kindavishal.kindahired). People
+   approved before that need the two links sent once by hand. Testers must stay opted in for 14 days.
 5. After 14 days, **Apply for production** from the Dashboard, answering Play's questions about the test.
 
 Each later build: raise `versionCode` (and `versionName`, SemVer) in `apps/android/app/build.gradle.kts`.

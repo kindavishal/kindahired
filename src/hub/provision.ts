@@ -68,22 +68,46 @@ export async function provision(req: Pick<AccessRequest, "email" | "person">, de
 
 // ---------- The invite email ----------
 
-export function inviteText(email: string, site: string): { subject: string; text: string; html: string } {
+/**
+ * How the Android app is reached while it's in Google Play testing: testers are the members of a
+ * Google Group (the closed test's tester list), and anyone can join it. So the invite carries the
+ * two links a new person taps, and nobody has to add them by hand. Empty when no group is set.
+ */
+export interface AndroidAccess { group: string; optIn: string }
+
+export const PLAY_TEST_OPT_IN = "https://play.google.com/apps/testing/com.kindavishal.kindahired";
+
+export function androidAccess(env: NodeJS.ProcessEnv = process.env): AndroidAccess | undefined {
+  const group = env.ANDROID_TESTERS_GROUP_URL?.trim();
+  return group ? { group, optIn: env.ANDROID_OPT_IN_URL?.trim() || PLAY_TEST_OPT_IN } : undefined;
+}
+
+export function inviteText(email: string, site: string, android?: AndroidAccess): { subject: string; text: string; html: string } {
   const subject = "You're in: kindahired early access";
   const steps = [
     `Download the app for Mac, Windows or Linux: ${site}`,
     "Install Claude Code and sign in to your Claude account: https://claude.com/claude-code",
     `Open kindahired and sign in with ${email}. We'll email you a code.`,
   ];
-  const text = `You're in.\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\nReply to this email if anything gets in the way.\n\nkindahired`;
+  const phone = android ? [
+    `Join the testers group with the Google account on your phone: ${android.group}`,
+    `Then join the test and install kindahired from Google Play: ${android.optIn}`,
+    `Sign in with ${email}, the same as on your computer.`,
+  ] : [];
+  const phoneIntro = "On an Android phone, too (it's in testing, so it takes two taps first):";
+  const text = `You're in.\n\n${steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}\n\n`
+    + (phone.length ? `${phoneIntro}\n${phone.map((s) => `- ${s}`).join("\n")}\n\n` : "")
+    + "Reply to this email if anything gets in the way.\n\nkindahired";
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const link = (s: string) => esc(s).replace(/(https:\/\/[^\s]+)/g, '<a href="$1">$1</a>');
-  const html = `<p>You're in.</p><ol>${steps.map((s) => `<li>${link(s)}</li>`).join("")}</ol><p>Reply to this email if anything gets in the way.</p><p>kindahired</p>`;
+  const html = `<p>You're in.</p><ol>${steps.map((s) => `<li>${link(s)}</li>`).join("")}</ol>`
+    + (phone.length ? `<p>${esc(phoneIntro)}</p><ul>${phone.map((s) => `<li>${link(s)}</li>`).join("")}</ul>` : "")
+    + "<p>Reply to this email if anything gets in the way.</p><p>kindahired</p>";
   return { subject, text, html };
 }
 
 export async function sendInvite(email: string, env: NodeJS.ProcessEnv = process.env, send: SendMail = smtpSender(env)): Promise<string> {
   const site = env.LANDING_URL || "https://kindahired.kindavishal.dev";
-  await send({ to: email, ...inviteText(email, site) });
+  await send({ to: email, ...inviteText(email, site, androidAccess(env)) });
   return `Invite sent from ${mailFrom(env).replace(/^.*<|>$/g, "")}`;
 }
