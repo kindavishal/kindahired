@@ -131,12 +131,7 @@ fun Welcome(onSignIn: () -> Unit, onAskAccess: () -> Unit) {
     val kh = LocalKh.current
     Column(Modifier.fillMaxSize().background(kh.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 48.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(kh.accent), contentAlignment = Alignment.Center) {
-                    KhText("k", style = T.lg.copy(fontWeight = FontWeight.Bold), color = kh.accentInk)
-                }
-                KhText("kindahired", style = T.title)
-            }
+            Lockup()
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 KhText("Your job search, ready to act on from your phone.", style = T.display)
                 KhText("New roles with a fit read, tasks one tap each, and drafts ready to send.", style = T.md, color = kh.ink2)
@@ -394,3 +389,33 @@ fun AutofillStep(onDone: () -> Unit) {
 
 @Composable
 fun Centered(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { KhText(text, align = TextAlign.Center, color = LocalKh.current.ink3) }
+
+/** The brand lockup: the mark, then "kinda" in regular and "hired" in bold, as on the site and in the stores. */
+@Composable
+fun Lockup(height: androidx.compose.ui.unit.Dp = 32.dp) {
+    val kh = LocalKh.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(height * 0.3f)) {
+        BrandMark(height)
+        androidx.compose.material3.Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = kh.ink3, fontWeight = FontWeight.Normal)); append("kinda"); pop()
+                pushStyle(androidx.compose.ui.text.SpanStyle(color = kh.ink, fontWeight = FontWeight.Bold)); append("hired"); pop()
+            },
+            style = T.title.copy(fontSize = (height.value * 0.72f).sp, letterSpacing = (-0.02f * height.value * 0.72f).sp),
+        )
+    }
+}
+
+@Composable
+fun BrandMark(size: androidx.compose.ui.unit.Dp) {
+    val kh = LocalKh.current
+    val ring = kh.ink
+    val tick = if (kh.dark) androidx.compose.ui.graphics.Color(0xFF4ADE80) else kh.ok
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val scale = this.size.width / 24f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * scale, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        fun path(d: String) = androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toPath().also { it.transform(androidx.compose.ui.graphics.Matrix().apply { scale(scale, scale) }) }
+        drawPath(path(KhIcons.MARK_RING), ring, style = stroke)
+        drawPath(path(KhIcons.MARK_TICK), tick, style = stroke)
+    }
+}

@@ -65,6 +65,10 @@ object KhIcons {
     val form = icon("form", rect(4f, 3f, 16f, 18f, 2f), "M8 8h8M8 12h8M8 16h5")
     val timer = icon("timer", "M10 2h4M12 14l3-3", circle(12f, 14f, 8f))
 
+    /** The brand mark (site/brand): a ring and a tick. Drawn with BrandMark for its two colours. */
+    const val MARK_RING = "M20.5 9.5A9 9 0 1 1 15 3.5"
+    const val MARK_TICK = "M7.5 12.5l3.5 3.5L19.5 6"
+
     /** The icon for a task, by what it asks of you. */
     fun forTask(kind: String) = when (kind) {
         "reply" -> mail

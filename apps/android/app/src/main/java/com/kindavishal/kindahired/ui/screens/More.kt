@@ -264,7 +264,11 @@ fun SettingsScreen(onBack: () -> Unit, onComputerSetup: () -> Unit, onSignedOut:
                     { KhRow("kindahired for Android", "Version ${BuildConfig.VERSION_NAME}", trailing = null) },
                     {
                         KhRow("Sign out of this phone", null, titleColor = kh.danger, trailing = null, onClick = {
-                            scope.launch { ctx.api.signOut(); Setup.reset(ctx); onSignedOut() }
+                            scope.launch {
+                                ctx.api.signOut(); Setup.reset(ctx)
+                                ctx.getSharedPreferences("alerts", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                                onSignedOut()
+                            }
                         })
                     },
                 ))

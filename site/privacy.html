@@ -74,7 +74,7 @@
 <main id="top">
   <section class="wrap policy-hero">
     <h1 class="display display-page rise" style="--d:1">Privacy policy</h1>
-    <p class="updated rise" style="--d:2">Last updated 28 November 2026</p>
+    <p class="updated rise" style="--d:2">Last updated 30 November 2026</p>
     <ul class="promises" aria-label="In short">
       <li class="promise reveal"><span class="fl-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-coin"/></svg></span><b>Nothing is sold</b><p>Your data isn't sold, and there are no ads.</p></li>
       <li class="promise reveal" style="--d:1"><span class="fl-ic"><svg width="18" height="18" aria-hidden="true"><use href="#i-eyeoff"/></svg></span><b>No tracking</b><p>No analytics or tracking on the site or in the app.</p></li>
@@ -90,11 +90,12 @@
         <a href="#services-your-data-passes-through">Services your data passes through</a>
         <a href="#google-user-data">Google user data</a>
         <a href="#the-desktop-app">The desktop app</a>
+        <a href="#the-android-app">The Android app</a>
         <a href="#how-long-it-s-kept-and-deleting-it">How long it's kept, and deleting it</a>
         <a href="#changes">Changes</a>
     </nav>
     <article class="policy-body">
-<p>kindahired brings together your inbox, LinkedIn, X and calendar so you can act on your job search on time: it links what belongs to each role, prepares your application (a fit read, a tailored resume, a cover note and people to contact) and tells you the next move. It prepares things; it never applies, sends a message or follows up for you. This page covers the kindahired website, the kindahired service (your dashboard and the Telegram bot) and the kindahired desktop app for macOS, Windows and Linux.</p>
+<p>kindahired brings together your inbox, LinkedIn, X and calendar so you can act on your job search on time: it links what belongs to each role, prepares your application (a fit read, a tailored resume, a cover note and people to contact) and tells you the next move. It prepares things; it never applies, sends a message or follows up for you. This page covers the kindahired website, the kindahired service (your dashboard and the Telegram bot) and the kindahired desktop app for macOS, Windows and Linux, and the kindahired app for Android.</p>
   <p>Questions and requests about your data go to <a href="mailto:hired@kindavishal.dev">hired@kindavishal.dev</a>.</p>
 <h2 id="what-kindahired-collects">What kindahired collects</h2>
   <ul>
@@ -116,7 +117,8 @@
     <li><strong>Google:</strong> Gmail, Calendar and Sheets, as above. Some quick steps, such as screening job-alert emails, may run on Google's Gemini API; on its free tier, Google may use what's sent to improve its products.</li>
     <li><strong>Web search and posting sources:</strong> when a role has no usable link, kindahired may look it up with a web search service, and it may read public job boards and posts, including through the X (Twitter) API.</li>
     <li><strong>Telegram</strong>, for the bot; <strong>Cloudflare</strong>, which carries traffic to the kindahired server; and <strong>Gmail</strong>, which sends kindahired's own emails such as your invite.</li>
-    <li><strong>App downloads and updates</strong> come from GitHub, or from the Microsoft Store for the Store version.</li>
+    <li><strong>Firebase Cloud Messaging</strong> (Google), which wakes the Android app when there's a new alert. The message carries only a number that identifies the alert, never its content; the app then fetches the alert from the kindahired server.</li>
+    <li><strong>App downloads and updates</strong> come from GitHub, from the Microsoft Store for the Store version, and from Google Play for the Android app.</li>
   </ul>
 
   <h2 id="google-user-data">Google user data</h2>
@@ -125,8 +127,12 @@
   <h2 id="the-desktop-app">The desktop app</h2>
   <p>The app keeps a sign-in token for your kindahired account on your computer, encrypted with your system's keychain (Keychain on macOS, Windows' data protection on Windows, the keyring on Linux), and a few preferences. It takes Claude Code steps from your kindahired account, runs them on your computer and sends the answers back. It doesn't collect anything else from your computer.</p>
 
+  <h2 id="the-android-app">The Android app</h2>
+  <p>The Android app keeps a sign-in token for your kindahired account on your phone, encrypted with a key held in Android's Keystore, and a few preferences. To send you alerts it registers a push token for your phone with your kindahired account. It shows your dashboard's tasks, roles and people, and the buttons you tap act on your account.</p>
+  <p>If you turn on autofill, the app reads the job application form you're filling in: the site's address, which it sends to your kindahired account to find the pack prepared for that role, and the labels of the form's fields, which it matches with that pack on your phone. Nothing is filled in until you choose to, it never submits a form, and what you type into the form isn't read, stored or sent anywhere. When you share a link to the app, that link is added to your account. The app doesn't use analytics or ads, and doesn't read your contacts, location, photos or other apps.</p>
+
   <h2 id="how-long-it-s-kept-and-deleting-it">How long it's kept, and deleting it</h2>
-  <p>Your data is kept while your account is open. Email <a href="mailto:hired@kindavishal.dev">hired@kindavishal.dev</a> from your account's address to get a copy of it or to have your account and data deleted; deletion is done within 30 days. Uninstalling the app removes what it keeps on your computer.</p>
+  <p>Your data is kept while your account is open. Email <a href="mailto:hired@kindavishal.dev">hired@kindavishal.dev</a> from your account's address to get a copy of it or to have your account and data deleted; deletion is done within 30 days. Uninstalling the desktop app removes what it keeps on your computer, and uninstalling the Android app removes what it keeps on your phone.</p>
 
   <h2 id="changes">Changes</h2>
   <p>If this policy changes in a way that matters, you'll be told by email or in the app before it takes effect. The date at the top shows the latest version.</p>

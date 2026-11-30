@@ -48,6 +48,13 @@ object Push {
         val prefs = context.getSharedPreferences("push", Context.MODE_PRIVATE)
         val sent = t ?: prefs.getString("poll", null) ?: "poll:${UUID.randomUUID()}".also { prefs.edit().putString("poll", it).apply() }
         context.api.registerDevice(sent, "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+        // Alerts from before this sign-in aren't replayed, and every one after it is shown:
+        // the starting point is set now, not on the first check (which could swallow a new alert).
+        val alerts = context.getSharedPreferences("alerts", Context.MODE_PRIVATE)
+        if (!alerts.contains("last")) {
+            val newest = runCatching { context.api.alerts().alerts.maxOfOrNull { it.id } ?: 0 }.getOrNull()
+            if (newest != null) alerts.edit().putInt("last", newest).apply()
+        }
     }
 
     fun registerInBackground(context: Context, token: String? = null) {
