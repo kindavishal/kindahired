@@ -150,7 +150,7 @@ export function answer(qRaw: string, c: SearchContext): Answer | null {
     const ps = ins.people.filter((p) => daysSince(p.lastActive) >= days).sort((a, b) => daysSince(b.lastActive) - daysSince(a.lastActive));
     return { title: `${plural(ps.length, "person hasn't", "people haven't")} done anything in ${days}+ days`, people: list(ps, (p) => (p.lastActive ? `last active ${Math.round(daysSince(p.lastActive))} days ago` : "never active")), action: ps.length ? { label: "Write to them", href: `/admin/messages/new?${ps.map((p) => `ids=${encodeURIComponent(p.id)}`).join("&")}&note=blank` } : undefined };
   }
-  if (has(q, "joined", "new people", "newest", "recent", "this week", "signed up")) {
+  if (has(q, "joined", "new people", "newest", "new users", "signed up", "got in", "got access")) {
     const days = Number.isFinite(nDays) ? nDays : 7;
     const rs = c.challenge.filter((r) => r.day !== null && r.day <= days).sort((a, b) => a.day! - b.day!);
     const byId = new Map(ins.people.map((p) => [p.id, p]));

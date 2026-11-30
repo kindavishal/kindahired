@@ -77,6 +77,7 @@ let base = "";
 let provisioned: string[] = [];
 const sentMail: { to: string; subject: string; text: string; replyTo?: string; headers?: Record<string, string> }[] = [];
 const stoppedEmails = new Set<string>();
+const aiAsked: string[] = [];
 const LANDING = "https://landing.example";
 const GW = "gw-secret";
 
@@ -116,8 +117,9 @@ beforeEach(async () => {
   router = await startRouter({
     sendMail: async (m) => { sentMail.push(m); },
     stopped: () => new Set(stoppedEmails), pause: async () => {},
+    aiFetch: (async (_url: string | URL, init?: RequestInit) => { aiAsked.push(String(init?.body ?? "")); return new Response(JSON.stringify({ model: "x:free", choices: [{ message: { content: '{"title": "P2 needs a hand", "text": "", "people": ["P2"]}' } }] }), { status: 200 }); }) as typeof fetch,
     port: 0, hubDir: dir, botToken: "REAL", webhookSecret: "wh", telegramBase: fakeBase, botUsername: "b", log: () => {}, deps,
-    env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING },
+    env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING, OPENROUTER_API_KEY: "test-key" },
     engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : p.id === "cy" ? { lastSeen: null, queued: 0 } : null),
     automation: false,
   });
@@ -427,4 +429,20 @@ test("/admin automatic nudges: sent on their own in sending hours, once; paused 
   const act = await (await fetch(`${base}/admin/activity`, { headers: h() })).text();
   assert.match(act, /<h1>Activity<\/h1>/);
   assert.equal((await fetch(`${base}/admin/challenge`, { headers: h() })).status, 404);
+});
+
+test("/admin ask: a question search can't answer goes to a free model, without anyone's email", async () => {
+  const h = { "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example" };
+  aiAsked.length = 0;
+  const found = await (await fetch(`${base}/admin/search.json?q=${encodeURIComponent("what should I focus on this week?")}`, { headers: h })).json() as { html: string };
+  assert.match(found.html, /data-ask=/);
+  assert.equal(aiAsked.length, 0);
+  const asked = await (await fetch(`${base}/admin/ask.json?q=${encodeURIComponent("what should I focus on this week?")}`, { headers: h })).json() as { html: string };
+  assert.match(asked.html, /AI answer · x:free/);
+  assert.match(asked.html, /ana@example\.com needs a hand/);
+  assert.equal(aiAsked.length, 1);
+  assert.doesNotMatch(aiAsked[0], /@example\.com/);
+  assert.equal((await fetch(`${base}/admin/ask.json?q=hi`, { headers: { ...h, "x-kindahired-email": "ana@example.com" } })).status, 403);
+  const page = await (await fetch(`${base}/admin/search?q=${encodeURIComponent("what else should I know today?")}&ai=1`, { headers: h })).text();
+  assert.match(page, /AI answer · x:free/);
 });
