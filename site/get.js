@@ -45,6 +45,21 @@
     })
     .catch(() => { /* the button keeps pointing at the releases page */ });
 
+  // ---------- Shared with the search (look.js) ----------
+  // Ask for early access. Resolves when the hub has the request; throws with a sentence to show.
+  window.khHub = hub;
+  window.khAsk = async (data) => {
+    let res;
+    try {
+      res = await fetch(`${hub}/early-access`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+    } catch {
+      throw new Error("Couldn't reach kindahired. Check your connection and try again.");
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Try again in a minute.");
+    setTimeout(refresh, 1500);
+  };
+
   // ---------- Early access ----------
   const form = document.getElementById("ask");
   const note = form.querySelector(".form-note");
@@ -66,9 +81,7 @@
     button.disabled = true;
     say("Sending…");
     try {
-      const res = await fetch(`${hub}/early-access`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.ok) throw new Error(body.error || "Something went wrong. Try again in a minute.");
+      await window.khAsk(data);
       const done = document.createElement("div");
       done.className = "get-done";
       const h = document.createElement("h3");
@@ -80,7 +93,62 @@
       form.replaceChildren(done);
     } catch (err) {
       button.disabled = false;
-      say(err instanceof TypeError ? "Couldn't reach kindahired. Check your connection and try again." : err.message, true);
+      say(err.message, true);
     }
+  });
+
+  // ---------- Live counts: seats left and the waitlist ----------
+  // Only real numbers from the hub. If it can't be reached, the page keeps its plain wording.
+  const slots = { announce: document.querySelector('[data-live="announce"]'), get: document.querySelector('[data-live="get"]') };
+  const shown = {};
+  const num = (key, n) => {
+    const s = document.createElement("span");
+    s.className = "live-n";
+    s.textContent = n.toLocaleString("en-IN");
+    if (shown[key] !== undefined && shown[key] !== n) s.classList.add("bump");
+    shown[key] = n;
+    const b = document.createElement("b");
+    b.append(s);
+    return b;
+  };
+  const dot = () => Object.assign(document.createElement("span"), { className: "live-dot", ariaHidden: "true" });
+  const line = (...parts) => { const s = document.createElement("span"); s.append(...parts); return s; };
+  const render = ({ waitlist, seatsLeft }) => {
+    if (!Number.isFinite(waitlist)) return;
+    window.khStats = { waitlist, seatsLeft };
+    document.dispatchEvent(new CustomEvent("kh:stats", { detail: window.khStats }));
+    const seats = Number.isFinite(seatsLeft) ? seatsLeft : null;
+    const people = waitlist === 1 ? " person" : " people";
+    if (slots.announce) {
+      const parts = [dot()];
+      if (seats === null) parts.push(num("a-wait", waitlist), `${people} on the waitlist`);
+      else if (seats === 0) parts.push("Seats are full · ", num("a-wait", waitlist), " on the waitlist");
+      else parts.push(num("a-seats", seats), seats === 1 ? " seat left · " : " seats left · ", num("a-wait", waitlist), " on the waitlist");
+      slots.announce.replaceChildren(...parts);
+    }
+    if (slots.get) {
+      const rows = [];
+      if (seats !== null) {
+        rows.push(seats === 0
+          ? line(dot(), "Every seat in this round is taken. Join the waitlist for the next one.")
+          : line(dot(), num("g-seats", seats), seats === 1 ? " free seat right now." : " free seats right now."));
+        if (seats === 0) rows[0].classList.add("seats-out");
+      }
+      rows.push(line(...(seats === null ? [dot()] : []), num("g-wait", waitlist), `${people} ${waitlist === 1 ? "is" : "are"} on the waitlist. Add yourself below.`));
+      slots.get.replaceChildren(...rows);
+      slots.get.hidden = false;
+    }
+  };
+  function refresh() { return fetch(`${hub}/early-access/stats`, { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((c) => c && render(c))
+    .catch(() => { /* keep the plain wording */ }); }
+  refresh();
+  setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30_000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+
+  // The live pill takes you to the form, ready to type.
+  document.querySelector("[data-join]")?.addEventListener("click", () => {
+    setTimeout(() => form.querySelector('input[name="email"]')?.focus({ preventScroll: true }), 600);
   });
 })();

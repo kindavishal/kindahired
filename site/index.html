@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="look.css">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body class="home">
@@ -43,12 +44,15 @@
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.2-4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 </svg>
 
 <header class="site-header">
   <nav class="wrap nav" aria-label="Main">
     <a class="logo" href="#top" aria-label="kindahired home"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark"/></svg><span><span class="kinda">kinda</span><span class="hired">hired</span></span></a>
     <div class="nav-links">
+      <a href="#look">Look up a company</a>
       <a href="#story">Why I built this</a>
       <a href="#changes">What changes</a>
       <a href="how-it-works.html">How it works</a>
@@ -64,7 +68,7 @@
 <main id="top">
   <!-- Hero -->
   <section class="wrap hero-c">
-    <a class="announce rise" href="#get" style="--d:0"><span class="announce-tag">Free</span><span>Early access is open</span><svg width="14" height="14" aria-hidden="true"><use href="#i-chev-r"/></svg></a>
+    <a class="announce rise" href="#get" style="--d:0" data-join><span class="announce-tag">Free</span><span data-live="announce">Early access is open</span><svg width="14" height="14" aria-hidden="true"><use href="#i-chev-r"/></svg></a>
 
     <h1 class="display" aria-label="Your next job is already in your network.">
       <span class="line" aria-hidden="true">
@@ -163,17 +167,15 @@
     </div>
   </section>
 
-  <!-- Platforms strip -->
+  <!-- Where kindahired looks: the platforms it reads, and careers pages it watches today -->
   <section class="platforms" aria-labelledby="platforms-h">
-    <h2 class="visually-hidden" id="platforms-h">Platforms it connects</h2>
-    <ul class="wrap logos reveal">
-      <li><img src="logos/gmail.png" alt="Gmail" width="114" height="32"></li>
-      <li><img src="logos/linkedin.svg" alt="LinkedIn" width="112" height="28"></li>
-      <li><img src="logos/x.svg" alt="X" width="26" height="26"></li>
-      <li><img src="logos/greenhouse.svg" alt="Greenhouse" width="125" height="28"></li>
-      <li><img src="logos/wellfound.svg" alt="Wellfound" width="138" height="18"></li>
-      <li><img src="logos/indeed.svg" alt="Indeed" width="104" height="28"></li>
-    </ul>
+    <h2 class="visually-hidden" id="platforms-h">Platforms it reads and companies it watches</h2>
+    <div class="marquee reveal">
+      <p class="mq-k">Reads your messages and the boards teams hire on</p>
+      <div class="mq"><ul class="mq-track"><li><span class="lg" role="img" aria-label="Gmail" style="--src:url(logos/gmail.png);--h:26px;--w:92.6px"></span></li><li><span class="lg" role="img" aria-label="LinkedIn" style="--src:url(logos/linkedin.svg);--h:22px;--w:88.0px"></span></li><li><span class="lg" role="img" aria-label="X" style="--src:url(logos/x.svg);--h:22px;--w:21.5px"></span></li><li><span class="lg" role="img" aria-label="Greenhouse" style="--src:url(logos/greenhouse.svg);--h:24px;--w:107.2px"></span></li><li><span class="lg" role="img" aria-label="Lever" style="--src:url(logos/lever.png);--h:17px;--w:69.1px"></span></li><li><span class="lg" role="img" aria-label="Ashby" style="--src:url(logos/ashby.svg);--h:22px;--w:67.3px"></span></li><li><span class="lg" role="img" aria-label="SmartRecruiters" style="--src:url(logos/smartrecruiters.svg);--h:24px;--w:126.2px"></span></li><li><span class="lg" role="img" aria-label="Workday" style="--src:url(logos/workday.svg);--h:28px;--w:70.0px"></span></li><li><span class="lg" role="img" aria-label="Teamtailor" style="--src:url(logos/teamtailor.svg);--h:14px;--w:130.4px"></span></li><li><span class="lg" role="img" aria-label="Wellfound" style="--src:url(logos/wellfound.svg);--h:17px;--w:130.2px"></span></li><li><span class="lg" role="img" aria-label="Indeed" style="--src:url(logos/indeed.svg);--h:24px;--w:89.9px"></span></li></ul><ul class="mq-track" aria-hidden="true"><li><span class="lg" style="--src:url(logos/gmail.png);--h:26px;--w:92.6px"></span></li><li><span class="lg" style="--src:url(logos/linkedin.svg);--h:22px;--w:88.0px"></span></li><li><span class="lg" style="--src:url(logos/x.svg);--h:22px;--w:21.5px"></span></li><li><span class="lg" style="--src:url(logos/greenhouse.svg);--h:24px;--w:107.2px"></span></li><li><span class="lg" style="--src:url(logos/lever.png);--h:17px;--w:69.1px"></span></li><li><span class="lg" style="--src:url(logos/ashby.svg);--h:22px;--w:67.3px"></span></li><li><span class="lg" style="--src:url(logos/smartrecruiters.svg);--h:24px;--w:126.2px"></span></li><li><span class="lg" style="--src:url(logos/workday.svg);--h:28px;--w:70.0px"></span></li><li><span class="lg" style="--src:url(logos/teamtailor.svg);--h:14px;--w:130.4px"></span></li><li><span class="lg" style="--src:url(logos/wellfound.svg);--h:17px;--w:130.2px"></span></li><li><span class="lg" style="--src:url(logos/indeed.svg);--h:24px;--w:89.9px"></span></li></ul></div>
+      <p class="mq-k">Watching careers pages right now at</p>
+      <div class="mq mq-rev"><ul class="mq-track"><li><span class="lg" role="img" aria-label="MongoDB" style="--src:url(logos/mongodb.svg);--h:27px;--w:102.2px"></span></li><li><span class="lg" role="img" aria-label="Okta" style="--src:url(logos/okta.svg);--h:22px;--w:65.3px"></span></li><li><span class="lg" role="img" aria-label="Toast" style="--src:url(logos/toast.svg);--h:22px;--w:86.8px"></span></li><li><span class="lg" role="img" aria-label="ElevenLabs" style="--src:url(logos/elevenlabs.svg);--h:17px;--w:131.5px"></span></li><li><span class="lg" role="img" aria-label="Temporal" style="--src:url(logos/temporal.svg);--h:24px;--w:96.0px"></span></li><li><span class="lg" role="img" aria-label="Smartsheet" style="--src:url(logos/smartsheet.svg);--h:22px;--w:135.1px"></span></li><li><span class="lg" role="img" aria-label="HackerRank" style="--src:url(logos/hackerrank.svg);--h:19px;--w:178.2px"></span></li><li><span class="lg" role="img" aria-label="Adobe" style="--src:url(logos/adobe.svg);--h:22px;--w:83.5px"></span></li><li><span class="lg" role="img" aria-label="Arize AI" style="--src:url(logos/arize.svg);--h:22px;--w:84.2px"></span></li><li><span class="lg" role="img" aria-label="Helius" style="--src:url(logos/helius.svg);--h:22px;--w:104.5px"></span></li><li><span class="lg" role="img" aria-label="ZenRows" style="--src:url(logos/zenrows.svg);--h:24px;--w:166.6px"></span></li><li><span class="lg" role="img" aria-label="Exotel" style="--src:url(logos/exotel.svg);--h:26px;--w:87.9px"></span></li><li><span class="lg" role="img" aria-label="Rupeek" style="--src:url(logos/rupeek.svg);--h:22px;--w:88.5px"></span></li><li><span class="lg" role="img" aria-label="Modular" style="--src:url(logos/modular.svg);--h:20px;--w:94.0px"></span></li><li><span class="lg" role="img" aria-label="Major League Hacking" style="--src:url(logos/mlh.svg);--h:34px;--w:80.7px"></span></li></ul><ul class="mq-track" aria-hidden="true"><li><span class="lg" style="--src:url(logos/mongodb.svg);--h:27px;--w:102.2px"></span></li><li><span class="lg" style="--src:url(logos/okta.svg);--h:22px;--w:65.3px"></span></li><li><span class="lg" style="--src:url(logos/toast.svg);--h:22px;--w:86.8px"></span></li><li><span class="lg" style="--src:url(logos/elevenlabs.svg);--h:17px;--w:131.5px"></span></li><li><span class="lg" style="--src:url(logos/temporal.svg);--h:24px;--w:96.0px"></span></li><li><span class="lg" style="--src:url(logos/smartsheet.svg);--h:22px;--w:135.1px"></span></li><li><span class="lg" style="--src:url(logos/hackerrank.svg);--h:19px;--w:178.2px"></span></li><li><span class="lg" style="--src:url(logos/adobe.svg);--h:22px;--w:83.5px"></span></li><li><span class="lg" style="--src:url(logos/arize.svg);--h:22px;--w:84.2px"></span></li><li><span class="lg" style="--src:url(logos/helius.svg);--h:22px;--w:104.5px"></span></li><li><span class="lg" style="--src:url(logos/zenrows.svg);--h:24px;--w:166.6px"></span></li><li><span class="lg" style="--src:url(logos/exotel.svg);--h:26px;--w:87.9px"></span></li><li><span class="lg" style="--src:url(logos/rupeek.svg);--h:22px;--w:88.5px"></span></li><li><span class="lg" style="--src:url(logos/modular.svg);--h:20px;--w:94.0px"></span></li><li><span class="lg" style="--src:url(logos/mlh.svg);--h:34px;--w:80.7px"></span></li></ul></div>
+    </div>
   </section>
 
   <!-- Problem to solution -->
@@ -232,6 +234,32 @@
           <p class="scene-cap">Before you apply cold, you see who you know at the company, with a note to them ready.</p>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- Look up a company: a quick, real look, then early access -->
+  <section id="look" class="wrap section look-c" aria-labelledby="look-h">
+    <div class="look-head">
+      <h2 class="h2 reveal" id="look-h">See what's waiting for you.</h2>
+      <p class="lede reveal">Type a company you'd love to work at, a job board, or paste a job link. We'll take a quick look right now.</p>
+    </div>
+
+    <div class="look reveal" data-look>
+      <form class="look-bar" role="search" action="#get" data-look-form>
+        <svg class="look-i" width="20" height="20" aria-hidden="true"><use href="#i-search"/></svg>
+        <label class="visually-hidden" for="look-q">Company, job board or job link</label>
+        <input id="look-q" name="q" type="text" autocomplete="off" spellcheck="false" maxlength="300" placeholder="A company, a job board, or paste a job link" required>
+        <button class="btn btn-primary btn-lg" type="submit">Look it up</button>
+      </form>
+      <div class="look-try" aria-label="Try one">
+        <span class="faint">Try</span>
+        <button type="button" data-try="MongoDB">MongoDB</button>
+        <button type="button" data-try="ElevenLabs">ElevenLabs</button>
+        <button type="button" data-try="Okta">Okta</button>
+        <button type="button" data-try="https://jobs.ashbyhq.com/temporal">jobs.ashbyhq.com/temporal</button>
+      </div>
+
+      <div class="look-out" aria-live="polite" data-look-out hidden></div>
     </div>
   </section>
 
@@ -396,10 +424,11 @@
       <form class="card get-card reveal" id="ask" novalidate>
         <h3>Early access</h3>
         <p class="muted">We run the hard part for you. You install one app, sign in, and you're set. Ask for a spot and you'll get an email when you're in.</p>
+        <p class="live-row" data-live="get" aria-live="polite" hidden></p>
         <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>
         <label class="field"><span>LinkedIn profile</span><input type="text" inputmode="url" spellcheck="false" autocapitalize="off" name="linkedin" required autocomplete="url" placeholder="linkedin.com/in/your-name"></label>
         <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
-        <button class="btn btn-primary btn-lg" type="submit">Ask for early access</button>
+        <button class="btn btn-primary btn-lg" type="submit">Join the waitlist</button>
         <p class="form-note" role="status" aria-live="polite"></p>
         <details class="already">
           <summary>Already in? Get the app<svg width="18" height="18" aria-hidden="true"><use href="#i-chev"/></svg></summary>
@@ -469,5 +498,6 @@
 <script src="get.js" defer></script>
 <script src="site.js" defer></script>
 <script src="home.js" defer></script>
+<script src="look.js" defer></script>
 </body>
 </html>

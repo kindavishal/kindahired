@@ -4,7 +4,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
-import { personIdFor, validateRequest } from "../src/hub/early-access.ts";
+import { DatabaseSync } from "node:sqlite";
+import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
+import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
 import { inviteText, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
@@ -137,6 +139,39 @@ test("a request is stored once and the operator gets Approve and Decline in Tele
   assert.equal((await ask({ email: "NEW@example.com", linkedin: "linkedin.com/in/new" })).status, 200);
   await settle();
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 1);
+});
+
+test("the waitlist counts only requests still waiting for a decision", () => {
+  const db = new DatabaseSync(":memory:");
+  initRequests(db);
+  for (const name of ["a", "b", "c"]) addRequest(db, { email: `${name}@example.com`, linkedin: "https://www.linkedin.com/in/x", ip: name });
+  recordDecision(db, 1, { status: "approved" });
+  recordDecision(db, 2, { status: "declined" });
+  assert.equal(waitlistCount(db), 1);
+  db.close();
+});
+
+test("seats: the smaller of Google's 100-person cap and what memory fits, unless overridden", () => {
+  const GB = 1024 ** 3;
+  assert.equal(machineCapacity(24 * GB), 61);
+  assert.equal(hubCapacity({}, 24 * GB), 61);
+  assert.equal(hubCapacity({}, 64 * GB), 100);
+  assert.equal(hubCapacity({ EARLY_ACCESS_SEATS: "20" }, 64 * GB), 20);
+  assert.equal(hubCapacity({ EARLY_ACCESS_SEATS: "junk" }, 8 * GB), 20);
+  assert.equal(seatsLeft(61, 3), 58);
+  assert.equal(seatsLeft(2, 3), 0);
+});
+
+test("GET /early-access/stats: public counts, nothing about anyone", async () => {
+  await ask({ email: "new@example.com", linkedin: "linkedin.com/in/new" });
+  const res = await fetch(`${base}/early-access/stats`, { headers: { origin: "https://anywhere.example" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  const body = await res.json();
+  assert.equal(body.waitlist, 1);
+  // Two people have accounts in this hub (boss and ana).
+  assert.equal(body.seatsLeft, hubCapacity({}) - 2);
+  assert.equal((await fetch(`${base}/early-access/stats`, { method: "POST" })).status, 405);
 });
 
 test("bots, bad input and floods are turned away", async () => {
