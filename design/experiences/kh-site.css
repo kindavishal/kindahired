@@ -1,0 +1,40 @@
+/* kindahired site tokens (site/styles.css, light) for the design boards */
+.ks{--bg:#fff;--surface:#fff;--surface-2:#f5f5f5;--panel:#f4f4f5;--ink:#0a0a0a;--ink-2:#525252;--ink-3:#6b6b6b;--line:#e5e5e5;--line-strong:#d4d4d4;--accent:#171717;--accent-ink:#fafafa;--info:#1d4ed8;--info-soft:#eff6ff;--warn:#92400e;--warn-soft:#fef3c7;--ok:#15803d;--ok-soft:#f0fdf4;--danger:#c10007;--danger-soft:#fef2f2;--shadow-float:0 1px 2px rgb(0 0 0 / .04),0 8px 24px -8px rgb(0 0 0 / .12);--shadow-btn:inset 0 1px 0 rgb(255 255 255 / .16),0 1px 2px rgb(0 0 0 / .08);
+font-family:"Geist",ui-sans-serif,-apple-system,system-ui,sans-serif;font-size:14px;line-height:20px;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+.ks *{box-sizing:border-box}
+.ks p,.ks h1,.ks h2,.ks h3,.ks ul{margin:0}
+.ks ul{padding:0;list-style:none}
+.ks a{color:inherit;text-decoration:none}
+.ks .wrap{width:100%;max-width:1120px;margin:0 auto;padding:0 24px}
+.ks .nav{display:flex;align-items:center;gap:24px;height:64px;border-bottom:1px solid var(--line)}
+.ks .logo{font-weight:600;font-size:16px;letter-spacing:-.01em}.ks .logo b{font-weight:600;color:var(--ink-3)}
+.ks .nav-links{display:flex;gap:20px;color:var(--ink-2);flex-wrap:wrap}
+.ks .nav-end{margin-left:auto;display:flex;gap:8px;align-items:center}
+.ks .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font:500 14px/1 inherit;font-family:inherit;color:var(--ink);cursor:pointer;white-space:nowrap}
+.ks .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-btn)}
+.ks .btn.lg{height:44px;padding:0 18px;font-size:15px}
+.ks .btn.quiet{border-color:transparent;background:transparent}
+.ks .h1{font-size:56px;line-height:1.04;font-weight:600;letter-spacing:-.04em;text-wrap:balance}
+.ks .h2{font-size:40px;line-height:1.08;font-weight:600;letter-spacing:-.035em;text-wrap:balance}
+.ks .h3{font-size:20px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.ks .lede{font-size:18px;line-height:28px;color:var(--ink-2);text-wrap:pretty}
+.ks .sm{font-size:13px;line-height:20px}.ks .xs{font-size:12px;line-height:16px}
+.ks .ink2{color:var(--ink-2)}.ks .ink3{color:var(--ink-3)}.ks .w5{font-weight:500}.ks .w6{font-weight:600}
+.ks .eyebrow{font-size:13px;font-weight:500;color:var(--ink-3)}
+.ks .pill{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 10px 0 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--ink-2)}
+.ks .pill .tag{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600}
+.ks .field{display:flex;gap:8px;padding:6px;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-float)}
+.ks .field input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:15px;padding:0 10px;background:transparent;color:var(--ink)}
+.ks .card{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:24px;display:flex;flex-direction:column;gap:16px}
+.ks .card.float{box-shadow:var(--shadow-float)}
+.ks .muted{background:var(--panel);border-radius:10px;padding:14px 16px}
+.ks .badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.ks .badge.ok{background:var(--ok-soft);color:var(--ok)}.ks .badge.warn{background:var(--warn-soft);color:var(--warn)}.ks .badge.info{background:var(--info-soft);color:var(--info)}.ks .badge.danger{background:var(--danger-soft);color:var(--danger)}
+.ks .row{display:flex;gap:12px;align-items:flex-start}
+.ks .kv{display:grid;grid-template-columns:180px minmax(0,1fr);gap:4px 20px;padding:14px 0;border-top:1px solid var(--line)}
+.ks .kv:first-child{border-top:0;padding-top:0}
+.ks .tick{color:var(--ok)}
+.ks .placeholder{background:var(--warn-soft);color:var(--warn);border-radius:4px;padding:0 4px;font-weight:500}
+.ks .foot{border-top:1px solid var(--line);padding:24px 0;color:var(--ink-3);font-size:13px}
+.ks svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ks label.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

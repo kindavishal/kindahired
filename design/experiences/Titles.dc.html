@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Titles you could go for</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh-desk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}a{color:inherit}a:hover{color:#525252}</style>
+</helmet>
+<div class="kd" style="min-height: 1100px">
+<aside class="side" aria-label="kindahired">
+<div class="brand">kindahired</div>
+<a class="addlink" href="#add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M8 12h8"></path></svg>Add a job link<kbd>⌘K</kbd></a>
+<a class="nav-i" href="#home">Home</a>
+<a class="nav-i" href="#tasks">All tasks<span class="n">12</span></a>
+<a class="nav-i" href="#interviews">Interviews<span class="n">1 upcoming</span></a>
+<a class="nav-i" href="#working">What is working</a>
+<a class="nav-i" href="#progress">Progress</a>
+<a class="nav-i" href="Matches.dc.html">Roles<span class="n">29</span></a>
+<a class="nav-i" href="#people">People</a>
+<a class="nav-i" href="Discover.dc.html">Companies</a>
+<p class="side-h">Settings</p>
+<a class="nav-i on" href="#titles">What you're going for</a>
+<a class="nav-i" href="#sources">Job pages to check</a>
+<a class="nav-i" href="#timers">Reminder timings</a>
+</aside>
+
+<main class="main">
+<div class="top"><span class="w5">Settings</span><span class="ink3">· What you're going for</span><span class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>Search or paste a link</span></div>
+<div class="page">
+<header style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="h1">What you're going for</h1>
+<p class="ink2" style="max-width: 720px">Every source is searched with these titles: your job alerts, LinkedIn, X, company boards and job pages. A title missing here is a role you never hear about.</p>
+</header>
+
+<section class="card" style="gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 class="h2">Your titles</h2><span class="ink3">{{keptCount}}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span class="badge solid" style="height: 28px">Product marketing / go-to-market</span>
+<span class="badge solid" style="height: 28px">Growth marketing</span>
+<span class="badge solid" style="height: 28px">Developer marketing</span>
+<sc-for list="{{added}}" as="t" hint-placeholder-count="0"><span class="badge info" style="height: 28px">{{t.title}} · new</span></sc-for>
+<a class="btn sm quiet" href="#add-title">+ Add a title</a>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+<h2 class="h2">Titles you could also go for</h2>
+<span class="sm ink3">From your evidence bank, and the roles you built packs for. Each reason uses only facts you've written down.</span>
+</div>
+<div class="list">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<div class="li" style="align-items: flex-start; opacity: {{r.opacity}}">
+<div class="grow" style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="w6">{{r.title}}</span><span class="badge">{{r.seen}}</span><sc-if value="{{r.isAdded}}" hint-placeholder-val="{{ false }}"><span class="badge ok">Added</span></sc-if><sc-if value="{{r.isSkipped}}" hint-placeholder-val="{{ false }}"><span class="badge">Not for you</span></sc-if></div>
+<p class="ink2">{{r.why}}</p>
+<p class="xs ink3">From: {{r.from}}</p>
+</div>
+<div style="display: flex; gap: 6px; flex: none">
+<button class="btn sm primary" onClick="{{r.add}}" aria-label="Add {{r.title}}">Add</button>
+<button class="btn sm quiet" onClick="{{r.skip}}">Not for me</button>
+</div>
+</div>
+</sc-for>
+</div>
+<p class="sm ink3">Added titles start with roles posted from today, so nothing old floods in. A title you build three packs from under another name is suggested here too.</p>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(p) { super(p); this.state = { picks: { 0: "added" } }; }
+renderVals() {
+  const base = [
+    { title: "Launch Manager", seen: "34 roles last month", why: "You led three launches end to end, including Orbit's CLI, and wrote the launch plans.", from: "Orbit Devtools, 2022–2025 · launch notes" },
+    { title: "Solutions Marketing Manager", seen: "21 roles last month", why: "You wrote the industry pages and the sales playbook for a 40-person sales team.", from: "Orbit Devtools · sales playbook" },
+    { title: "Developer Relations Lead", seen: "18 roles last month", why: "You ran the developer newsletter and two meetups. A stretch on code samples: your notes don't show any.", from: "Orbit Devtools · community notes" },
+    { title: "Go-to-Market Lead", seen: "27 roles last month", why: "Same work as product marketing at smaller companies, often with pricing added. You set Orbit's first pricing page.", from: "Orbit Devtools · pricing project" },
+    { title: "Partner Marketing Manager", seen: "12 roles last month", why: "You ran co-launches with two cloud partners.", from: "Lumen Health, 2019–2022" },
+    { title: "Content Strategy Lead", seen: "9 roles last month", why: "Half your portfolio is long-form writing. Further from your targets than the rest.", from: "Portfolio · writing" }
+  ];
+  const picks = this.state.picks;
+  const set = (i, v) => this.setState({ picks: { ...picks, [i]: picks[i] === v ? undefined : v } });
+  const rows = base.map((r, i) => ({ ...r, isAdded: picks[i] === "added", isSkipped: picks[i] === "skipped", opacity: picks[i] === "skipped" ? 0.55 : 1, add: () => set(i, "added"), skip: () => set(i, "skipped") }));
+  const added = rows.filter((r) => r.isAdded);
+  return { rows, added, keptCount: 3 + added.length };
+}
+}
+</script>
+</body>
+</html>

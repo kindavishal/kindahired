@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The 10-second check on a phone</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh-site.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:inherit}a:hover{color:#525252}details>summary{list-style:none;cursor:pointer}details>summary::-webkit-details-marker{display:none}</style>
+</helmet>
+<div class="ks" style="min-height: 1640px; display: flex; flex-direction: column">
+<nav class="nav" aria-label="Main" style="padding: 0 16px; height: 56px">
+<a class="logo" href="Main.dc.html">kinda<b>hired</b></a>
+<div class="nav-end"><a class="btn primary" href="SiteNeeds.dc.html" style="height: 36px">Early access</a></div>
+</nav>
+
+<section style="padding: 20px 16px; display: flex; flex-direction: column; gap: 14px">
+<form class="field" style="box-shadow: none">
+<label class="vh" for="pq">Job link</label>
+<input id="pq" value="linkedin.com/jobs/view/40211…" style="font-size: 15px">
+<a class="btn" href="Main.dc.html" style="height: 44px">New</a>
+</form>
+
+<article class="card float" style="padding: 20px; gap: 16px">
+<header style="display: flex; flex-direction: column; gap: 4px">
+<span class="eyebrow">The 10-second check · just now</span>
+<h1 class="w6" style="font-size: 19px; line-height: 26px">Senior Product Marketing Manager</h1>
+<p class="sm ink2">Lattice Cloud</p>
+</header>
+<div class="muted" style="background: var(--warn-soft); display: flex; flex-direction: column; gap: 4px">
+<p class="w6" style="color: var(--warn)">Not remote.</p>
+<p class="sm" style="color: var(--warn)">LinkedIn says Remote. The company's page says London, 3 days in the office, UK right to work.</p>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="xs ink3">Pay</span><span class="w5">£85k – £100k</span></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span class="xs ink3">Still open?</span><span class="w5" style="color: var(--ok)">Open · 6 days</span></div>
+</div>
+<details style="border-top: 1px solid var(--line); padding-top: 12px">
+<summary class="w5" style="display: flex; justify-content: space-between; min-height: 44px; align-items: center">What they ask for <span class="ink3">5</span></summary>
+<ul class="sm" style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px">
+<li>5+ years of B2B product marketing</li><li>Launched a product for developers</li><li>Enterprise sales enablement</li><li>SQL or product analytics</li><li class="ink3">Nice to have: a technical degree</li>
+</ul>
+</details>
+<p class="w5" style="border-top: 1px solid var(--line); padding-top: 12px">Worth ten more minutes only if you can be in London three days a week.</p>
+</article>
+
+<div class="card" style="padding: 20px; gap: 12px">
+<h2 class="w6" style="font-size: 16px">How do you fit?</h2>
+<label class="sm w5" for="pli">Your LinkedIn profile</label>
+<input id="pli" placeholder="linkedin.com/in/your-name" style="height: 44px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 16px">
+<a class="btn primary" href="SiteCheckFit.dc.html" style="height: 44px">Read my fit</a>
+<p class="xs ink3">Read once, then deleted. Nothing is sent.</p>
+</div>
+
+<div class="card" style="padding: 20px; gap: 10px; background: var(--panel); border-color: transparent">
+<h2 class="w6" style="font-size: 16px">With the app, every role gets this check</h2>
+<p class="sm ink2">Plus a resume from your own facts, who's hiring, who you know there, and a note ready to send.</p>
+<a class="btn" href="SiteNeeds.dc.html" style="height: 44px">What you need</a>
+</div>
+</section>
+
+<footer class="foot" style="padding: 24px 16px; margin-top: auto">kindahired · Code · Privacy</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1640}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

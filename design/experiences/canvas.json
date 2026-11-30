@@ -1,0 +1,44 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-30T09:30:00Z"},
+  "title": "kindahired: new experiences",
+  "launch": {"view": "canvas", "page": "site"},
+  "pages": [
+    {"id": "site", "name": "Website"},
+    {"id": "app", "name": "Desktop app"}
+  ],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1640, "title": "Home: try it on a job link", "page": "site", "expand": "fill", "is_interactive": true},
+    "SiteCheck.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 1640, "title": "The 10-second check: result", "page": "site", "expand": "fill"},
+    "SiteCheckFit.dc.html": {"x": 3040, "y": 0, "w": 1440, "h": 1640, "title": "The 10-second check: with your LinkedIn", "page": "site", "expand": "fill"},
+    "SiteNeeds.dc.html": {"x": 4560, "y": 0, "w": 1440, "h": 1640, "title": "What you need, what it won't do, the numbers", "page": "site", "expand": "fill"},
+    "SiteCheckPhone.dc.html": {"x": 6080, "y": 0, "w": 390, "h": 1640, "title": "The 10-second check on a phone", "page": "site", "expand": "fill"},
+
+    "Titles.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 1100, "title": "Titles you could go for", "page": "app", "expand": "fill", "is_interactive": true},
+    "Matches.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 1100, "title": "New matches: who posted it", "page": "app", "expand": "fill"},
+    "RoleRead.dc.html": {"x": 3040, "y": 0, "w": 1440, "h": 1100, "title": "Role: the 10-second read", "page": "app", "expand": "fill"},
+    "Resume.dc.html": {"x": 4560, "y": 0, "w": 1440, "h": 1100, "title": "Resume: their words, only the true ones", "page": "app", "expand": "fill", "is_interactive": true},
+    "Discover.dc.html": {"x": 6080, "y": 0, "w": 1440, "h": 1100, "title": "Companies: discover boards", "page": "app", "expand": "fill"}
+  },
+  "order": [
+    "Main.dc.html", "SiteCheck.dc.html", "SiteCheckFit.dc.html", "SiteNeeds.dc.html", "SiteCheckPhone.dc.html",
+    "Titles.dc.html", "Matches.dc.html", "RoleRead.dc.html", "Resume.dc.html", "Discover.dc.html"
+  ],
+  "notes": {
+    "t-site": {"x": 0, "y": -260, "text": "Website: see what it does before you ask for a seat", "kind": "title1", "maxW": 6470, "page": "site"},
+    "t-app": {"x": 0, "y": -260, "text": "Desktop app: more of the right roles, read honestly", "kind": "title1", "maxW": 7520, "page": "app"},
+
+    "s-main": {"x": 0, "y": 1700, "w": 440, "fill": "blue", "page": "site", "text": "ROUND 1. Home.\n\nWhat: the hero copy drops 'X DMs' (not synced today) and the timeline drops 'Your application was viewed' (not tracked). The lookup box now takes a job link first and promises the 10-second check; company names still work. A dated proof line sits under it, with placeholders until we pick real numbers from admin insights.\n\nWhy: Antijob's 30-second free run is their strongest move; ours made people ask for a seat before they saw anything. And an honest product can't overclaim on its own homepage.\n\nOpen question: which 3 numbers are we happy to publish, and how often do we refresh them?"},
+    "s-check": {"x": 1520, "y": 1700, "w": 440, "fill": "blue", "page": "site", "text": "ROUND 1. The 10-second check, no sign-in.\n\nWhat: paste a job link and get the three things the article's prompt asks for: where it's really based (listing vs the company's own page), the pay, and what they ask for. Plus whether it's still open. Then two ways on: add your LinkedIn for a fit read, or ask for early access.\n\nWhy: it shows our sharpest step (the honest read) to someone who hasn't installed anything. It runs on the hub's quick model, so it's cheap.\n\nOpen question: rate limit per visitor (3 a day?), and do we keep the links people check?"},
+    "s-fit": {"x": 3040, "y": 1700, "w": 440, "fill": "blue", "page": "site", "text": "ROUND 1. With your LinkedIn.\n\nWhat: the verdict line (apply, stretch or skip, in one sentence), what they need that your profile doesn't show, and titles you could also go for. What the app adds stays below, unblurred and plain.\n\nWhy: the fit read is the decision people act on; seeing it once is the reason to ask for a seat. No locked teasers or countdowns: those are Antijob's tricks, not ours.\n\nOpen question: LinkedIn public profiles are thin. Allow a resume upload here too, deleted after the read?"},
+    "s-needs": {"x": 4560, "y": 1700, "w": 440, "fill": "blue", "page": "site", "text": "ROUND 1. What you need.\n\nWhat: a plain box up front: a computer, a Claude plan, Gmail, Telegram or the Android app, and what each costs. Next to it, what it never does. Under it, the dated numbers.\n\nWhy: 'Free' without saying you need a Claude plan reads as a catch later. Antijob is upfront about price; we should be upfront about requirements.\n\nOpen question: name the Claude plan tier, or just 'a paid Claude plan'?"},
+    "s-phone": {"x": 6080, "y": 1700, "w": 390, "fill": "blue", "page": "site", "text": "ROUND 1. Phone.\n\nWhat: the same check, stacked. The verdict card comes first, details fold.\n\nWhy: most people will paste a link from their phone after seeing a post.\n\nOpen question: none."},
+
+    "s-titles": {"x": 0, "y": 1160, "w": 440, "fill": "blue", "page": "app", "text": "ROUND 1. Titles you could go for.\n\nWhat: from your evidence bank, 8 titles with one line each on why you fit, citing your own facts, and how many roles under that title reached your sources last month. Add or Not for me. Shown in setup and in Settings; later, titles you kept building from 'same work, other name' matches get suggested too.\n\nWhy: from the article: '2 titles became 10'. Today targets are hand-written and every source searches only those words.\n\nOpen question: auto-add titles you build 3+ packs from, or always ask?"},
+    "s-matches": {"x": 1520, "y": 1160, "w": 440, "fill": "blue", "page": "app", "text": "ROUND 1. New matches.\n\nWhat: each match says who posted it (founder, hiring manager, recruiter, job board) and founders and people you know come first. Roles someone sent you (a DM, an email) arrive as 'Sent by Jonas'. A location that doesn't match shows on the row.\n\nWhy: the article's best leads came straight from founders and from people writing in. A recruiter repost and a founder's own post shouldn't look the same.\n\nOpen question: also hide job-board reposts of a role we already have from the company board?"},
+    "s-role": {"x": 3040, "y": 1160, "w": 440, "fill": "blue", "page": "app", "text": "ROUND 1. Role: the 10-second read.\n\nWhat: a card above Up next with where it's really based, comparing every source (here LinkedIn said Remote, the company page says London hybrid), the pay, what they need that you don't show, and the verdict. A mismatch is flagged in warn, with the sources.\n\nWhy: the article's '92 alerts, one said remote in Toronto, the company page said UK'. We already read both; we never compared them.\n\nOpen question: when they disagree, trust the company page and auto-skip, or always ask?"},
+    "s-resume": {"x": 4560, "y": 1160, "w": 440, "fill": "blue", "page": "app", "text": "ROUND 1. Resume: their words.\n\nWhat: a panel of the posting's key words in three groups: used (true and in the resume), true but not used yet (Add puts it in a line, with the fact it comes from), and not in your notes (left out; Tell us if it's true). Changed lines are marked, with what they said before.\n\nWhy: from the article: 'use their words, but only the true ones' and 'mark every change'. Our no-invention check is stricter than their prompt but invisible.\n\nOpen question: is a match count ('9 of 12 of their words') useful, or does it invite stuffing?"},
+    "s-discover": {"x": 6080, "y": 1160, "w": 440, "fill": "blue", "page": "app", "text": "ROUND 1. Discover.\n\nWhat: a Discover tab on Companies: boards the hub reads once a day for everyone (Greenhouse, Lever, Ashby and so on), filtered to roles that fit your titles. Watch moves a company to your list. Counts are per company.\n\nWhy: their biggest source was 6,611 jobs on 123 boards; Antijob reads 14,000 companies. One shared scan costs us the same for 1 person or 100.\n\nOpen question: who curates the list: we seed it, and every company any member watches joins it (names only, never who)?"}
+  },
+  "designSystems": []
+}

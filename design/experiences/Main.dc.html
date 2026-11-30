@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home: try it on a job link</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./kh-site.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}a{color:inherit}a:hover{color:#525252}</style>
+</helmet>
+<div class="ks" style="min-height: 1640px; display: flex; flex-direction: column">
+<div class="wrap">
+<nav class="nav" aria-label="Main">
+<a class="logo" href="#top">kinda<b>hired</b></a>
+<div class="nav-links"><a href="#check">Check a job</a><a href="#story">Why I built this</a><a href="SiteNeeds.dc.html">What you need</a><a href="#faq">FAQ</a></div>
+<div class="nav-end"><a class="btn quiet" href="#signin">Sign in</a><a class="btn primary" href="SiteNeeds.dc.html">Get early access</a></div>
+</nav>
+</div>
+
+<section class="wrap" style="padding-top: 88px; padding-bottom: 56px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 24px">
+<span class="pill"><span class="tag">FREE</span>Early access is open</span>
+<h1 class="h1" style="max-width: 820px">Your next job is already in your network.</h1>
+<p class="lede" style="max-width: 640px">It's in your inbox and your LinkedIn messages. kindahired pulls it together, finds the leads you'd lose track of, and gets you in front of the hiring team fast. You still make every move.</p>
+</section>
+
+<section id="check" class="wrap" style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding-bottom: 32px">
+<p class="h3" style="text-align: center">Found a job? Check it in 10 seconds.</p>
+<p class="ink2" style="text-align: center; max-width: 560px">Where it's really based, what it pays, what they ask for and whether it's still open. No sign-in.</p>
+<form class="field" style="width: 100%; max-width: 640px" action="SiteCheck.dc.html">
+<label class="vh" for="q">Job link or company</label>
+<input id="q" name="q" placeholder="Paste a job link, or type a company" value="https://www.linkedin.com/jobs/view/40211…">
+<a class="btn primary lg" href="SiteCheck.dc.html">Check it</a>
+</form>
+<p class="sm ink3">Try one: <a href="SiteCheck.dc.html" style="text-decoration: underline">a LinkedIn job</a> · <a href="SiteCheck.dc.html" style="text-decoration: underline">an Ashby posting</a> · <a href="SiteCheck.dc.html" style="text-decoration: underline">Northwind Labs</a></p>
+</section>
+
+<section class="wrap" style="padding-bottom: 72px">
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; color: var(--ink-2); font-size: 13px">
+<span>Last 7 days, as of <span class="placeholder">[DATE]</span>:</span>
+<span><span class="w6" style="color: var(--ink)"><span class="placeholder">[N]</span></span> roles read</span>
+<span><span class="w6" style="color: var(--ink)"><span class="placeholder">[N]%</span></span> set aside, each with the reason</span>
+<span><span class="w6" style="color: var(--ink)"><span class="placeholder">[N]</span></span> notes to hiring teams drafted</span>
+<span><span class="w6" style="color: var(--ink)">0</span> sent without a person pressing send</span>
+</div>
+</section>
+
+<section class="wrap" style="padding-bottom: 72px">
+<div class="card" style="background: var(--panel); border-color: transparent; padding: 28px 32px; gap: 18px">
+<p class="eyebrow">What changes when it all comes together · corrected</p>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div class="card" style="padding: 16px; gap: 6px"><span class="sm ink3">Mon</span><span class="w5">You saved the role</span></div>
+<div class="card" style="padding: 16px; gap: 6px"><span class="sm ink3">Tue</span><span class="w5">Mira posted her team is hiring</span></div>
+<div class="card" style="padding: 16px; gap: 6px"><span class="sm ink3">Wed</span><span class="w5">Sam, the recruiter, wrote to you</span></div>
+<div class="card" style="padding: 16px; gap: 6px; border-color: var(--ok)"><span class="sm ink3">Thu</span><span class="w5">Jonas offered to refer you</span></div>
+</div>
+<p class="sm ink2">"Your application was viewed" is gone: nothing tracks that. The hero no longer says X DMs, which aren't read today. Everything on the page is something the app does now.</p>
+</div>
+</section>
+
+<section class="wrap" style="padding-bottom: 72px">
+<div style="border: 1px dashed var(--line-strong); border-radius: 14px; padding: 28px 32px; display: flex; flex-direction: column; gap: 10px">
+<p class="eyebrow">Unchanged below this point</p>
+<p class="ink2">Product screens · Platforms it connects · Why I built this · What changes · Who it's for · Early access or run it yourself · FAQ</p>
+<p class="ink2">The FAQ's "What do I need?" moves out of the fold into its own section (next board).</p>
+</div>
+</section>
+
+<footer class="wrap foot" style="margin-top: auto">kindahired · Code · Setup guide · Releases · Privacy policy</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
