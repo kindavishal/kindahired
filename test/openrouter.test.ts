@@ -200,3 +200,13 @@ test("when no provider can hold a strict schema, it asks for plain JSON with the
   assert.deepEqual(calls[1].body.response_format, { type: "json_object" });
   assert.match(calls[1].body.messages[0].content, /matching this JSON Schema/);
 });
+
+test("free-only accounts wait longer on busy free models, then say why the work is waiting", async () => {
+  process.env.OPENROUTER_FREE_ONLY = "1";
+  replies = [fail(429, "busy"), fail(429, "busy"), fail(429, "busy"), fail(429, "busy"), ok('{"ok":true,"note":null}')];
+  assert.deepEqual(await openrouterProvider.structured("t", schema, opts, true), { ok: true, note: null });
+  calls = [];
+  replies = [fail(429, "busy")];
+  await assert.rejects(openrouterProvider.structured("t", schema, opts, true), /free models are busy/);
+  assert.equal(calls.length, 7);
+});

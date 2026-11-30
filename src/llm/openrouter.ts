@@ -113,9 +113,13 @@ async function call(url: string, body: Record<string, unknown>, label: string, t
       throw new PlanUnavailableError("OpenRouter credit is used up.");
     }
     if (res.status === 429) {
-      if (++limited > 3) throw new PlanUnavailableError("OpenRouter is rate limited right now.");
+      // Free models are often busy upstream and allow 20 requests a minute, so free-only
+      // accounts wait longer (about four minutes in all) before the step is put back to wait.
+      const tries = freeOnly() ? 6 : 3;
+      if (++limited > tries) throw new PlanUnavailableError(freeOnly() ? "OpenRouter's free models are busy or at their limit right now. Work picks up again later; adding credits avoids this." : "OpenRouter is rate limited right now.");
       const after = Number(res.headers.get("retry-after"));
-      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 60_000) : backoffMs() * 2 ** (limited - 1));
+      const base = freeOnly() ? Math.min(backoffMs() * 4 * 2 ** (limited - 1), 90_000) : backoffMs() * 2 ** (limited - 1);
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after * 1000, 90_000) : base);
       continue;
     }
     if (res.status >= 500) {
