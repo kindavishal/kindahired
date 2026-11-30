@@ -16,11 +16,12 @@ const list = (v: string | undefined, fallback: string) =>
 // An account that has never bought credits can only use free models (OPENROUTER_FREE_ONLY=1,
 // set by the setup page from OpenRouter's own key check), so its defaults are free models too.
 const freeOnly = () => process.env.OPENROUTER_FREE_ONLY === "1";
-const FREE = "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free";
+// openrouter/free picks any free model that is up, for when both Gemma models are busy.
+const FREE = "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,openrouter/free";
 
 /** The model list for quick steps: the first is the primary, the rest are backups. */
 export const openrouterQuickModels = () =>
-  list(process.env.JH_OPENROUTER_QUICK_MODEL, freeOnly() ? "google/gemma-4-26b-a4b-it:free,google/gemma-4-31b-it:free" : "google/gemma-4-26b-a4b-it:free,qwen/qwen3.8-flash");
+  list(process.env.JH_OPENROUTER_QUICK_MODEL, freeOnly() ? FREE : "google/gemma-4-26b-a4b-it:free,qwen/qwen3.8-flash");
 /** The model list for full steps. */
 export const openrouterModels = () =>
   list(process.env.JH_OPENROUTER_MODEL, freeOnly() ? FREE : "moonshotai/kimi-k3.1-pro,deepseek/deepseek-v4.1-flash");
@@ -57,14 +58,21 @@ const EFFORT: Record<Effort, string> = { low: "low", medium: "medium", high: "hi
 
 /** Routing and reasoning settings shared by both calls. */
 function common(quick: boolean, effort: Effort | undefined) {
-  const zdr = process.env.JH_OPENROUTER_ZDR !== "0";
+  // Private by default: only providers that don't store or train on prompts, and zero data
+  // retention on top. No free model has a zero-retention provider, so free-only accounts keep the
+  // first rule only. JH_OPENROUTER_ZDR=0 drops both.
+  const strict = process.env.JH_OPENROUTER_ZDR !== "0";
+  const zdr = strict && !freeOnly();
   return {
     models: quick ? openrouterQuickModels() : openrouterModels(),
-    provider: { require_parameters: true, ...(zdr ? { data_collection: "deny", zdr: true } : {}) },
+    provider: { require_parameters: true, ...(strict ? { data_collection: "deny" } : {}), ...(zdr ? { zdr: true } : {}) },
     reasoning: { effort: EFFORT[effort ?? "medium"] },
     temperature: 0,
   };
 }
+
+/** No provider for these models supports a parameter we asked for (often strict JSON schemas). */
+class NoEndpointError extends Error {}
 
 async function call(url: string, body: Record<string, unknown>, label: string, timeoutMs: number): Promise<Response> {
   const key = KEY();
@@ -115,7 +123,8 @@ async function call(url: string, body: Record<string, unknown>, label: string, t
       await sleep(backoffMs() * failed);
       continue;
     }
-    // 404 (no endpoint matches the settings) and other 4xx are config problems.
+    if (res.status === 404 && /requested parameters/i.test(msg)) throw new NoEndpointError(`${label}: OpenRouter ${res.status}: ${msg}`);
+    // Other 404s (no endpoint matches the data policy) and 4xx are config problems.
     throw new Error(`${label}: OpenRouter ${res.status}: ${msg}`);
   }
 }
@@ -128,18 +137,30 @@ function safeJson(text: string): unknown {
 export async function openrouterStructured<S extends z.ZodType>(label: string, schema: S, opts: StructuredOpts, quick: boolean): Promise<z.infer<S>> {
   const js = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
   delete js.$schema;
-  const response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema: strictSchema(js) } };
+  const strictFormat = { type: "json_schema", json_schema: { name: "answer", strict: true, schema: strictSchema(js) } };
+  // Many free models' providers can't hold an answer to a schema. Those get plain JSON mode with
+  // the schema in the instructions instead; zod still checks every answer.
+  let loose = false;
+  const system = () => loose ? `${opts.system}\n\nReply with one JSON object only, no other text, matching this JSON Schema:\n${JSON.stringify(strictSchema(js))}` : opts.system;
   let last = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const json = await call(CHAT_URL, {
+    let json: Response;
+    try {
+      json = await call(CHAT_URL, {
       ...common(quick, opts.effort),
       messages: [
-        { role: "system", content: opts.system },
+        { role: "system", content: system() },
         { role: "user", content: attempt ? `${opts.prompt}\n\nYour last answer was invalid: ${last}. Answer again in the exact format.` : opts.prompt },
       ],
-      response_format,
+      response_format: loose ? { type: "json_object" } : strictFormat,
       max_tokens: opts.maxTokens ?? 16000,
     }, label, 180_000);
+    } catch (err) {
+      if (!(err instanceof NoEndpointError) || loose) throw err;
+      loose = true;
+      attempt--;
+      continue;
+    }
     const parsed = schema.safeParse(safeJson(json.choices?.[0]?.message?.content ?? ""));
     if (parsed.success) {
       logEvent("llm.call", label, { via: "openrouter", model: json.model, usage: json.usage });

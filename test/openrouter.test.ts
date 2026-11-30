@@ -25,6 +25,7 @@ beforeEach(() => {
   process.env.OPENROUTER_API_KEY = "or-test-key";
   process.env.JH_OPENROUTER_BACKOFF_MS = "1";
   delete process.env.JH_OPENROUTER_ZDR;
+  delete process.env.OPENROUTER_FREE_ONLY;
   delete process.env.JH_OPENROUTER_MODEL;
   delete process.env.JH_OPENROUTER_QUICK_MODEL;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -178,10 +179,24 @@ test("an account with no credits uses free models for every step", async () => {
     delete process.env.JH_OPENROUTER_MODEL;
     delete process.env.JH_OPENROUTER_QUICK_MODEL;
     process.env.OPENROUTER_FREE_ONLY = "1";
-    for (const m of [...openrouterModels(), ...openrouterQuickModels()]) assert.match(m, /:free$/);
+    for (const m of [...openrouterModels(), ...openrouterQuickModels()]) assert.match(m, /:free$|^openrouter\/free$/);
     delete process.env.OPENROUTER_FREE_ONLY;
     assert.ok(openrouterModels().some((m) => !m.endsWith(":free")));
   } finally {
     process.env = saved;
   }
+});
+
+test("free-only accounts keep the no-storage rule but not zero retention, which no free model offers", async () => {
+  process.env.OPENROUTER_FREE_ONLY = "1";
+  await openrouterProvider.structured("t", schema, opts, false);
+  assert.deepEqual(calls[0].body.provider, { require_parameters: true, data_collection: "deny" });
+});
+
+test("when no provider can hold a strict schema, it asks for plain JSON with the schema in the instructions", async () => {
+  replies = [fail(404, "No endpoints found that can handle the requested parameters."), ok('{"ok":true,"note":null}')];
+  assert.deepEqual(await openrouterProvider.structured("t", schema, opts, true), { ok: true, note: null });
+  assert.equal(calls[0].body.response_format.type, "json_schema");
+  assert.deepEqual(calls[1].body.response_format, { type: "json_object" });
+  assert.match(calls[1].body.messages[0].content, /matching this JSON Schema/);
 });

@@ -136,7 +136,7 @@ test("OpenRouter needs a key, checks it with OpenRouter, and never shows it agai
 
   const page = await (await get("/setup/ai")).text();
   assert.ok(!page.includes(KEY));
-  assert.match(page, /ends …cdef/);
+  assert.match(page, /Saved key ending <code>cdef<\/code>/);
   assert.match(page, /class="ai-option is-on" data-id="openrouter"/);
   assert.match(page, /Test connection/);
 });
@@ -220,4 +220,18 @@ test("the connection test streams one line per check, then the result", async ()
   } finally {
     Object.assign(p, real);
   }
+});
+
+test("removing the key keeps OpenRouter chosen but not set up, so work waits", async () => {
+  await (await post("/setup/ai", { JH_PROVIDER: "openrouter", OPENROUTER_API_KEY: KEY })).text();
+  assert.equal(aiDone(), true);
+  const html = await (await get("/setup/ai")).text();
+  assert.match(html, /data-remove-key/);
+  assert.match(html, /id="dlg-remove"/);
+  const res = await post("/setup/ai", { JH_PROVIDER: "openrouter", OPENROUTER_API_KEY__remove: "1" });
+  assert.equal(res.status, 200);
+  await res.text();
+  assert.equal(saved().get("OPENROUTER_API_KEY"), undefined);
+  assert.equal(saved().get("JH_PROVIDER"), "openrouter");
+  assert.equal(aiDone(), false);
 });

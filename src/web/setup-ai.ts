@@ -120,12 +120,15 @@ function openrouterSteps(values: Map<string, string>): string {
 <li><p><strong>Create a key</strong> on the ${ext("https://openrouter.ai/keys", "API keys page")}. Give it a name you'll recognise, such as kindahired.</p>
 <p class="small muted">The credit limit is optional. If you added credits, a limit (for example a monthly one) means the key can never spend more than you choose. If you're only using free models, leave the limit empty: OpenRouter refuses every request from a key with a $0 limit, free models included.</p>
 <p class="small muted">Copy the key straight away. It starts with <code>sk-or-v1-</code>. Keep it private, like a password.</p></li>
-<li><div class="ai-key"><label for="k-OPENROUTER_API_KEY"><strong>Paste your key here</strong></label>
-${key ? `<p class="small muted">Saved key: <strong data-state="OPENROUTER_API_KEY">${esc(secretLabel(key))}</strong>${free ? " · free models only, because the account has no credits yet" : ""}. Leave the box empty to keep it.</p>` : `<p class="small muted">kindahired checks the key with OpenRouter before saving it, and never shows it again.</p>`}
-<input id="k-OPENROUTER_API_KEY" type="password" name="OPENROUTER_API_KEY" value="" autocomplete="off" spellcheck="false" placeholder="${key ? "Paste a new key to replace it" : "sk-or-v1-…"}">
-${key ? `<label class="choice small"><input type="checkbox" name="OPENROUTER_API_KEY__remove" value="1"> Remove this key</label>` : ""}</div></li>
+<li><div class="ai-key">${key ? `<p><strong>Your key</strong></p>
+<div class="ai-saved"><div><p>Saved key ending <code>${esc(key.slice(-4))}</code></p><p class="small muted">${free ? "Free models only: the account has no credits yet." : "Paid and free models."} kindahired never shows the full key.</p></div>
+<button type="button" class="btn danger sm" data-remove-key>${icon("trash")}Remove key</button></div>
+<label class="small muted" for="k-OPENROUTER_API_KEY">To replace it, paste a new key:</label>` : `<label for="k-OPENROUTER_API_KEY"><strong>Paste your key here</strong></label>
+<p class="small muted">kindahired checks the key with OpenRouter before saving it, and never shows it again.</p>`}
+<input id="k-OPENROUTER_API_KEY" type="password" name="OPENROUTER_API_KEY" value="" autocomplete="off" spellcheck="false" placeholder="${key ? "sk-or-v1-… (optional)" : "sk-or-v1-…"}">
+${key ? `<input type="hidden" name="OPENROUTER_API_KEY__remove" value="">` : ""}</div></li>
 </ol>
-<p class="small muted">kindahired only uses OpenRouter providers that keep none of your data (zero data retention). If your key ever leaks, delete it on OpenRouter's ${ext("https://openrouter.ai/settings/keys", "key settings")} and paste a new one here. Full docs: ${ext("https://openrouter.ai/docs", "OpenRouter docs")}.</p>`;
+<p class="small muted">Privacy: kindahired only uses OpenRouter providers that don't store or train on your prompts. With credits, it also requires zero data retention. No free model offers that, so on free models the first rule applies. If your key ever leaks, delete it on OpenRouter's ${ext("https://openrouter.ai/settings/keys", "key settings")} and paste a new one here. Full docs: ${ext("https://openrouter.ai/docs", "OpenRouter docs")}.</p>`;
 }
 
 const STEPS: Record<ProviderId, (v: Map<string, string>) => string> = {
@@ -152,7 +155,9 @@ const STYLE = `<style>
 .ai-body>div{overflow:hidden}
 .ai-inner{display:grid;gap:var(--s3);padding:0 var(--s4) var(--s4) 44px;border-top:1px solid var(--line);padding-top:var(--s4);margin-top:-1px}
 .ai-option:not(.is-on) .ai-inner{visibility:hidden}
-.ai-key{display:grid;gap:6px;max-width:520px}
+.ai-key{display:grid;gap:var(--s2);max-width:560px}
+.ai-saved{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);padding:var(--s3) var(--s3) var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.ai-saved .btn{flex:none}
 .ai-link{display:inline-flex;align-items:center;gap:2px;text-decoration:underline;text-underline-offset:3px}
 .ai-link .i{width:12px;height:12px;color:var(--ink-3)}
 .ai-bar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);padding:var(--s3) 0;background:var(--surface);border-top:1px solid var(--line)}
@@ -195,14 +200,24 @@ f.addEventListener('submit',function(e){e.preventDefault();var v=(f.querySelecto
   st.textContent=switching?'Switch to '+names[v]+'?':'Save your changes?';
   sb.textContent='kindahired restarts for a few seconds to use '+names[v]+'. Anything in progress waits and carries on afterwards. Then it tests the connection.';
   se.textContent='';sf.hidden=false;go.removeAttribute('aria-busy');sd.showModal();go.focus()});
-go.addEventListener('click',async function(){go.setAttribute('aria-busy','true');se.textContent='';
+async function commit(d,btn){var t=d.querySelector('.dlg-title'),x=d.querySelector('.dlg-text'),er=d.querySelector('.dlg-err'),ft=d.querySelector('.dlg-foot');
+  btn.setAttribute('aria-busy','true');er.textContent='';
   try{var r=await fetch(f.action,{method:'POST',body:new URLSearchParams(new FormData(f)),headers:{'x-inline':'1'}});
     var j=await r.json().catch(function(){return {}});
-    if(!r.ok||!j.ok){se.textContent=(j.errors||['That didn\\u2019t save. Try again.']).join(' ');go.removeAttribute('aria-busy');return}
-    if(!j.restarting){sd.close();location.href='/setup/ai?flash='+encodeURIComponent(j.message||'Nothing changed.');return}
-    st.textContent='Restarting\\u2026';sb.innerHTML='<span class="spin"></span>Switching kindahired to '+names[j.provider]+'. This takes a few seconds.';sf.hidden=true;
-    var boot=${JSON.stringify(boot)};(function tick(){fetch('/setup/keys/ping',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(p){if(p&&p.boot!==boot){location.href='/setup/ai?test=1&flash='+encodeURIComponent(j.message||'Saved.')}else setTimeout(tick,1200)},function(){setTimeout(tick,1200)})})();
-  }catch(err){se.textContent='That didn\\u2019t save. Check your connection and try again.';go.removeAttribute('aria-busy')}});
+    if(!r.ok||!j.ok){er.textContent=(j.errors||['That didn\\u2019t save. Try again.']).join(' ');btn.removeAttribute('aria-busy');return false}
+    if(!j.restarting){d.close();location.href='/setup/ai?flash='+encodeURIComponent(j.message||'Nothing changed.');return true}
+    t.textContent='Restarting\\u2026';x.innerHTML='<span class="spin"></span>Applying your changes. This takes a few seconds.';ft.hidden=true;
+    var boot=${JSON.stringify(boot)};(function tick(){fetch('/setup/keys/ping',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(p){if(p&&p.boot!==boot){location.href='/setup/ai?'+(j.test===false?'':'test=1&')+'flash='+encodeURIComponent(j.message||'Saved.')}else setTimeout(tick,1200)},function(){setTimeout(tick,1200)})})();
+    return true;
+  }catch(err){er.textContent='That didn\\u2019t save. Check your connection and try again.';btn.removeAttribute('aria-busy');return false}}
+go.addEventListener('click',function(){commit(sd,go)});
+var rd=document.getElementById('dlg-remove'),rm=f.querySelector('input[name=OPENROUTER_API_KEY__remove]'),rgo=document.getElementById('dlg-remove-go');
+document.querySelectorAll('[data-remove-key]').forEach(function(b){b.addEventListener('click',function(){
+  var still=(f.querySelector('input[name=JH_PROVIDER]:checked')||{}).value==='openrouter';
+  rd.querySelector('.dlg-text').textContent=(still?'OpenRouter stays your connection, but without a key it can’t run: anything that needs AI waits until you paste a new key here or choose another connection. ':'')+'kindahired forgets the key and restarts for a few seconds. To stop the key working anywhere, delete it on OpenRouter too.';
+  rd.querySelector('.dlg-err').textContent='';rd.querySelector('.dlg-foot').hidden=false;rgo.removeAttribute('aria-busy');rd.showModal();rd.querySelector('[data-close]').focus()})});
+if(rgo)rgo.addEventListener('click',async function(){rm.value='1';var input=f.querySelector('input[name=OPENROUTER_API_KEY]');var kept=input.value;input.value='';if(!(await commit(rd,rgo))){rm.value='';input.value=kept}});
+if(rd)rd.querySelector('[data-close]').addEventListener('click',function(){rd.close()});
 sd.querySelector('[data-close]').addEventListener('click',function(){sd.close()});
 var td=document.getElementById('dlg-test');if(!td)return;
 var list=td.querySelector('.checks'),tfix=td.querySelector('.dlg-fix'),tsum=td.querySelector('.dlg-text'),again=document.getElementById('dlg-test-again');
@@ -244,6 +259,8 @@ ${status}${errorBox(o.errors ?? [])}
 <div class="ai-bar"><span class="ai-dirty" aria-live="polite"></span><button id="ai-save" class="btn primary">Save and restart</button></div></form>
 <dialog class="dlg" id="dlg-save" aria-labelledby="dlg-save-t"><div class="dlg-body"><h2 class="dlg-title" id="dlg-save-t"></h2><p class="dlg-text muted"></p><p class="dlg-err" role="alert"></p></div>
 <div class="dlg-foot"><button type="button" class="btn quiet" data-close>Cancel</button><button type="button" class="btn primary" id="dlg-save-go">Save and restart</button></div></dialog>
+${values.get("OPENROUTER_API_KEY") ? `<dialog class="dlg" id="dlg-remove" aria-labelledby="dlg-remove-t"><div class="dlg-body"><h2 class="dlg-title" id="dlg-remove-t">Remove your OpenRouter key?</h2><p class="dlg-text muted"></p><p class="dlg-err" role="alert"></p></div>
+<div class="dlg-foot"><button type="button" class="btn quiet" data-close>Cancel</button><button type="button" class="btn danger-solid" id="dlg-remove-go">${icon("trash")}Remove key</button></div></dialog>` : ""}
 <dialog class="dlg" id="dlg-test" aria-labelledby="dlg-test-t"><div class="dlg-body"><h2 id="dlg-test-t">Testing ${esc(saved ? nameOf(saved) : "your connection")}</h2><p class="dlg-text muted"></p><ul class="checks"></ul><p class="dlg-fix small"></p></div>
 <div class="dlg-foot"><button type="button" class="btn quiet" id="dlg-test-again">Run again</button><button type="button" class="btn primary" data-close>Done</button></div></dialog>
 </div>${SCRIPT(bootId()).replace(JSON.stringify("__CURRENT__"), JSON.stringify(saved ?? ""))}`;
@@ -287,7 +304,8 @@ export async function aiChanges(form: URLSearchParams, current: Map<string, stri
   else if (remove && current.get("OPENROUTER_API_KEY")) { changes.OPENROUTER_API_KEY = null; changes.OPENROUTER_FREE_ONLY = null; }
   else if (pick === "openrouter") toCheck = current.get("OPENROUTER_API_KEY");
   const keyAfter = Object.hasOwn(changes, "OPENROUTER_API_KEY") ? changes.OPENROUTER_API_KEY : current.get("OPENROUTER_API_KEY");
-  if (!errors.length && pick === "openrouter" && !keyAfter && !process.env.OPENROUTER_API_KEY) {
+  // Removing the key on purpose disconnects OpenRouter: work waits until a new key or connection.
+  if (!errors.length && pick === "openrouter" && !keyAfter && !remove && !process.env.OPENROUTER_API_KEY) {
     errors.push("OpenRouter needs your key. Follow the steps under OpenRouter and paste it in.");
   }
   if (!errors.length && toCheck) {

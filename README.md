@@ -164,7 +164,7 @@ One key gives you many models, and you pay for what you use. Docs: [openrouter.a
 
 Free models allow 20 requests a minute, and 50 requests a day in total until you've bought at least 10 credits, then 1,000 a day.
 
-By default, quick steps try `google/gemma-4-26b-a4b-it:free`, then `qwen/qwen3.8-flash`. Writing tries `moonshotai/kimi-k3.1-pro`, then `deepseek/deepseek-v4.1-flash`. To change them, set `JH_OPENROUTER_QUICK_MODEL` and `JH_OPENROUTER_MODEL` to a comma-separated list (the first is tried first, the rest are backups). Only providers with zero data retention are used. To allow others, set `JH_OPENROUTER_ZDR=0`.
+Accounts with no credits use free models for every step (`google/gemma-4-31b-it:free`, then `google/gemma-4-26b-a4b-it:free`, then `openrouter/free`). With credits, by default, quick steps try `google/gemma-4-26b-a4b-it:free`, then `qwen/qwen3.8-flash`. Writing tries `moonshotai/kimi-k3.1-pro`, then `deepseek/deepseek-v4.1-flash`. To change them, set `JH_OPENROUTER_QUICK_MODEL` and `JH_OPENROUTER_MODEL` to a comma-separated list (the first is tried first, the rest are backups). Only providers that don't store or train on your prompts are used, and with credits also only providers with zero data retention (no free model offers it, so accounts on free models only keep the first rule). If no provider for a model can hold answers to a strict schema, kindahired asks for plain JSON and checks it instead. To allow any provider, set `JH_OPENROUTER_ZDR=0`.
 
 ##### Check that it works
 
