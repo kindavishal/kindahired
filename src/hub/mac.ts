@@ -82,7 +82,8 @@ type Target = "gateway" | "router" | "awake" | "watchdog" | { person: string };
  * full CPU with their port still open, so launchd's KeepAlive never notices. A timeout means hung:
  * restart it. A refused connection is launchd's job, except when launchd has given up: at login it
  * starts the services before the external drive is mounted, the node binary isn't there yet, and the
- * job stays "spawn failed" for good. Those it starts again, every minute until the drive is there.
+ * job stays "spawn failed" for good (and kickstart hangs on it). Those it unloads and loads again,
+ * every minute until the drive is there.
  * It also kills esbuild helpers orphaned by a dead tsx process. It never touches the drive, so it
  * needs no permission.
  */
@@ -99,7 +100,10 @@ export function watchdogScript(layout: MacLayout): string {
     `log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }`,
     `hung() { curl -s -o /dev/null --max-time 10 "$1"; [ $? -eq 28 ]; }`,
     `stuck() { launchctl print "gui/$(id -u)/$1" 2>/dev/null | grep -q "job state = spawn failed"; }`,
-    `check() { if stuck "$1"; then log "$1 never started (launchd gave up), starting it"; launchctl kickstart "gui/$(id -u)/$1"; return 0; fi; hung "$2" || return 0; sleep 5; hung "$2" || return 0; log "$1 not answering at $2, restarting"; launchctl kickstart -k "gui/$(id -u)/$1"; }`,
+    // A job parked waiting for its binary ignores kickstart (it hangs); only unloading and loading it
+    // again clears the wait. The plists live in the home folder, not on the drive.
+    `reload() { launchctl bootout "gui/$(id -u)/$1" 2>/dev/null; for i in 1 2 3 4 5; do launchctl bootstrap "gui/$(id -u)" ${sh(layout.agents)}"/$1.plist" 2>/dev/null && return 0; sleep 1; done; return 1; }`,
+    `check() { if stuck "$1"; then log "$1 never started (launchd gave up), loading it again"; reload "$1"; return 0; fi; hung "$2" || return 0; sleep 5; hung "$2" || return 0; log "$1 not answering at $2, restarting"; launchctl kickstart -k "gui/$(id -u)/$1"; }`,
     `pkill -P 1 -f ${sh(path.join(realModules(layout.app), "@esbuild") + "/")} && log "killed orphaned esbuild helpers"`,
     ...checks.map(([label, url]) => `check ${label} ${url}`),
     "exit 0",

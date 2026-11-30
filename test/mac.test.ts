@@ -66,7 +66,7 @@ test("the watchdog runs every minute and restarts only a service that times out"
   assert.doesNotMatch(x, /\[ -d /, "never touches the drive");
 });
 
-test("the watchdog starts a service launchd gave up on, and leaves a refused one that's starting alone", () => {
+test("the watchdog reloads a service launchd gave up on, and leaves a refused one that's starting alone", () => {
   const l = setup();
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), "jh-wd-"));
   const calls = path.join(bin, "calls");
@@ -81,8 +81,11 @@ esac`, { mode: 0o755 });
   const script = watchdogScript(l);
   execFileSync("/bin/sh", ["-c", script], { env: { PATH: `${bin}:/usr/bin:/bin` } });
   const ran = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
-  assert.equal(ran.length, 1);
-  assert.match(ran[0], /^kickstart gui\/\d+\/dev\.kindahired\.router$/);
+  // Unloaded and loaded again from its plist; never kickstarted, which hangs on a parked job.
+  assert.deepEqual(ran.map((c) => c.replace(/\d+/, "N")), [
+    "bootout gui/N/dev.kindahired.router",
+    `bootstrap gui/N ${l.agents}/dev.kindahired.router.plist`,
+  ]);
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
