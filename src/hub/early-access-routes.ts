@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
 import type { DatabaseSync } from "node:sqlite";
-import { adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
+import { ADMIN_VIEWS, adminInsights, adminPage, type PersonRow } from "./admin-page.ts";
+import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
 import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { peekService } from "./peek.ts";
@@ -22,6 +23,8 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/insights.json              the same numbers as JSON, for scripts and trackers
  *   POST /admin/requests/<id>/approve      approve (or retry what failed)
  *   POST /admin/requests/<id>/decline      decline, and email them that we'll write when there's room
+ *   GET  /admin/people, /access, /insights the other views (/admin itself is Today, the queue)
+ *   POST /admin/today/snooze               set a Today item aside: for=1d|3d|7d, done (handled), undo
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -65,6 +68,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   const origins = () => (env.LANDING_ORIGIN ?? "https://kindahired.kindavishal.dev").split(",").map((o) => o.trim()).filter(Boolean);
   const approving = new Set<number>();
   const seats = () => seatsLeft(hubCapacity(env), loadPeople(ctx.dir).length);
+  initSnoozes(ctx.db);
 
   const askEngine = async <T>(p: Person, route: string): Promise<T | null> => {
     try {
@@ -271,18 +275,34 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end("Not for you.");
     }
     const m = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|decline)$/);
-    if (m && req.method === "POST") {
+    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze")) {
       // A change must come from the admin page itself.
       const from = String(req.headers.origin ?? req.headers.referer ?? "");
       let ok = false;
       try { ok = new URL(from).host === String(req.headers["x-forwarded-host"] ?? req.headers.host ?? ""); } catch { /* no origin */ }
       if (!ok) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); return void res.end("That request came from another site."); }
-      const flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
-      res.writeHead(303, { location: `/admin?flash=${encodeURIComponent(flash)}` });
+      const form = new URLSearchParams((await readSmallBody(req, 8192)) ?? "");
+      // Back to the view the button was on.
+      let back = form.get("next") ?? "";
+      if (!back) try { back = new URL(String(req.headers.referer ?? "")).pathname; } catch { /* none */ }
+      if (!(back in ADMIN_VIEWS)) back = "/admin";
+      let flash: string;
+      if (m) flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
+      else {
+        const key = form.get("key") ?? "", choice = form.get("for") ?? "";
+        const until = snoozeUntil(choice);
+        if (!/^(request|setup|room|person):[\w.@-]+$/.test(key)) flash = "That item isn't there any more.";
+        else if (choice === "undo") { unsnooze(ctx.db, key); flash = "Brought it back."; }
+        else if (choice === "done") { markHandled(ctx.db, key, form.get("text") ?? ""); flash = "Marked handled. It comes back if something changes."; }
+        else if (until !== null) { snooze(ctx.db, key, until); flash = `Set aside until ${new Date(until).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}.`; }
+        else flash = "Pick when to bring it back.";
+      }
+      res.writeHead(303, { location: `${back}?flash=${encodeURIComponent(flash)}` });
       return void res.end();
     }
     const json = url.pathname === "/admin/insights.json";
-    if ((url.pathname !== "/admin" && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
+    const view = ADMIN_VIEWS[url.pathname];
+    if ((!view && !json) || req.method !== "GET") { res.writeHead(404); return void res.end(); }
     const people = await Promise.all(loadPeople(ctx.dir).map(async (p): Promise<PersonRow> => {
       const [app, stats] = await Promise.all([engineStatus(p), engineStats(p)]);
       return { id: p.id, email: p.email, telegram: p.chatId !== null, telegram24h: telegram24h(p.id), app, stats };
@@ -293,7 +313,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end(JSON.stringify(adminInsights({ requests, people, seatsLeft: seats() }), null, 2));
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-    res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined }));
+    res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env) }));
   }
 
   return { publicRoute, peekRoute, statsRoute, internalRoute, adminRoute, onCallback, decide };

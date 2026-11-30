@@ -209,12 +209,17 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const h = (email: string, extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": email, "x-forwarded-host": "hub.example", ...extra });
   assert.equal((await fetch(`${base}/admin`, { headers: { "x-kindahired-email": "boss@example.com" } })).status, 403);
   assert.equal((await fetch(`${base}/admin`, { headers: h("ana@example.com") })).status, 403);
-  const page = await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text();
-  assert.match(page, /Early access · 1 waiting/);
-  assert.match(page, /new@example\.com/);
-  assert.match(page, /Online<\/span><span class="sub">seen just now/);
-  assert.match(page, /Engine not answering/);
-  assert.match(page, /isn&#39;t answering/);
+  const view = async (path: string) => (await fetch(`${base}${path}`, { headers: h("boss@example.com") })).text();
+  const access = await view("/admin/access");
+  assert.match(access, /Early access · 1 waiting/);
+  assert.match(access, /new@example\.com/);
+  const people = await view("/admin/people");
+  assert.match(people, /Online<\/span><span class="sub">seen just now/);
+  assert.match(people, /Engine not answering/);
+  const today = await view("/admin");
+  assert.match(today, /Decide on new@example\.com/);
+  assert.match(today, /isn&#39;t answering/);
+  assert.equal((await fetch(`${base}/admin/nope`, { headers: h("boss@example.com") })).status, 404);
   const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h("boss@example.com") })).json() as { totals: { pending: number; people: number } };
   assert.equal(insights.totals.pending, 1);
   assert.equal(insights.totals.people, 2);
@@ -224,7 +229,42 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const ok = await decline("https://hub.example");
   assert.equal(ok.status, 303);
   assert.match(decodeURIComponent(ok.headers.get("location")!), /Declined new@example\.com/);
-  assert.match(await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text(), /Early access · 0 waiting/);
+  assert.match(await (await fetch(`${base}/admin/access`, { headers: h("boss@example.com") })).text(), /Early access · 0 waiting/);
+});
+
+test("/admin Today: set an item aside, bring it back, mark it handled", async () => {
+  await ask({ email: "later@example.com", linkedin: "linkedin.com/in/later" });
+  const h = (extra: Record<string, string> = {}) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", ...extra });
+  const page0 = async () => (await fetch(`${base}/admin`, { headers: h() })).text();
+  // The queue only; set-aside items are listed after it.
+  const today = async () => (await page0()).split("Set aside ·")[0];
+  const set = (body: Record<string, string>, origin = "https://hub.example", referer = "https://hub.example/admin/people") =>
+    fetch(`${base}/admin/today/snooze`, { method: "POST", redirect: "manual", headers: h({ origin, referer, "content-type": "application/x-www-form-urlencoded" }), body: new URLSearchParams(body).toString() });
+  assert.match(await today(), /Decide on later@example\.com/);
+  const id = /Decide on later@example\.com[\s\S]*?name="key" value="request:(\d+)"/.exec(await today())![1];
+
+  assert.equal((await set({ key: `request:${id}`, for: "1d" }, "https://evil.example")).status, 403);
+  const r = await set({ key: `request:${id}`, for: "1d" });
+  assert.equal(r.status, 303);
+  // Back to the view the button was on.
+  assert.match(r.headers.get("location")!, /^\/admin\/people\?flash=/);
+  assert.match(decodeURIComponent(r.headers.get("location")!), /Set aside until/);
+  let page = await today();
+  assert.doesNotMatch(page, /Decide on later@example\.com/);
+  assert.match(await page0(), /Set aside · \d+<\/h2>[\s\S]*Decide on later@example\.com/);
+
+  await set({ key: `request:${id}`, for: "undo", next: "/admin" });
+  assert.match(await today(), /Decide on later@example\.com/);
+
+  // Handled stays hidden while the reasons are the same, and comes back when they change.
+  page = await today();
+  const text = new RegExp(`name="key" value="request:${id}"><input type="hidden" name="text" value="([^"]*)"`).exec(page)![1].replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
+  await set({ key: `request:${id}`, for: "done", text });
+  assert.doesNotMatch(await today(), /Decide on later@example\.com/);
+  await set({ key: `request:${id}`, for: "done", text: "something else" });
+  assert.match(await today(), /Decide on later@example\.com/);
+
+  assert.match(decodeURIComponent((await set({ key: "<script>", for: "1d" })).headers.get("location")!), /isn't there any more/);
 });
 
 test("a step that failed shows on /admin with a retry", async () => {
@@ -249,7 +289,7 @@ test("declining emails them once; Waiting for room on /admin lets them in with a
   await post("decline");
   assert.equal(sentMail.length, 1);
 
-  const page = await (await fetch(`${base}/admin`, { headers: h })).text();
+  const page = await (await fetch(`${base}/admin/access`, { headers: h })).text();
   assert.match(page, /Waiting for room · 1/);
   assert.match(page, /seats free/);
   assert.match(page, /Let in/);
@@ -260,13 +300,13 @@ test("declining emails them once; Waiting for room on /admin lets them in with a
   const letIn = await post("approve");
   assert.match(decodeURIComponent(letIn.headers.get("location")!), /Let in new@example\.com/);
   assert.deepEqual(provisioned, ["add new", "engine new", "invite new@example.com after wait"]);
-  assert.doesNotMatch(await (await fetch(`${base}/admin`, { headers: h })).text(), /Waiting for room/);
+  assert.doesNotMatch(await (await fetch(`${base}/admin/access`, { headers: h })).text(), /Waiting for room/);
 });
 
 test("Waiting for room says when no seats are free, and flags free seats as needing attention", async () => {
   const { adminPage, adminInsights } = await import("../src/hub/admin-page.ts");
   const declined = { id: 4, email: "w@example.com", linkedin: "https://www.linkedin.com/in/w", created_at: 0, status: "declined" as const, decided_at: 0, person: null, steps: null, telegram_message: null, verified: 0 };
-  assert.match(adminPage({ requests: [declined], people: [], seatsLeft: 0 }), /no seats free/);
+  assert.match(adminPage({ requests: [declined], people: [], seatsLeft: 0, view: "access" }), /no seats free/);
   const ins = adminInsights({ requests: [declined], people: [], seatsLeft: 3 });
   assert.ok(ins.attention.some((a) => /waiting for room/.test(a.who) && /3 seats are free/.test(a.text)));
   assert.ok(!adminInsights({ requests: [declined], people: [], seatsLeft: 0 }).attention.some((a) => /waiting for room/.test(a.who)));

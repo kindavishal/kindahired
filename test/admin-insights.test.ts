@@ -81,17 +81,17 @@ test("insights flag what needs the operator, worst first, and count the funnel",
   assert.equal(ins.people[0].id, "flaky");
   assert.deepEqual(ins.funnel.map((f) => f.count), [3, 2, 2, 2, 2, 2, 0]);
 
-  const html = adminPage({ requests, people, now: NOW });
-  assert.match(html, /Needs attention/);
-  assert.match(html, /Activation/);
-  assert.match(html, /4 overdue/);
-  assert.match(html, /<svg class="chart"/);
+  assert.match(adminPage({ requests, people, now: NOW }), /things need you/);
+  const insights = adminPage({ requests, people, now: NOW, view: "insights" });
+  assert.match(insights, /Activation/);
+  assert.match(insights, /<svg class="chart"/);
+  assert.match(adminPage({ requests, people, now: NOW, view: "people" }), /4 overdue/);
 });
 
 test("an engine without /worker/stats still shows, without counts", () => {
-  const html = adminPage({ requests: [], people: [{ id: "old", email: "old@example.com", telegram: true, app: { lastSeen: null, queued: 0 } }], now: NOW });
-  assert.match(html, /App not installed/);
-  assert.match(html, /1 of 1 engines sent no counts/);
+  const people: PersonRow[] = [{ id: "old", email: "old@example.com", telegram: true, app: { lastSeen: null, queued: 0 } }];
+  assert.match(adminPage({ requests: [], people, now: NOW, view: "people" }), /App not installed/);
+  assert.match(adminPage({ requests: [], people, now: NOW, view: "insights" }), /1 of 1 engines sent no counts/);
 });
 
 test("features are named from dashboard routes, Telegram buttons and typed messages", () => {
@@ -177,7 +177,7 @@ test("/admin adds up lifecycle and usage across engines and lists unused feature
   assert.deepEqual(build.byChannel, { dashboard: 1, telegram: 4, desktop: 0 });
   assert.equal(ins.usage.features[0].feature, "pack.build");
   assert.ok(ins.usage.unused.some((f) => f.feature === "view.interviews"));
-  const html = adminPage({ requests: [], people, now: NOW });
+  const html = adminPage({ requests: [], people, now: NOW, view: "insights" });
   assert.match(html, /Job lifecycle/);
   assert.match(html, /Feature usage/);
   assert.match(html, /Not used by anyone in 30 days/);
