@@ -1,0 +1,12 @@
+{
+  "version": "0.5.0",
+  "title": "Less noise, and tables that work the way you do",
+  "intro": "This release is about seeing what matters faster. Here's what changed.",
+  "items": [
+    { "title": "Sort and filter every table", "text": "Sort by more than one column at once, and filter roles and people by tag." },
+    { "title": "Quieter role matches", "text": "Fewer weak matches, and roles that have closed drop off on their own." },
+    { "title": "Tables that fit your screen", "text": "A full table when there's room, stacked rows when there isn't. Nothing scrolls sideways." },
+    { "title": "Home learns what you skip", "text": "Keep skipping a kind of company and Home stops leading with it." },
+    { "title": "Previous and next on a role", "text": "Move through roles without going back to the list." }
+  ]
+}

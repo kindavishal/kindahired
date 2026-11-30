@@ -38,6 +38,10 @@ export interface Insights {
     rolesThisWeek: number; packsThisWeek: number; appliedThisWeek: number; interviewing: number; offers: number;
     outreachSent: number; outreachReplied: number; openActions: number; overdueActions: number;
     jobsDone24h: number; jobsFailed24h: number;
+    /** Declined requests: people waiting for room. */
+    waitingForRoom: number;
+    /** Seats this hub has free (capacity.ts), when known. */
+    seatsLeft: number | null;
   };
   signups: {
     /** Oldest day first, UTC dates. */
@@ -109,11 +113,12 @@ const parseSteps = (json: string | null): Step[] => {
 };
 
 /** Every number on the page, computed once from the requests and the people's engines. */
-export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[]; now?: number }): Insights {
+export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; now?: number }): Insights {
   const now = o.now ?? Date.now();
   const pending = o.requests.filter((r) => r.status === "pending");
   const decided = o.requests.filter((r) => r.status !== "pending" && r.decided_at !== null);
   const approved = o.requests.filter((r) => r.status === "approved");
+  const declined = o.requests.filter((r) => r.status === "declined");
 
   // ---- Sign-ups, by UTC day ----
   const today = Math.floor(now / DAY);
@@ -150,7 +155,11 @@ export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[
   }
   for (const r of approved) {
     const failed = parseSteps(r.steps).filter((s) => !s.ok);
-    if (failed.length) flag("high", r.email, `was approved but ${failed.map((s) => s.name).join(", ")} failed. Retry from Decided below`);
+    if (failed.length) flag("high", r.email, `was approved but ${failed.map((s) => s.name).join(", ")} failed. Retry from Approved below`);
+  }
+  if (declined.length && o.seatsLeft) {
+    const n = Math.min(declined.length, o.seatsLeft);
+    flag("medium", `${declined.length} ${declined.length === 1 ? "person is" : "people are"} waiting for room`, `and ${o.seatsLeft} ${o.seatsLeft === 1 ? "seat is" : "seats are"} free. Let ${n === 1 ? "them" : `up to ${n}`} in from Waiting for room below`);
   }
   for (const p of people) {
     const s = p.stats;
@@ -195,6 +204,8 @@ export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[
       activeThisWeek: people.filter((p) => p.lastActive && now - ms(p.lastActive) < 7 * DAY).length,
       pending: pending.length,
       oldestPendingHours: waits.length ? Math.max(...waits) : null,
+      waitingForRoom: declined.length,
+      seatsLeft: o.seatsLeft ?? null,
       rolesThisWeek: sum((s) => s.roles.last7d),
       packsThisWeek: sum((s) => s.packs.last7d),
       appliedThisWeek: sum((s) => s.applied.last7d),
@@ -440,12 +451,15 @@ ${u.unused.length ? `<div class="unused"><b>Not used by anyone in 30 days (${u.u
 </div></section>`;
 }
 
-export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; flash?: string; now?: number }): string {
+export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number }): string {
   const now = o.now ?? Date.now();
-  const ins = adminInsights({ requests: o.requests, people: o.people, now });
+  const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
   const t = ins.totals, su = ins.signups;
   const pending = o.requests.filter((r) => r.status === "pending");
-  const decided = o.requests.filter((r) => r.status !== "pending");
+  const decided = o.requests.filter((r) => r.status === "approved");
+  // Waiting for room: declined, oldest decision first, so whoever waited longest is let in first.
+  const declined = o.requests.filter((r) => r.status === "declined").sort((a, b) => (a.decided_at ?? a.created_at) - (b.decided_at ?? b.created_at));
+  const room = o.seatsLeft ?? null;
   const failed = (r: AccessRequest) => r.status === "approved" && /"ok":false/.test(r.steps ?? "");
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
@@ -454,6 +468,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; f
 <td data-sort="${r.status === "pending" ? r.created_at : r.decided_at ?? ""}">${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
 <td><div class="actions">${r.status === "pending"
       ? button(`/admin/requests/${r.id}/approve`, "Approve", "primary") + button(`/admin/requests/${r.id}/decline`, "Decline")
+      : r.status === "declined" ? button(`/admin/requests/${r.id}/approve`, "Let in", room ? "primary" : "")
       : failed(r) ? button(`/admin/requests/${r.id}/approve`, "Retry failed steps", "primary") : ""}</div></td></tr>`;
   };
   const counts = { high: 0, medium: 0, low: 0 };
@@ -547,6 +562,8 @@ ${tile("Interviews", t.interviewing, `${t.offers} offer${t.offers === 1 ? "" : "
     ? `<table data-table="pending" data-name="requests" data-facets="email:Email"><thead><tr><th>Who</th><th data-type="date">Asked</th><th></th></tr></thead><tbody>${pending.map(reqRow).join("")}</tbody></table>`
     : `<p class="empty">No requests waiting.</p>`}</div></section>
 
+${declined.length ? `<section><h2>Waiting for room · ${declined.length} <span class="muted">declined, told we'd write when there's room${room === null ? "" : ` · ${room === 0 ? "no seats free" : `${room} ${room === 1 ? "seat" : "seats"} free`}`}</span></h2><div class="panel"><table data-table="room" data-name="people waiting for room" data-facets="email:Email"><thead><tr><th>Who</th><th data-type="date">Declined</th><th></th></tr></thead><tbody>${declined.map(reqRow).join("")}</tbody></table>${room === 0 ? `<p class="sub pad-x">No seats are free. Letting someone in still works, but the hub will be over what it can hold.</p>` : ""}</div></section>` : ""}
+
 <section><h2>People · ${ins.people.length} <span class="muted">needing attention first</span></h2><div class="panel">${ins.people.length
     ? `<table class="people" data-table="people" data-name="people" data-facets="health:App,telegram:Telegram"><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th><th>Telegram</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
     : `<p class="empty">Nobody yet.</p>`}</div></section>
@@ -555,6 +572,6 @@ ${lifecycleSection(ins.lifecycle, ins.people.length)}
 
 ${usageSection(ins.usage, ins.people.length, now)}
 
-${decided.length ? `<details class="decided"${decided.some(failed) ? " open" : ""}><summary><h2>Decided · ${decided.length}</h2></summary><div class="panel"><table data-table="decided" data-name="decided requests" data-facets="status:Decision,email:Email"><thead><tr><th>Who</th><th data-type="date">Decided</th><th></th></tr></thead><tbody>${decided.map(reqRow).join("")}</tbody></table></div></details>` : ""}
+${decided.length ? `<details class="decided"${decided.some(failed) ? " open" : ""}><summary><h2>Approved · ${decided.length}</h2></summary><div class="panel"><table data-table="decided" data-name="approved requests" data-facets="status:Status,email:Email"><thead><tr><th>Who</th><th data-type="date">Approved</th><th></th></tr></thead><tbody>${decided.map(reqRow).join("")}</tbody></table></div></details>` : ""}
 </main><script>${TABLE_JS}</script></body></html>`;
 }

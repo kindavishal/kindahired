@@ -8,7 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
 import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
-import { inviteText, provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
+import { inviteMail } from "../src/hub/emails.ts";
+import { provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
 import { startRouter, type Router } from "../src/hub/router.ts";
 
 test("the form: an email and a LinkedIn profile link, cleaned up", () => {
@@ -26,7 +27,7 @@ test("person ids come from the email and never clash", () => {
 });
 
 test("the invite says what to do, with this email", () => {
-  const m = inviteText("asha@example.com", "https://kindahired.example");
+  const m = inviteMail("asha@example.com", {}, { site: "https://kindahired.example", hub: "https://hub.example" });
   assert.match(m.text, /Download the app for Mac, Windows or Linux: https:\/\/kindahired\.example/);
   assert.match(m.text, /sign in with asha@example\.com\. We'll email you a code/);
 });
@@ -74,6 +75,7 @@ let dir = "";
 let router: Router;
 let base = "";
 let provisioned: string[] = [];
+const sentMail: { to: string; subject: string; text: string }[] = [];
 const LANDING = "https://landing.example";
 const GW = "gw-secret";
 
@@ -106,10 +108,12 @@ beforeEach(async () => {
   const deps: ProvisionDeps = {
     addPerson: (id) => { provisioned.push(`add ${id}`); },
     startEngine: (id) => { provisioned.push(`engine ${id}`); return "started"; },
-    sendInvite: async (e) => { provisioned.push(`invite ${e}`); return "sent"; },
+    sendInvite: async (e, o) => { provisioned.push(`invite ${e}${o?.afterWait ? " after wait" : ""}`); return "sent"; },
     people: () => [],
   };
+  sentMail.length = 0;
   router = await startRouter({
+    sendMail: async (m) => { sentMail.push(m); },
     port: 0, hubDir: dir, botToken: "REAL", webhookSecret: "wh", telegramBase: fakeBase, botUsername: "b", log: () => {}, deps,
     env: { ADMIN_EMAILS: "Boss@example.com", HUB_GATEWAY_SECRET: GW, LANDING_ORIGIN: LANDING },
     engineStatus: async (p) => (p.id === "ana" ? { lastSeen: new Date().toISOString(), queued: 2 } : null),
@@ -229,4 +233,41 @@ test("a step that failed shows on /admin with a retry", async () => {
   const html = adminPage({ requests: [{ id: 3, email: "x@example.com", linkedin: "https://www.linkedin.com/in/x", created_at: 0, status: "approved", decided_at: 0, person: "x", steps: JSON.stringify(steps), telegram_message: null, verified: 0 }], people: [] });
   assert.match(html, /Retry failed steps/);
   assert.match(html, /Email isn&#39;t set up/);
+});
+
+test("declining emails them once; Waiting for room on /admin lets them in with a there's-room invite", async () => {
+  await ask({ email: "new@example.com", linkedin: "linkedin.com/in/new" });
+  const h = { "x-kindahired-gateway": GW, "x-kindahired-email": "boss@example.com", "x-forwarded-host": "hub.example", origin: "https://hub.example" };
+  const post = (verb: string) => fetch(`${base}/admin/requests/1/${verb}`, { method: "POST", redirect: "manual", headers: h });
+  const r = await post("decline");
+  assert.match(decodeURIComponent(r.headers.get("location")!), /Declined new@example\.com\. They got the email\./);
+  assert.equal(sentMail.length, 1);
+  assert.equal(sentMail[0].to, "new@example.com");
+  assert.equal(sentMail[0].subject, "About your kindahired early access request");
+  assert.match(sentMail[0].text, /We'll write to you when there's more room/);
+  // Declining twice doesn't email twice.
+  await post("decline");
+  assert.equal(sentMail.length, 1);
+
+  const page = await (await fetch(`${base}/admin`, { headers: h })).text();
+  assert.match(page, /Waiting for room · 1/);
+  assert.match(page, /seats free/);
+  assert.match(page, /Let in/);
+  const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h })).json() as { totals: { waitingForRoom: number; seatsLeft: number } };
+  assert.equal(insights.totals.waitingForRoom, 1);
+  assert.ok(insights.totals.seatsLeft > 0);
+
+  const letIn = await post("approve");
+  assert.match(decodeURIComponent(letIn.headers.get("location")!), /Let in new@example\.com/);
+  assert.deepEqual(provisioned, ["add new", "engine new", "invite new@example.com after wait"]);
+  assert.doesNotMatch(await (await fetch(`${base}/admin`, { headers: h })).text(), /Waiting for room/);
+});
+
+test("Waiting for room says when no seats are free, and flags free seats as needing attention", async () => {
+  const { adminPage, adminInsights } = await import("../src/hub/admin-page.ts");
+  const declined = { id: 4, email: "w@example.com", linkedin: "https://www.linkedin.com/in/w", created_at: 0, status: "declined" as const, decided_at: 0, person: null, steps: null, telegram_message: null, verified: 0 };
+  assert.match(adminPage({ requests: [declined], people: [], seatsLeft: 0 }), /no seats free/);
+  const ins = adminInsights({ requests: [declined], people: [], seatsLeft: 3 });
+  assert.ok(ins.attention.some((a) => /waiting for room/.test(a.who) && /3 seats are free/.test(a.text)));
+  assert.ok(!adminInsights({ requests: [declined], people: [], seatsLeft: 0 }).attention.some((a) => /waiting for room/.test(a.who)));
 });

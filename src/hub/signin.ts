@@ -29,6 +29,12 @@ export interface SigninStore {
   /** The email behind a session cookie, or null. Extends the session as it's used. */
   sessionEmail(token: string): string | null;
   endSession(token: string): void;
+  /** True the first time it's asked for an email (then never again): when to send the welcome. */
+  firstWelcome(email: string): boolean;
+  /** Stops product-update emails to this address. */
+  stopUpdates(email: string): void;
+  /** Addresses that asked for no product updates. */
+  stoppedUpdates(): Set<string>;
   close(): void;
 }
 
@@ -47,7 +53,15 @@ CREATE TABLE IF NOT EXISTS signin_sends (email TEXT NOT NULL, ip TEXT NOT NULL, 
 CREATE INDEX IF NOT EXISTS signin_sends_email ON signin_sends (email, at);
 CREATE INDEX IF NOT EXISTS signin_sends_ip ON signin_sends (ip, at);
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, email TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS update_stops (email TEXT PRIMARY KEY, at INTEGER NOT NULL);
 `);
+  // Who got the welcome. When the table is new, everyone with a session has signed in before this
+  // existed, so they count as welcomed: only people signing in for the first time get one.
+  const hadWelcomed = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'welcomed'").get();
+  if (!hadWelcomed) {
+    db.exec("CREATE TABLE welcomed (email TEXT PRIMARY KEY, at INTEGER NOT NULL)");
+    db.prepare("INSERT OR IGNORE INTO welcomed (email, at) SELECT email, min(created_at) FROM sessions GROUP BY email").run();
+  }
   const codeHash = (email: string, code: string) => createHmac("sha256", secret).update(`${email}\n${code}`).digest("hex");
   const sweep = () => {
     const t = now();
@@ -106,6 +120,15 @@ CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, email TEXT NOT NULL,
     },
     endSession(token) {
       if (token) db.prepare("DELETE FROM sessions WHERE hash = ?").run(sha(token));
+    },
+    firstWelcome(email) {
+      return db.prepare("INSERT OR IGNORE INTO welcomed (email, at) VALUES (?, ?)").run(email.toLowerCase(), now()).changes > 0;
+    },
+    stopUpdates(email) {
+      db.prepare("INSERT OR IGNORE INTO update_stops (email, at) VALUES (?, ?)").run(email.toLowerCase(), now());
+    },
+    stoppedUpdates() {
+      return new Set((db.prepare("SELECT email FROM update_stops").all() as { email: string }[]).map((r) => r.email));
     },
     close: () => db.close(),
   };

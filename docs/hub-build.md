@@ -213,6 +213,22 @@ instead of spawning the process.
   Fit reads and writing keep `JH_CLAUDE_MODEL`.
 - `jh status` shows the quick-step provider.
 
+## Emails the hub sends
+
+All of them are built in `src/hub/emails.ts`, in one layout (tables and inline styles, with a
+plain-text part), and sent over SMTP by `src/hub/mail.ts`.
+
+| Email | When |
+|---|---|
+| Sign-in code | Someone asks to sign in (gateway). |
+| You're in | An early-access request is approved, once their engine is running. After a decline it says there's room now. |
+| Not this round | A request is declined. It says we'll write when there's room; letting them in later from Waiting for room on /admin sends the invite. |
+| Welcome | The first time someone with an account signs in. People who signed in before it existed don't get one. |
+| Product update | `npm run hub -- send-update <file.json>` previews it; add `--send` to email everyone with an account who hasn't stopped updates. Each address gets a version once. See `docs/update-email.example.json`. |
+
+Update emails carry a signed Stop these emails link (and List-Unsubscribe headers) to `/emails/stop`
+on the gateway. `HUB_URL` is the gateway's public address for that link; `LANDING_URL` is the site.
+
 ## Rules for every change
 
 - No new runtime dependencies without a strong reason. Node 24 built-ins (`node:sqlite`, `fetch`,

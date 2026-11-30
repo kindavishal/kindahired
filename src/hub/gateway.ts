@@ -3,9 +3,10 @@ import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { GATEWAY_HEADER, MOBILE_HEADER } from "./gateway-secret.ts";
+import { links, stopToken, welcomeMail } from "./emails.ts";
 import { codeMail, smtpSender, type SendMail } from "./mail.ts";
 import { loadHubEnv } from "./router.ts";
-import { codePage, emailPage, notInYetPage, problemPage, type RequestStatus } from "./signin-pages.ts";
+import { codePage, emailPage, notInYetPage, problemPage, stopPage, type RequestStatus } from "./signin-pages.ts";
 import { clearedCookie, openSigninStore, safeNext, sessionCookie, sessionToken, validEmail, type SigninStore } from "./signin.ts";
 
 /** The signed-in email, passed to the router for /admin. Never taken from the client. */
@@ -213,7 +214,12 @@ export function createGateway(opts: GatewayOptions): http.Server {
     const result = store.checkCode(email, String(form.get("code") ?? ""));
     if (result.ok) {
       res.writeHead(303, { location: next, "set-cookie": sessionCookie(store.newSession(email)) });
-      return void res.end();
+      res.end();
+      // The welcome goes once, to someone with an account, the first time they get in.
+      if (pick.email(people(), email) && store.firstWelcome(email)) {
+        sendMail(welcomeMail(email, links())).catch((err) => console.error("gateway: couldn't send the welcome:", err instanceof Error ? err.message : err));
+      }
+      return;
     }
     const error = result.reason === "wrong"
       ? `That code isn't right. ${result.left} ${result.left === 1 ? "try" : "tries"} left.`
@@ -323,6 +329,25 @@ export function createGateway(opts: GatewayOptions): http.Server {
     return proxy(req, res, { host: "127.0.0.1", port: person.port, engine: true, mobile: true });
   }
 
+  /**
+   * /emails/stop: the unsubscribe link in product updates. The link carries a token made from the
+   * address, so nobody can stop someone else's. Opening it asks first (mail scanners open links);
+   * a POST stops them, which is also what one-click unsubscribe in Gmail and Apple Mail sends.
+   */
+  async function stopRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
+    const email = validEmail(url.searchParams.get("e"));
+    const token = String(url.searchParams.get("t") ?? "");
+    const real = email ? stopToken(secret, email) : "";
+    if (!email || token.length !== real.length || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(real))) {
+      return html(res, 400, problemPage("That link doesn't work", "Use the Stop these emails link from the latest update, or reply to it and we'll take you off."));
+    }
+    if (req.method === "POST") {
+      store.stopUpdates(email);
+      return html(res, 200, stopPage({ email, done: true }));
+    }
+    return html(res, 200, stopPage({ email, done: false, action: url.pathname + url.search }));
+  }
+
   return http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://gateway");
     try {
@@ -346,6 +371,8 @@ export function createGateway(opts: GatewayOptions): http.Server {
 
       // ---------- The Android app: the same email code, then a bearer token ----------
       if (url.pathname.startsWith("/mobile/") || url.pathname.startsWith("/api/mobile/")) return await mobileRoute(req, res, url);
+
+      if (url.pathname === "/emails/stop") return await stopRoute(req, res, url);
 
       // ---------- Sign in ----------
       if (url.pathname === "/signin" || url.pathname === "/signin/code" || url.pathname === "/signout") return await signinRoute(req, res, url);

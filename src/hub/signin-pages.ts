@@ -79,3 +79,12 @@ export function notInYetPage(o: { email: string; status: RequestStatus; error?: 
 export function problemPage(title: string, text: string): string {
   return shell(title, `<div class="card"><div><h1>${esc(title)}</h1><p class="lede" style="margin-top:8px">${esc(text)}</p></div><a class="btn" href="/signin">Back to sign in</a></div>`);
 }
+
+/** The unsubscribe page for product updates: asks first, then confirms. */
+export function stopPage(o: { email: string; done: boolean; action?: string }): string {
+  if (o.done) {
+    return shell("No more updates", `<div class="card"><div><h1>No more update emails</h1><p class="lede" style="margin-top:8px">${esc(o.email)} won't get product updates from kindahired again. Sign-in codes and replies to your own emails still come through.</p></div></div>`);
+  }
+  return shell("Stop update emails", `<div class="card"><div><h1>Stop update emails?</h1><p class="lede" style="margin-top:8px">${esc(o.email)} gets one email when a new version of kindahired ships. You can stop them here.</p></div>
+<form method="post" action="${esc(o.action ?? "")}"><button class="btn primary">Stop update emails</button></form></div>`);
+}
