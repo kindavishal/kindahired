@@ -45,8 +45,8 @@ export interface PersonViewInput {
   notes: Note[];
   picked: NoteKey | null;
   now: number;
-  /** Their daily challenge in one line, or "" when it isn't running. */
-  challenge?: string;
+  /** How their last days went, in one line (admin-activity.ts). */
+  activity?: string;
 }
 
 const HEALTH_WORD: Record<PersonInsight["health"], [string, string]> = {
@@ -66,7 +66,7 @@ export function personView(o: PersonViewInput): string {
   const head = `<header class="page-head person-head"><p class="crumb"><a href="/admin/people">People</a> /</p>
 <h1>${esc(p.email)}</h1>
 <p class="lede"><span class="health"><span class="dot t-${hTone}"></span>${hWord}</span> · <span class="chip stage">${stage}</span> · ${p.lastActive ? `active ${ago(Date.parse(p.lastActive), now)}` : "never active"}${o.request?.decided_at ? ` · day ${Math.floor((now - o.request.decided_at) / DAY) + 1}, joined ${new Date(o.request.decided_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}` : ""}</p>
-${o.challenge ? `<p class="lede-sm"><a href="/admin/challenge">Challenge</a>: ${esc(o.challenge)}</p>` : ""}
+${o.activity ? `<p class="lede-sm"><a href="/admin/activity">Activity</a>: ${esc(o.activity)}</p>` : ""}
 <div class="row-actions"><a class="btn primary" href="#compose">Write to them</a>${failedSteps.length ? `<form method="post" action="/admin/requests/${o.request!.id}/approve"><input type="hidden" name="next" value="${esc(base)}"><button class="btn">Retry failed setup</button></form>` : ""}${o.request ? `<a class="btn" href="${esc(o.request.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}</div></header>`;
 
   // ---- Where they are ----

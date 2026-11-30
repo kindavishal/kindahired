@@ -423,14 +423,8 @@ test("/admin automatic nudges: sent on their own in sending hours, once; paused 
   await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=resume-nudges" });
   assert.deepEqual(await router.automate(day2 + 3 * 86_400_000 + 11 * 3_600_000), ["setup-app-2 to cy: sent"]);
 
-  // Starting the challenge emails nobody and shows on its page.
-  sentMail.length = 0;
-  const started = await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=start-challenge&challengeStart=2026-12-01&challengeTarget=2" });
-  assert.match(decodeURIComponent(started.headers.get("location")!), /\?flash=The challenge starts on 2026-12-01/);
-  assert.equal(sentMail.length, 0);
-  const ch = await (await fetch(`${base}/admin/challenge`, { headers: h() })).text();
-  assert.match(ch, /Day \d+ of the challenge/);
-  assert.match(ch, /value="2"/);
-  await fetch(`${base}/admin/settings`, { method: "POST", redirect: "manual", headers: h(), body: "do=stop-challenge" });
-  assert.match(await (await fetch(`${base}/admin/challenge`, { headers: h() })).text(), /isn't running yet/);
+  // Everyone's activity has its own page; there's nothing to start or stop.
+  const act = await (await fetch(`${base}/admin/activity`, { headers: h() })).text();
+  assert.match(act, /<h1>Activity<\/h1>/);
+  assert.equal((await fetch(`${base}/admin/challenge`, { headers: h() })).status, 404);
 });

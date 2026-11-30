@@ -1,9 +1,9 @@
 import type { AccessRequest } from "./early-access.ts";
 import type { Insights, PersonInsight } from "./admin-page.ts";
-import type { ChallengeRow } from "./admin-challenge.ts";
+import type { ActivityRow } from "./admin-activity.ts";
 import type { SentMessage } from "./admin-messages.ts";
 import type { AdminSettings } from "./admin-settings.ts";
-import { STATUS_LABEL } from "./admin-challenge.ts";
+import { STATUS_LABEL } from "./admin-activity.ts";
 import { stageOf } from "./admin-person.ts";
 
 /**
@@ -33,7 +33,8 @@ export interface Answer {
 export interface SearchContext {
   ins: Insights;
   requests: AccessRequest[];
-  challenge: ChallengeRow[];
+  /** Everyone's daily activity (admin-activity.ts). */
+  challenge: ActivityRow[];
   sent: SentMessage[];
   settings: AdminSettings;
   seatsLeft: number | null;
@@ -50,16 +51,16 @@ const PAGES: { label: string; href: string; words: string }[] = [
   { label: "People", href: "/admin/people", words: "people users everyone directory all" },
   { label: "Access", href: "/admin/access", words: "access requests waitlist waiting room seats approve decline early" },
   { label: "Messages", href: "/admin/messages", words: "messages emails nudges sent log automatic" },
-  { label: "Challenge", href: "/admin/challenge", words: "challenge daily streak habit apply every day leaderboard" },
+  { label: "Activity", href: "/admin/activity", words: "activity daily streak habit apply every day leaderboard quiet slipping challenge" },
   { label: "Insights", href: "/admin/insights", words: "insights stats numbers funnel lifecycle usage features signups charts" },
   { label: "Write to everyone", href: "/admin/messages/new?segment=everyone", words: "write email everyone all announce message broadcast" },
   { label: "Numbers as JSON", href: "/admin/insights.json", words: "json export api data raw" },
 ];
 
-function personSub(p: PersonInsight, ch: ChallengeRow | undefined): string {
+function personSub(p: PersonInsight, ch: ActivityRow | undefined): string {
   const bits: string[] = [stageOf(p)];
   if (ch?.day) bits.push(`day ${ch.day}`);
-  if (ch && ch.status !== "off" && ch.status !== "setting-up") bits.push(`challenge: ${STATUS_LABEL[ch.status].toLowerCase()}${ch.of ? ` ${ch.met}/${ch.of}` : ""}`);
+  if (ch && ch.status !== "setting-up" && ch.status !== "no-data") bits.push(`${STATUS_LABEL[ch.status].toLowerCase()}${ch.of ? `, applied ${ch.met}/${ch.of} days` : ""}`);
   if (p.health === "down") bits.push("engine not answering");
   else if (p.health === "setup") bits.push("app not installed");
   else if (p.health === "offline") bits.push("offline");
@@ -78,8 +79,6 @@ export function answer(qRaw: string, c: SearchContext): Answer | null {
   const withIssue = (issue: string) => ins.people.filter((p) => ins.attention.some((a) => a.person === p.id && a.issue === issue));
   const daysSince = (iso: string | null) => (iso ? (now - Date.parse(iso)) / DAY : Infinity);
   const nDays = Number(/(\d+)\s*days?/.exec(q)?.[1] ?? NaN);
-  const running = Boolean(c.settings.challengeStart);
-  const challengeOff: Answer = { title: "The challenge isn't running", text: "Start it on the Challenge page to track who applies every day.", action: { label: "Open Challenge", href: "/admin/challenge" } };
 
   // ---- Setup ----
   if (has(q, "install", "no app", "without the app", "setup", "set up", "onboard")) {
@@ -103,26 +102,23 @@ export function answer(qRaw: string, c: SearchContext): Answer | null {
     return { title: `${plural(ps.length, "person has", "people have")} something failing`, text: `${t.jobsFailed24h} of ${t.jobsDone24h + t.jobsFailed24h} desktop jobs failed in the last day.`, people: list(ps, (p) => ins.attention.filter((a) => a.person === p.id && a.level !== "low").map((a) => a.text).join("; ") || personSub(p, chOf.get(p.id))) };
   }
 
-  // ---- The challenge ----
-  if (has(q, /(not|isnt|arent|who aint) keeping up/, "slack", "lazy", "behind", "falling", "not serious", "unserious", "kick", "remove", "revoke")) {
-    if (!running) return challengeOff;
-    const rs = c.challenge.filter((r) => r.status === "not-keeping-up");
-    return { title: `${plural(rs.length, "person isn't", "people aren't")} keeping up with the challenge`, text: `1 or none of the last 7 days at ${c.settings.challengeTarget}+ applications. Nobody loses a seat on their own; write to them first.`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.met} of the last ${r.of} days${r.day ? ` · day ${r.day}` : ""}` })), action: rs.length ? { label: "Write to them about their seat", href: "/admin/messages/new?segment=not-keeping-up" } : undefined };
+  // ---- Daily activity ----
+  if (has(q, /(not|isnt|arent|who aint) keeping up/, "gone quiet", "quiet", "slack", "lazy", "behind", "falling", "not serious", "unserious", "kick", "remove", "revoke")) {
+    const rs = c.challenge.filter((r) => r.status === "quiet");
+    return { title: `${plural(rs.length, "person has", "people have")} gone quiet`, text: `Applied on 1 or none of the last 7 days. Nobody loses a seat on their own; write to them first.`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `applied ${r.met} of the last ${r.of} days${r.day ? ` · day ${r.day}` : ""}` })), action: rs.length ? { label: "Write to them about their seat", href: "/admin/messages/new?segment=quiet" } : undefined };
   }
   if (has(q, "slipping")) {
-    if (!running) return challengeOff;
     const rs = c.challenge.filter((r) => r.status === "slipping");
     return { title: `${plural(rs.length, "person is", "people are")} slipping`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.met} of the last ${r.of} days` })) };
   }
   if (has(q, "streak", "on track", "best", "top", "serious", "leader", "most consistent", "consistent")) {
-    if (!running) return challengeOff;
     const rs = c.challenge.filter((r) => r.status === "on-track" || r.streak > 0).sort((a, b) => b.streak - a.streak || b.met - a.met).slice(0, 10);
-    return { title: rs.length ? `Most consistent: ${rs[0].email}` : "Nobody is on a streak yet", text: `${c.challenge.filter((r) => r.status === "on-track").length} on track with the challenge.`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.streak}-day streak · ${r.met} of the last ${r.of} days` })) };
+    return { title: rs.length ? `Most consistent: ${rs[0].email}` : "Nobody is on a streak yet", text: `${c.challenge.filter((r) => r.status === "on-track").length} on track: applied on 5 or more of the last 7 days.`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.streak}-day streak · ${r.met} of the last ${r.of} days` })) };
   }
   if (has(q, "today") && has(q, "appl")) {
     const rs = c.challenge.filter((r) => (r.today?.applied ?? 0) > 0).sort((a, b) => (b.today?.applied ?? 0) - (a.today?.applied ?? 0));
-    const missing = c.challenge.filter((r) => r.status !== "off" && r.status !== "setting-up" && r.status !== "no-data" && !(r.today?.applied));
-    return { title: `${plural(rs.length, "person has", "people have")} applied today`, text: running ? `${missing.length} in the challenge haven't yet.` : undefined, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.today!.applied} applied today${r.streak > 1 ? ` · ${r.streak}-day streak` : ""}` })) };
+    const missing = c.challenge.filter((r) => r.status !== "setting-up" && r.status !== "no-data" && !(r.today?.applied));
+    return { title: `${plural(rs.length, "person has", "people have")} applied today`, text: `${missing.length} with the app running haven't yet.`, people: rs.map((r) => ({ id: r.person, email: r.email, sub: `${r.today!.applied} applied today${r.streak > 1 ? ` · ${r.streak}-day streak` : ""}` })) };
   }
 
   // ---- Outcomes ----
@@ -179,7 +175,7 @@ export function answer(qRaw: string, c: SearchContext): Answer | null {
 /** Words that say nothing about what to find. */
 const STOP = new Set("who whos what whats how hows the is isnt are arent to of in on has hasnt have havent me my show list find all any with for and or a an do does did been be it its this that there which when".split(" "));
 
-export const EXAMPLES = ["who hasn't installed the app?", "who applied today", "who isn't keeping up", "longest streaks", "who's been inactive 5 days", "how many interviews", "who joined this week", "how's it going"];
+export const EXAMPLES = ["who hasn't installed the app?", "who applied today", "who's gone quiet", "longest streaks", "who's been inactive 5 days", "how many interviews", "who joined this week", "how's it going"];
 
 export function adminSearch(qRaw: string, c: SearchContext): { answer: Answer | null; hits: Hit[] } {
   const q = norm(qRaw);
@@ -202,11 +198,9 @@ export function adminSearch(qRaw: string, c: SearchContext): { answer: Answer | 
     c.settings.autoNudges
       ? { group: "Do", label: "Pause automatic nudges", sub: "nothing sends on its own until you turn them back on", post: { action: "/admin/settings", fields: { do: "pause-nudges", next: "/admin/messages" } } }
       : { group: "Do", label: "Turn automatic nudges back on", post: { action: "/admin/settings", fields: { do: "resume-nudges", next: "/admin/messages" } } },
-    c.settings.challengeStart
-      ? { group: "Do", label: "Tell everyone about the challenge", href: "/admin/messages/new?segment=everyone&note=challenge-intro" }
-      : { group: "Do", label: "Start the daily challenge", href: "/admin/challenge" },
+    { group: "Do", label: "See everyone's daily activity", href: "/admin/activity" },
     { group: "Do", label: "Write to people who haven't installed the app", href: "/admin/messages/new?segment=no-app" },
-    { group: "Do", label: "Write to people not keeping up", href: "/admin/messages/new?segment=not-keeping-up" },
+    { group: "Do", label: "Write to people who've gone quiet", href: "/admin/messages/new?segment=quiet" },
     { group: "Do", label: "Write to everyone", href: "/admin/messages/new?segment=everyone" },
   ];
   for (const h of doAll) if (words.some((w) => h.label.toLowerCase().includes(w))) hits.push(h);
