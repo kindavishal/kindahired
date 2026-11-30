@@ -661,8 +661,9 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
         const qs = o ? applicationText(o).questions : [];
         if (!o || !qs.length) reply = "Nothing left to answer";
         else {
-          const ask = await send(`Answers for <b>${html(o.company)}</b>, one per line, in this order:\n${qs.map((q, i) => `${i + 1}. ${html(q)}`).join("\n")}`, undefined, { forceReply: "One answer per line" });
+          const ask = await send(`Send your answers for <b>${html(o.company)}</b> as a normal message, one per line, in this order:\n${qs.map((q, i) => `${i + 1}. ${html(q)}`).join("\n")}`, undefined, { forceReply: "One answer per line" });
           if (ask) kvSet(`fill:${ask}`, String(o.id));
+          setFillOpen(o.id, true);
           reply = "Type your answers";
         }
       } else if (verb === "use") {

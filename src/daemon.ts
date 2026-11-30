@@ -4,7 +4,7 @@ import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
 import { handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
-import { poll, telegramReady } from "./notify/telegram.ts";
+import { clearReplyBar, poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
 import { categorizeRoles } from "./pipeline/categories.ts";
 import { reviewConversations } from "./pipeline/review.ts";
@@ -47,6 +47,8 @@ const hooks: Hooks = { addLink, kick, watchPage, scanNow, readXLink, addCompanie
 setMessageHooks(hooks);
 
 async function telegramLoop() {
+  // Older versions left a "reply to this" bar pinned in the chat; take it away once.
+  await clearReplyBar().catch((err) => log(`clearing the reply bar failed: ${err}`));
   for (;;) {
     try {
       for (const msg of await poll()) {

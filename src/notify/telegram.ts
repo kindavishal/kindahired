@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { env, localClock } from "../config.ts";
-import { kvGet, kvSet, logEvent } from "../db/index.ts";
+import { get, kvGet, kvSet, logEvent, nowIso } from "../db/index.ts";
 import { appAlertsOn, recordAlert, telegramWanted, updateAlert } from "./app-alerts.ts";
 
 /** Thin Telegram Bot API client. Long polling, so it works from a laptop with no public URL. */
@@ -99,6 +99,25 @@ export function truncateHtml(text: string, max: number): string {
 const plain = (t: string) => t.replace(TAG, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const isParseError = (err: unknown) => /can't parse entities|unsupported start tag|can't find end tag/i.test(String(err));
 
+/**
+ * Takes away a "reply to this" bar left by older versions, which sent questions as force_reply
+ * prompts. Telegram keeps that bar until a message removes it, so this sends one short message
+ * that does, once, and only to a chat that was ever sent such a prompt.
+ */
+export async function clearReplyBar(): Promise<boolean> {
+  if (!telegramReady() || kvGet("telegram.replyBarCleared")) return false;
+  const hadPrompt = get<{ n: number }>("SELECT count(*) n FROM kv WHERE key LIKE 'fill:%'")!.n > 0;
+  if (hadPrompt) {
+    await call("sendMessage", {
+      chat_id: chatId(), disable_notification: true, reply_markup: { remove_keyboard: true },
+      text: "Answers to an application's questions now go in as a normal message, one per line. No need to reply to anything.",
+    });
+    logEvent("telegram.reply_bar_cleared", null);
+  }
+  kvSet("telegram.replyBarCleared", nowIso());
+  return hadPrompt;
+}
+
 /** Sends a message (split if long) and returns the id of the last part. */
 export async function send(
   text: string,
@@ -133,9 +152,9 @@ async function sendToTelegram(
       link_preview_options: { is_disabled: true },
       disable_notification: opts.silent ?? quietHours(),
       reply_parameters: opts.replyTo && opts.replyTo > 0 && i === 0 ? { message_id: opts.replyTo, allow_sending_without_reply: true } : undefined,
-      reply_markup: last
-        ? (opts.forceReply ? { force_reply: true, input_field_placeholder: opts.forceReply.slice(0, 64) } : keyboard(buttons))
-        : undefined,
+      // Never a "reply to this" prompt (force_reply): Telegram keeps it attached to the message box
+      // every time the chat opens, until something removes it. Answers come in as plain messages.
+      reply_markup: last ? keyboard(buttons) : undefined,
     };
     // A formatting slip loses the bold and folding, never the message.
     const sent = await call<{ message_id: number }>("sendMessage", body).catch((err) => {
