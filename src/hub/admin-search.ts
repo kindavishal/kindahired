@@ -186,14 +186,16 @@ export function adminSearch(qRaw: string, c: SearchContext): { answer: Answer | 
   const words = q.split(" ").filter((w) => w.length > 1 && !STOP.has(w));
   const chOf = new Map(c.challenge.map((r) => [r.person, r]));
 
+  const roleOf = new Map(c.requests.filter((r) => r.person && r.role).map((r) => [r.person!, r.role!]));
   for (const p of c.ins.people) {
-    const hay = `${p.email} ${p.id}`.toLowerCase();
+    const hay = `${p.email} ${p.id} ${roleOf.get(p.id) ?? ""}`.toLowerCase();
     if (hay.includes(q) || (words.length && words.every((w) => hay.includes(w)))) {
       hits.push({ group: "People", label: p.email, sub: personSub(p, chOf.get(p.id)), href: `/admin/people/${encodeURIComponent(p.id)}` });
     }
   }
-  for (const r of c.requests.filter((r) => r.status !== "approved" && r.email.toLowerCase().includes(q))) {
-    hits.push({ group: "Requests", label: r.email, sub: r.status === "pending" ? "waiting for a decision" : "waiting for room", href: r.status === "pending" ? "/admin/access" : "/admin/access#room" });
+  for (const r of c.requests.filter((r) => r.status !== "approved" && `${r.email} ${r.role ?? ""}`.toLowerCase().includes(q))) {
+    const where = r.status === "pending" ? "waiting for a decision" : "waiting for room";
+    hits.push({ group: "Requests", label: r.email, sub: r.role ? `${r.role} · ${where}` : where, href: r.status === "pending" ? "/admin/access" : "/admin/access#room" });
   }
 
   const doAll: Hit[] = [

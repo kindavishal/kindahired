@@ -81,7 +81,7 @@ export function todayItems(o: { ins: Insights; requests: AccessRequest[]; seatsL
     all.push({
       key: `request:${r.id}`, level: waited >= 72 ? "high" : waited >= 24 ? "medium" : "low", weight: waited,
       title: `Decide on ${r.email}`,
-      reasons: [`Asked for early access ${ago(r.created_at, now)}`, r.verified ? "Email confirmed" : "Email not confirmed yet"],
+      reasons: [`Asked for early access ${ago(r.created_at, now)}${r.role ? ` · looking for ${r.role}` : ""}`, r.verified ? "Email confirmed" : "Email not confirmed yet"],
       actions: [
         { label: "Approve", primary: true, post: `/admin/requests/${r.id}/approve` },
         { label: "Decline", post: `/admin/requests/${r.id}/decline` },

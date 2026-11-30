@@ -5,7 +5,7 @@ import { aiAvailable, askAi } from "./admin-ask.ts";
 import { answerHtml, looksLikeQuestion } from "./admin-search.ts";
 import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
-import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
+import { addRequest, cleanRole, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { rolesService } from "./board-index.ts";
 import { peekService } from "./peek.ts";
@@ -251,7 +251,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
   // ---------- Telegram ----------
 
   const requestText = (r: AccessRequest, outcome = "") =>
-    `<b>Early access request</b>\n${esc(r.email)}${r.verified ? " (email confirmed)" : ""}\n${esc(r.linkedin)}${outcome ? `\n\n${outcome}` : ""}`;
+    `<b>Early access request</b>\n${esc(r.email)}${r.verified ? " (email confirmed)" : ""}\n${esc(r.linkedin)}${r.role ? `\nLooking for: ${esc(r.role)}` : ""}${outcome ? `\n\n${outcome}` : ""}`;
   const stepsText = (steps: Step[]) => steps.map((s) => `${s.ok ? "✓" : "✕"} ${esc(s.name)}: ${esc(s.detail)}`).join("\n");
 
   async function notify(r: AccessRequest) {
@@ -358,7 +358,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     const v = validateRequest(fields.email, fields.linkedin);
     if ("error" in v) return reply(400, { ok: false, error: v.error });
     const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
-    const added = addRequest(ctx.db, { ...v, ip });
+    const added = addRequest(ctx.db, { ...v, ip, role: cleanRole(fields.role) });
     if ("error" in added) return reply(429, { ok: false, error: "Too many requests from here. Try again in an hour." });
     if (added.created) {
       ctx.log(`early access: request from ${v.email}`);

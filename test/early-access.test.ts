@@ -150,6 +150,13 @@ test("a request is stored once and the operator gets Approve and Decline in Tele
   assert.equal(calls.filter((c) => c.method === "sendMessage").length, 1);
 });
 
+test("the role someone typed is kept with the request and shown to the operator", async () => {
+  assert.equal((await ask({ email: "role@example.com", linkedin: "linkedin.com/in/role", role: "  Developer\nAdvocate <b> " })).status, 200);
+  await settle();
+  const sent = calls.filter((c) => c.method === "sendMessage").at(-1)!;
+  assert.match(sent.body.text, /Looking for: Developer Advocate b/);
+});
+
 test("the waitlist counts only requests still waiting for a decision", () => {
   const db = new DatabaseSync(":memory:");
   initRequests(db);

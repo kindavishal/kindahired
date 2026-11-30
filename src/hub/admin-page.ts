@@ -69,6 +69,8 @@ export interface Insights {
     /** Oldest day first, UTC dates. */
     days: { date: string; requests: number; approved: number }[];
     last30d: number; prev30d: number; approvalRate: number | null; medianDecisionHours: number | null; verifiedShare: number | null;
+    /** The roles people typed on the landing page, most asked first (last 90 days). */
+    wanted: { role: string; count: number }[];
   };
   funnel: FunnelStep[];
   attention: Attention[];
@@ -245,6 +247,7 @@ export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[
       approvalRate: recentDecided.length ? recentDecided.filter((r) => r.status === "approved").length / recentDecided.length : null,
       medianDecisionHours: median(recentDecided.map((r) => (r.decided_at! - r.created_at) / HOUR)),
       verifiedShare: last30d ? o.requests.filter((r) => now - r.created_at < 30 * DAY && r.verified).length / last30d : null,
+      wanted: wantedRoles(o.requests, now),
     },
     funnel,
     attention,
@@ -252,6 +255,22 @@ export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[
     lifecycle: lifecycleInsight(people),
     usage: usageInsight(people),
   };
+}
+
+/** Roles typed on the landing page, grouped regardless of case, in the spelling used most. */
+function wantedRoles(requests: AccessRequest[], now: number): { role: string; count: number }[] {
+  const groups = new Map<string, Map<string, number>>();
+  for (const r of requests) {
+    if (!r.role || now - r.created_at > 90 * DAY) continue;
+    const key = r.role.toLowerCase();
+    const spellings = groups.get(key) ?? new Map<string, number>();
+    spellings.set(r.role, (spellings.get(r.role) ?? 0) + 1);
+    groups.set(key, spellings);
+  }
+  return [...groups.values()].map((sp) => {
+    const [role] = [...sp.entries()].sort((a, b) => b[1] - a[1])[0];
+    return { role, count: [...sp.values()].reduce((s, n) => s + n, 0) };
+  }).sort((a, b) => b.count - a.count || a.role.localeCompare(b.role)).slice(0, 10);
 }
 
 const quantile = (xs: number[], q: number) => {
@@ -552,7 +571,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
     return `<tr data-f-status="${esc(failed(r) ? "approved, steps failed" : r.status)}" data-f-email="${r.verified ? "Confirmed" : "Not confirmed"}">
-<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div><a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
+<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div>${r.role ? `<div class="muted">${esc(r.role)}</div> ` : ""}<a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
 <td data-sort="${r.status === "pending" ? r.created_at : r.decided_at ?? ""}">${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
 <td><div class="actions">${r.status === "pending"
       ? button(`/admin/requests/${r.id}/approve`, "Approve", "primary") + button(`/admin/requests/${r.id}/decline`, "Decline")
@@ -626,7 +645,7 @@ ${signupChart(su.days)}
 <div><b>${su.approvalRate === null ? "–" : `${Math.round(su.approvalRate * 100)}%`}</b><span>approved (90 days)</span></div>
 <div><b>${hours(su.medianDecisionHours)}</b><span>median time to decide</span></div>
 <div><b>${su.verifiedShare === null ? "–" : `${Math.round(su.verifiedShare * 100)}%`}</b><span>confirmed their email</span></div>
-</div></div></section>
+</div>${su.wanted.length ? `<p class="sub wanted">Looking for (90 days): ${su.wanted.map((w) => `<span class="chip">${esc(w.role)}${w.count > 1 ? ` · ${w.count}` : ""}</span>`).join(" ")}</p>` : ""}</div></section>
 <section><h2>Activation <span class="muted">how far approved people got</span></h2><div class="panel pad">${funnelBlock(ins.funnel)}${reporting < ins.people.length
     ? `<p class="sub note">${ins.people.length - reporting} of ${ins.people.length} engines sent no counts, so the lower steps may be undercounted.</p>` : ""}</div></section>
 </div>

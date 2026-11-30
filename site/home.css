@@ -378,6 +378,77 @@
 .need-never .need-ic { background: var(--surface); color: var(--ink-2); }
 @media (max-width: 900px) { .need-grid { grid-template-columns: minmax(0, 1fr); } .need-card { padding: 24px; } }
 
+/* ---------- Hero ask: one question at a time (flow.js) ---------- */
+.ask-flow { width: 100%; max-width: 620px; margin: 36px auto 0; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.ask-flow [hidden] { display: none !important; }
+.flow-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.flow-chips:empty { display: none; }
+.flow-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; transition: border-color 150ms var(--ease); }
+.flow-chip:hover { border-color: var(--line-strong); }
+.flow-chip span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--ink); }
+.flow-edit { color: var(--ink-3); font-size: 12px; }
+.flow-step { display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 14px; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-float); animation: flow-in 320ms var(--ease-out); }
+.flow-q { font-size: 18px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
+.flow-row { display: flex; gap: 8px; }
+.flow-row input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; transition: border-color 150ms var(--ease), box-shadow 150ms var(--ease); }
+.flow-row input:focus-visible { outline: none; border-color: var(--ink-3); box-shadow: var(--ring); }
+.flow-row input[aria-invalid="true"] { border-color: var(--danger); }
+.flow-row .btn { height: 48px; gap: 6px; }
+.flow-count { font-size: 12px; color: var(--ink-3); text-align: center; }
+.flow-err { margin: 0; }
+.flow-send { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-top: 4px; }
+.flow-send .btn { min-width: 260px; }
+@keyframes flow-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Without JavaScript the three questions show as one plain form. */
+html:not(.js) .flow-step { box-shadow: none; }
+
+.ask-flow > *, .gl > *, .gl-list a > * { min-width: 0; }
+.flow-out { min-width: 0; }
+.gl { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-float); animation: flow-in 360ms var(--ease-out); }
+.gl-loading .gl-h { color: var(--ink-3); }
+.gl-h { font-size: 17px; line-height: 1.35; font-weight: 600; letter-spacing: -0.01em; }
+.gl-sub-in { font-weight: 400; color: var(--ink-2); }
+.gl-sub { font-size: 14px; line-height: 21px; color: var(--ink-2); }
+.gl-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.gl-list li + li { border-top: 1px solid var(--line); }
+.gl-list a { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 14px; color: inherit; text-decoration: none; transition: background 150ms var(--ease); }
+.gl-list a:hover { background: var(--surface-2); }
+.gl-t, .gl-when { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gl-t b { font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-t small, .gl-when small { font-size: 12px; line-height: 17px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-when { flex: none; text-align: right; }
+.gl-when b { font-size: 13px; line-height: 19px; font-weight: 600; }
+.gl-hook { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--ok-soft); color: var(--ink); font-size: 14px; line-height: 21px; }
+.gl-hook svg { flex: none; margin-top: 1px; color: var(--ok); }
+
+.flow-done-card { display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-float); animation: flow-in 360ms var(--ease-out); }
+.fd-h { display: flex; align-items: center; gap: 10px; font-size: 22px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.fd-h svg { stroke: var(--ok); flex: none; }
+.fd-sub { font-size: 15px; line-height: 22px; color: var(--ink-2); }
+.fd-k { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.fd-steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.fd-steps li { counter-increment: s; position: relative; padding-left: 36px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 14px; line-height: 21px; color: var(--ink-2); }
+.fd-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.fd-steps b { color: var(--ink); font-size: 15px; font-weight: 600; }
+.fd-steps .btn { margin-top: 6px; }
+
+/* ---------- Make it your own ---------- */
+.own-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 32px; border-radius: 22px; }
+.own-copy { display: flex; flex-direction: column; gap: 14px; }
+.h3-lg { font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
+.own-side { display: flex; flex-direction: column; gap: 12px; }
+.own-side a { color: var(--ink); text-underline-offset: 3px; }
+@media (max-width: 900px) { .own-card { grid-template-columns: minmax(0, 1fr); padding: 24px; } }
+@media (max-width: 720px) {
+  .ask-flow { margin-top: 28px; }
+  .flow-row { flex-direction: column; }
+  .flow-row .btn { width: 100%; }
+  .flow-send .btn { width: 100%; min-width: 0; }
+  .gl { padding: 16px; }
+  .gl-list a { flex-direction: column; align-items: stretch; gap: 6px; }
+  .gl-when { text-align: left; flex-direction: row; gap: 8px; align-items: baseline; }
+}
+
 /* ---------- FAQ ---------- */
 .faq-c { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 64px; align-items: start; }
 .faq-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 112px; }
@@ -569,3 +640,46 @@ html:not(.js) .tp .scene:not(.is-on) { display: none; }
 }
 /* Inactive scenes keep their start positions (cards off to the side). Clip them to the panel so they never widen the page. */
 .tp-stage { overflow: hidden; border-radius: 20px; }
+
+/* ---------- Live early-access counts (filled by get.js from the hub) ---------- */
+.live-dot { position: relative; width: 8px; height: 8px; border-radius: 999px; background: #16a34a; flex: none; display: inline-block; }
+.live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: live-ping 2s var(--ease-out) infinite; }
+@keyframes live-ping { 0% { transform: scale(1); opacity: .6; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+[data-live="announce"] { display: inline-flex; align-items: center; gap: 8px; }
+[data-live] b { font-weight: 600; color: var(--ink); }
+.live-n { display: inline-block; min-width: 1ch; }
+.live-n.bump { animation: live-bump 600ms var(--ease-out); }
+@keyframes live-bump { 0% { transform: translateY(-40%); opacity: 0; } 100% { transform: none; opacity: 1; } }
+.live-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 13px; line-height: 20px; color: var(--ink-2); }
+.live-row[hidden] { display: none; }
+.live-row span { display: flex; align-items: center; gap: 8px; }
+.live-row .seats-out { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .live-dot::after, .live-n.bump { animation: none; } }
+.role-btns { opacity: 0; transition: opacity 300ms var(--ease) 600ms; }
+.tv[data-s="3"] .role-btns { opacity: 1; }
+
+/* ---------- Logo carousel ----------
+   Each logo is the brand's own artwork drawn in one colour through a mask: dark on the light
+   theme, light on the dark theme, never on a panel. Two rows drift in opposite directions. */
+.platforms { padding-top: 72px; }
+.marquee { display: flex; flex-direction: column; gap: 14px; }
+.mq-k { text-align: center; font-size: 13px; color: var(--ink-3); }
+.mq-k + .mq { margin-bottom: 18px; }
+.mq { --gap: 56px; display: flex; gap: var(--gap); overflow: hidden; padding-block: 6px;
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.mq-track { flex: none; display: flex; align-items: center; gap: var(--gap); margin: 0; padding: 0; list-style: none; min-width: max-content; animation: mq 48s linear infinite; }
+.mq-rev .mq-track { animation-direction: reverse; animation-duration: 56s; }
+.mq:hover .mq-track { animation-play-state: paused; }
+@keyframes mq { to { transform: translateX(calc(-100% - var(--gap))); } }
+.lg { display: block; height: var(--h); width: var(--w); background: var(--ink-2);
+  -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; transition: background-color 200ms var(--ease); }
+.mq li:hover .lg { background: var(--ink); }
+@media (max-width: 720px) {
+  .mq { --gap: 36px; }
+  .lg { height: calc(var(--h) * .82); width: calc(var(--w) * .82); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mq { flex-wrap: wrap; justify-content: center; mask-image: none; -webkit-mask-image: none; }
+  .mq-track { animation: none; flex-wrap: wrap; justify-content: center; min-width: 0; row-gap: 20px; }
+  .mq-track[aria-hidden] { display: none; }
+}
