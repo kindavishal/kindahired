@@ -19,7 +19,7 @@ export interface PeekRole { title: string; location: string | null; url: string;
 // Boards and sites a visitor might type by name. What kindahired does with each.
 const NAMED: [RegExp, string, string][] = [
   [/^linked ?in$/i, "LinkedIn", "kindahired reads your LinkedIn messages and saved jobs, and finds who you know at each company."],
-  [/^(x|twitter)$/i, "X", "kindahired reads your X DMs and the hiring posts from people you follow."],
+  [/^(x|twitter)$/i, "X", "kindahired reads hiring posts on X: the ones you bookmark, threads you send it and people you choose to watch."],
   [/^gmail$|^e-?mail$/i, "Gmail", "kindahired reads recruiter emails, application updates and interview invites, without being able to send anything."],
   [/^indeed$/i, "Indeed", "Paste any Indeed job link and kindahired finds the company's own board and the people behind the role."],
   [/^wellfound$|^angel ?list$/i, "Wellfound", "Paste a Wellfound job link and kindahired pulls the role, the salary range and who to reach at the startup."],
