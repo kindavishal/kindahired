@@ -212,7 +212,7 @@ test("/admin: only through the gateway, only for admins; changes only from the p
   const page = await (await fetch(`${base}/admin`, { headers: h("boss@example.com") })).text();
   assert.match(page, /Early access · 1 waiting/);
   assert.match(page, /new@example\.com/);
-  assert.match(page, /Online<span class="sub">seen just now/);
+  assert.match(page, /Online<\/span><span class="sub">seen just now/);
   assert.match(page, /Engine not answering/);
   assert.match(page, /isn&#39;t answering/);
   const insights = await (await fetch(`${base}/admin/insights.json`, { headers: h("boss@example.com") })).json() as { totals: { pending: number; people: number } };

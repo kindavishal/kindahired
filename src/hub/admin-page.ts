@@ -149,13 +149,13 @@ export function adminInsights(o: { requests: AccessRequest[]; people: PersonRow[
     attention.push({ level, who, text });
     if (person) person.issues++;
   };
-  for (const r of pending) {
+  for (const r of [...pending].sort((a, b) => a.created_at - b.created_at)) {
     const waited = (now - r.created_at) / HOUR;
     if (waited >= 24) flag(waited >= 72 ? "high" : "medium", r.email, `has waited ${hours(waited)} for an early-access decision`);
   }
   for (const r of approved) {
     const failed = parseSteps(r.steps).filter((s) => !s.ok);
-    if (failed.length) flag("high", r.email, `was approved but ${failed.map((s) => s.name).join(", ")} failed. Retry from Approved below`);
+    if (failed.length) flag("high", r.email, `was approved but ${failed.map((s) => s.name).join(", ")} failed. Retry it under Setup failed`);
   }
   if (declined.length && o.seatsLeft) {
     const n = Math.min(declined.length, o.seatsLeft);
@@ -307,6 +307,11 @@ function stepsList(json: string | null): string {
   return `<ul class="steps">${steps.map((s) => `<li class="${s.ok ? "ok" : "bad"}"><b>${esc(s.name)}</b> ${esc(s.detail)}</li>`).join("")}</ul>`;
 }
 
+/** Filter and sort controls, only for tables long enough to need them. */
+const tools = (rows: number, table: string, name: string, facets = "") =>
+  rows >= TOOLS_FROM ? ` data-table="${table}" data-name="${esc(name)}"${facets ? ` data-facets="${facets}"` : ""}` : "";
+const TOOLS_FROM = 6;
+
 const button = (action: string, label: string, cls = "") =>
   `<form method="post" action="${esc(action)}"><button class="btn ${cls}">${esc(label)}</button></form>`;
 
@@ -364,15 +369,18 @@ function personRow(p: PersonInsight, now: number): string {
   const jobs = s ? s.jobs24h.done + s.jobs24h.failed : 0;
   return `<tr data-f-health="${esc(h.label)}" data-f-telegram="${p.telegram ? "Linked" : "Not linked"}">
 <td data-label="Who" data-sort="${esc(p.email.toLowerCase())}"><div class="who">${esc(p.email)}</div><span class="muted">${esc(p.id)}</span></td>
-<td data-label="Health" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="dot t-${h.tone}"></span>${h.label}${p.health === "offline" || p.health === "online" ? `<span class="sub">${seen}${p.app?.queued ? ` · ${p.app.queued} queued` : ""}</span>` : p.app?.queued ? `<span class="sub">${p.app.queued} queued</span>` : ""}</td>
-<td data-label="Last active" data-sort="${p.lastActive ?? ""}">${p.lastActive ? ago(p.lastActive, now) : `<span class="muted">never</span>`}</td>
+<td data-label="App" data-sort="${HEALTH_ORDER.indexOf(p.health)}"><span class="health"><span class="dot t-${h.tone}"></span>${h.label}</span><span class="sub">${[
+    p.health === "offline" || p.health === "online" ? seen : "",
+    p.app?.queued ? `${p.app.queued} queued` : "",
+  ].filter(Boolean).join(" · ")}</span><span class="sub">${p.telegram ? `Telegram linked${p.telegram24h ? ` · ${p.telegram24h} in 24 h` : ""}` : `<span class="warn-text">Telegram not linked</span>`}</span></td>
+<td class="nowrap" data-label="Last active" data-sort="${p.lastActive ?? ""}">${p.lastActive ? ago(p.lastActive, now) : `<span class="muted">never</span>`}</td>
 ${s ? cell(s.roles.total, s.roles.last7d ? `+${s.roles.last7d} in 7 days` : "none in 7 days", "Roles") : none}
 ${s ? cell(s.packs.built, s.packs.failed ? `<span class="bad-text">${s.packs.failed} failed</span>` : s.packs.last7d ? `+${s.packs.last7d} in 7 days` : "", "Packs") : none}
 ${s ? cell(s.applied.total, [s.interviewing ? `${s.interviewing} interviewing` : "", s.offers ? `${s.offers} offer${s.offers === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") || (s.applied.last7d ? `+${s.applied.last7d} in 7 days` : ""), "Applied") : none}
 ${s ? cell(s.outreach.sent, replyRate, "Outreach") : none}
 ${s ? cell(s.actions.open, s.actions.overdue ? `<span class="${s.actions.overdue >= 3 ? "bad-text" : "warn-text"}">${s.actions.overdue} overdue</span>` : "", "Actions") : none}
-${s ? cell(jobs ? `${s.jobs24h.done}/${jobs}` : "–", [s.jobs24h.failed ? `<span class="bad-text">${s.jobs24h.failed} failed</span>` : "", s.jobs24h.avgSeconds !== null ? `~${s.jobs24h.avgSeconds}s each` : ""].filter(Boolean).join(" · "), "Jobs 24h", jobs) : none}
-<td data-label="Telegram" data-sort="${p.telegram ? 1 : 0}">${p.telegram ? `linked${p.telegram24h ? `<span class="sub">${p.telegram24h} in 24 h</span>` : ""}` : `<span class="warn-text">not linked</span>`}</td></tr>`;
+${s ? cell(jobs ? `<span${s.jobs24h.avgSeconds !== null ? ` title="about ${s.jobs24h.avgSeconds}s each"` : ""}>${s.jobs24h.done}/${jobs}</span>` : "–", s.jobs24h.failed ? `<span class="bad-text">${s.jobs24h.failed} failed</span>` : "", "Jobs 24h", jobs) : none}
+</tr>`;
 }
 
 /** App health order for sorting: the ones that need the operator first. */
@@ -392,10 +400,10 @@ function lifecycleSection(l: LifecycleInsight, peopleCount: number): string {
   }).join("")}</ol>
 <p class="sub note">Some roles skip a stage (an application from the tracker sheet has no pack), so a stage can be bigger than the one before it.</p>
 <p class="sub note">Ended: ${l.ends.rejected} rejected · ${l.ends.dropped} dropped by the person · ${l.ends.skipped} skipped by the automation</p>`;
-  const timings = `<table data-table="timings" data-name="steps"><thead><tr><th>Step</th><th class="num">Median</th><th class="num">Slowest quarter</th><th class="num">Roles</th></tr></thead><tbody>${l.timings.map((t) =>
+  const timings = `<table><thead><tr><th>Step</th><th class="num">Median</th><th class="num">Slowest quarter</th><th class="num">Roles</th></tr></thead><tbody>${l.timings.map((t) =>
     `<tr><td>${esc(t.label)}</td><td class="num" data-sort="${t.median ?? ""}">${hours(t.median)}</td><td class="num" data-sort="${t.p75 ?? ""}">${t.p75 === null ? "–" : `over ${hours(t.p75)}`}</td><td class="num">${t.count}</td></tr>`).join("")}</tbody></table>`;
   const outcomeTable = (head: string, rows: ({ label: string } & Outcome)[]) => rows.length
-    ? `<table data-table="outcomes" data-name="${esc(head.toLowerCase())}"><thead><tr><th>${head}</th><th class="num">Found</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead><tbody>${rows.map((r) =>
+    ? `<table><thead><tr><th>${head}</th><th class="num">Found</th><th class="num">Applied</th><th class="num">Interviews</th></tr></thead><tbody>${rows.map((r) =>
       `<tr><td>${esc(r.label)}</td><td class="num">${r.found}</td><td class="num">${r.applied}<span class="sub">${rate(r.applied, r.found)}</span></td><td class="num">${r.interviews}<span class="sub">${rate(r.interviews, r.applied)} of applied</span></td></tr>`).join("")}</tbody></table>`
     : `<p class="empty">No roles yet.</p>`;
   const o = l.outreach, c = l.changes;
@@ -411,7 +419,7 @@ ${tile("Closed while waiting", l.leaks.closedWhileWaiting, "closing date passed 
 ${tile("Outreach", `${rate(o.replied, o.sent)}`, `replied · ${o.sent} sent of ${o.drafted} drafted · ${o.accepted} notes accepted`)}
 ${tile("Changed by hand", changes ? `${pct(c.byPerson, changes)}%` : "–", `of ${changes} status changes · ${c.corrections} automatic corrections`)}
 </div></div></div>
-<div class="grid2 gap-top">
+<div class="grid2 even gap-top">
 <div class="panel">${outcomeTable("Where roles came from", l.bySource.map((r) => ({ ...r, label: SOURCE_LABEL[r.kind] ?? r.kind })))}</div>
 <div class="panel">${outcomeTable("Fit read", l.byFit.map((r) => ({ ...r, label: FIT_LABEL[r.verdict] ?? r.verdict })))}</div>
 </div></section>`;
@@ -444,10 +452,10 @@ function usageSection(u: UsageInsight, peopleCount: number, now: number): string
   };
   const areas = [...new Set(u.unused.map((f) => f.area))];
   return `<section>${head}<div class="panel">${u.features.length
-    ? `<table class="usage" data-table="usage" data-name="features" data-facets="area:Area,channel:Channel"><thead><tr><th>Feature</th><th class="num">People</th><th class="num">Uses</th><th data-nosort>Channel</th><th data-type="date">Last used</th></tr></thead><tbody>${u.features.map(row).join("")}</tbody></table>`
+    ? `<table class="usage"${tools(u.features.length, "usage", "features", "area:Area,channel:Channel")}><thead><tr><th>Feature</th><th class="num">People</th><th class="num">Uses</th><th data-nosort>Channel</th><th data-type="date">Last used</th></tr></thead><tbody>${u.features.map(row).join("")}</tbody></table>`
     : `<p class="empty">Nothing used yet.</p>`}
 <div class="legend pad-x">${CHANNELS.map((c) => `<span><i class="sw ${c.cls}"></i>${c.label[0].toUpperCase()}${c.label.slice(1)}</span>`).join("")}<span class="muted">Desktop menu clicks are counted from the next desktop release.</span></div>
-${u.unused.length ? `<div class="unused"><b>Not used by anyone in 30 days (${u.unused.length})</b>${areas.map((a) => `<p><span class="muted">${esc(a)}:</span> ${u.unused.filter((f) => f.area === a).map((f) => esc(f.label)).join(", ")}</p>`).join("")}</div>` : ""}
+${u.unused.length ? `<details class="unused"><summary>Not used by anyone in 30 days (${u.unused.length})</summary>${areas.map((a) => `<p><span class="muted">${esc(a)}:</span> ${u.unused.filter((f) => f.area === a).map((f) => esc(f.label)).join(", ")}</p>`).join("")}</details>` : ""}
 </div></section>`;
 }
 
@@ -461,6 +469,8 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const declined = o.requests.filter((r) => r.status === "declined").sort((a, b) => (a.decided_at ?? a.created_at) - (b.decided_at ?? b.created_at));
   const room = o.seatsLeft ?? null;
   const failed = (r: AccessRequest) => r.status === "approved" && /"ok":false/.test(r.steps ?? "");
+  const setupFailed = decided.filter(failed);
+  const approvedOk = decided.filter((r) => !failed(r));
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
     return `<tr data-f-status="${esc(failed(r) ? "approved, steps failed" : r.status)}" data-f-email="${r.verified ? "Confirmed" : "Not confirmed"}">
@@ -485,12 +495,12 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
 main{max-width:1200px;margin:0 auto;padding:32px 24px 48px;display:flex;flex-direction:column;gap:28px}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}.pad{padding:16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}.panel:has(>table){overflow-x:auto}.pad{padding:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}@media (max-width:560px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile{padding:12px}.tile-value{font-size:22px;line-height:28px}}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
 .tile-label{color:var(--ink-3);font-size:13px}.tile-value{font-size:26px;line-height:32px;font-weight:600}.tile-foot{color:var(--ink-3);font-size:12px;line-height:16px}
 .tile.alert{border-color:var(--bad)}.tile.alert .tile-value{color:var(--bad)}
-.grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px}@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:3fr 2fr;gap:16px;align-items:start}.grid2.even{grid-template-columns:1fr 1fr}@media (max-width:860px){.grid2,.grid2.even{grid-template-columns:1fr}}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.stats div{display:flex;flex-direction:column}.stats b{font-size:17px}.stats span{color:var(--ink-3);font-size:12px}
 @media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
 .chart{width:100%;height:120px;display:block}.bar-main{fill:var(--bar)}.bar-rest{fill:var(--bar-2)}.bar-empty{fill:var(--track)}
@@ -502,11 +512,11 @@ h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;di
 .attn{list-style:none;margin:0;padding:0}.attn li{display:flex;gap:10px;align-items:baseline;padding:10px 14px;border-top:1px solid var(--line)}.attn li:first-child{border-top:0}
 .lvl{flex:none;min-width:58px;text-align:center;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:4px}
 .lvl.high{color:var(--bad);background:var(--bad-bg)}.lvl.medium{color:var(--warn);background:var(--warn-bg)}.lvl.low{color:var(--ink-3);background:var(--track)}
-.attn .who{font-weight:500}.attn-more summary{padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;color:var(--ink-3)}
+.attn .who{font-weight:500}.nowrap{white-space:nowrap}@media (min-width:1201px){.people td:first-child{min-width:200px;max-width:260px;overflow-wrap:anywhere}}.attn-more summary{padding:10px 14px;border-top:1px solid var(--line);cursor:pointer;color:var(--ink-3)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 14px;vertical-align:top;border-top:1px solid var(--line)}
 th{font-weight:500;color:var(--ink-3);border-top:0;font-size:13px}th.num,td.num{text-align:right}.who{font-weight:500}.muted{color:var(--ink-3)}
 .note{margin:12px 0 0}.sub{display:block;color:var(--ink-3);font-size:12px;line-height:16px}td.num .sub,th.num{white-space:nowrap}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}.dot.t-ok{background:var(--ok)}.dot.t-idle{background:var(--idle)}.dot.t-warn{background:var(--warn)}.dot.t-bad{background:var(--bad)}
+.health{white-space:nowrap}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}.dot.t-ok{background:var(--ok)}.dot.t-idle{background:var(--idle)}.dot.t-warn{background:var(--warn)}.dot.t-bad{background:var(--bad)}
 .chip{display:inline-block;font-size:12px;line-height:16px;padding:0 6px;border:1px solid var(--line);border-radius:999px;color:var(--ink-3)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}form{margin:0}
 .btn{font:inherit;font-weight:500;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
@@ -516,10 +526,10 @@ th{font-weight:500;color:var(--ink-3);border-top:0;font-size:13px}th.num,td.num{
 details.decided>summary{cursor:pointer;list-style:none}details.decided>summary::-webkit-details-marker{display:none}details.decided>summary h2::before{content:"▸";color:var(--ink-3)}details.decided[open]>summary h2::before{content:"▾"}
 .stack{display:flex;flex-direction:column;gap:12px}.tiles-2{grid-template-columns:repeat(2,1fr)}.gap-top{margin-top:16px}
 .split{display:flex;height:8px;background:var(--track);border-radius:4px;overflow:hidden;min-width:120px}.split-a{background:var(--bar)}.split-b{background:var(--bar-2)}.split-c{background:var(--bar-3)}.sw.split-a{background:var(--bar)}.sw.split-b{background:var(--bar-2)}.sw.split-c{background:var(--bar-3)}.split-cell{width:32%}
-.pad-x{padding:10px 14px;margin:0;border-top:1px solid var(--line)}.unused{padding:12px 14px;border-top:1px solid var(--line)}.unused p{margin:4px 0 0}
-@media (max-width:560px){.tiles-2{grid-template-columns:1fr}.usage .split-cell,.usage th:nth-child(4){display:none}th,td{padding:10px}}
-@media (max-width:860px){.people thead{display:none}.people tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:12px 14px;border-top:1px solid var(--line)}
-.people td{border:0;padding:0;text-align:left!important}.people td:first-child,.people td:nth-child(2){grid-column:1/-1}.people td[data-label]:not(:first-child):not(:nth-child(2))::before{content:attr(data-label);display:block;color:var(--ink-3);font-size:12px}}
+.pad-x{padding:10px 14px;margin:0;border-top:1px solid var(--line)}.unused{padding:12px 14px;border-top:1px solid var(--line)}.unused p{margin:4px 0 0}.unused summary{cursor:pointer;font-weight:500}
+@media (max-width:560px){.actions{gap:6px}.actions .btn{padding:0 10px}.tt-pop{min-width:0;max-width:calc(100vw - 48px)}.tt-q{min-width:0;flex:1 1 100%}.usage td:nth-child(3),.usage th:nth-child(3){display:none}.tiles-2{grid-template-columns:1fr}.usage .split-cell,.usage th:nth-child(4){display:none}th,td{padding:10px}}
+@media (max-width:1200px){.people thead{display:none}.people tr{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px 12px;padding:12px 14px;border-top:1px solid var(--line)}
+.people td{border:0;padding:0;text-align:left!important;min-width:0}.people td:first-child,.people td:nth-child(2){grid-column:1/-1}.people td[data-label]:not(:first-child):not(:nth-child(2))::before{content:attr(data-label);display:block;color:var(--ink-3);font-size:12px}}
 ${TABLE_CSS}</style></head><body><main>
 <header><h1>Admin</h1><span class="muted">Updated ${new Date(now).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })} · <a href="/admin/insights.json">JSON</a></span></header>
 ${o.flash ? `<p class="flash" role="status">${esc(o.flash)}</p>` : ""}
@@ -559,19 +569,21 @@ ${tile("Interviews", t.interviewing, `${t.offers} offer${t.offers === 1 ? "" : "
 </section>
 
 <section><h2>Early access · ${pending.length} waiting</h2><div class="panel">${pending.length
-    ? `<table data-table="pending" data-name="requests" data-facets="email:Email"><thead><tr><th>Who</th><th data-type="date">Asked</th><th></th></tr></thead><tbody>${pending.map(reqRow).join("")}</tbody></table>`
+    ? `<table${tools(pending.length, "pending", "requests", "email:Email")}><thead><tr><th>Who</th><th data-type="date">Asked</th><th></th></tr></thead><tbody>${pending.map(reqRow).join("")}</tbody></table>`
     : `<p class="empty">No requests waiting.</p>`}</div></section>
 
-${declined.length ? `<section><h2>Waiting for room · ${declined.length} <span class="muted">declined, told we'd write when there's room${room === null ? "" : ` · ${room === 0 ? "no seats free" : `${room} ${room === 1 ? "seat" : "seats"} free`}`}</span></h2><div class="panel"><table data-table="room" data-name="people waiting for room" data-facets="email:Email"><thead><tr><th>Who</th><th data-type="date">Declined</th><th></th></tr></thead><tbody>${declined.map(reqRow).join("")}</tbody></table>${room === 0 ? `<p class="sub pad-x">No seats are free. Letting someone in still works, but the hub will be over what it can hold.</p>` : ""}</div></section>` : ""}
+${declined.length ? `<section><h2>Waiting for room · ${declined.length} <span class="muted">declined, told we'd write when there's room${room === null ? "" : ` · ${room === 0 ? "no seats free" : `${room} ${room === 1 ? "seat" : "seats"} free`}`}</span></h2><div class="panel"><table${tools(declined.length, "room", "people waiting for room", "email:Email")}><thead><tr><th>Who</th><th data-type="date">Declined</th><th></th></tr></thead><tbody>${declined.map(reqRow).join("")}</tbody></table>${room === 0 ? `<p class="sub pad-x">No seats are free. Letting someone in still works, but the hub will be over what it can hold.</p>` : ""}</div></section>` : ""}
 
 <section><h2>People · ${ins.people.length} <span class="muted">needing attention first</span></h2><div class="panel">${ins.people.length
-    ? `<table class="people" data-table="people" data-name="people" data-facets="health:App,telegram:Telegram"><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th><th>Telegram</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
+    ? `<table class="people"${tools(ins.people.length, "people", "people", "health:App,telegram:Telegram")}><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now)).join("")}</tbody></table>`
     : `<p class="empty">Nobody yet.</p>`}</div></section>
 
 ${lifecycleSection(ins.lifecycle, ins.people.length)}
 
 ${usageSection(ins.usage, ins.people.length, now)}
 
-${decided.length ? `<details class="decided"${decided.some(failed) ? " open" : ""}><summary><h2>Approved · ${decided.length}</h2></summary><div class="panel"><table data-table="decided" data-name="approved requests" data-facets="status:Status,email:Email"><thead><tr><th>Who</th><th data-type="date">Approved</th><th></th></tr></thead><tbody>${decided.map(reqRow).join("")}</tbody></table></div></details>` : ""}
+${setupFailed.length ? `<section><h2>Setup failed · ${setupFailed.length} <span class="muted">approved, but a step didn't finish</span></h2><div class="panel"><table><thead><tr><th>Who</th><th data-type="date">Approved</th><th></th></tr></thead><tbody>${setupFailed.map(reqRow).join("")}</tbody></table></div></section>` : ""}
+
+${approvedOk.length ? `<details class="decided"><summary><h2>Approved · ${approvedOk.length}</h2></summary><div class="panel"><table${tools(approvedOk.length, "decided", "approved requests", "email:Email")}><thead><tr><th>Who</th><th data-type="date">Approved</th><th></th></tr></thead><tbody>${approvedOk.map(reqRow).join("")}</tbody></table></div></details>` : ""}
 </main><script>${TABLE_JS}</script></body></html>`;
 }
