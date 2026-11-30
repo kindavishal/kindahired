@@ -12,7 +12,7 @@ import { TEMPLATES, segments, setupNudges, templateOf } from "./admin-nudges.ts"
 import { BULK_MAX, composeView, messagesView, type ComposeGroup } from "./admin-bulk.ts";
 import { challengeLine, challengeNudges, challengeRows, challengeView, type ChallengeRow } from "./admin-challenge.ts";
 import { DEFAULT_SETTINGS, type AdminSettings } from "./admin-settings.ts";
-import { adminSearch, resultsHtml, searchView, SEARCH_DIALOG, SEARCH_JS } from "./admin-search.ts";
+import { adminSearch, resultsHtml, searchView, SEARCH_DIALOG, SEARCH_JS, type Answer, type SearchContext } from "./admin-search.ts";
 import { NUDGE_RULES, type ChallengeVars } from "./admin-nudges.ts";
 
 /**
@@ -491,13 +491,17 @@ export type AdminView = "today" | "people" | "access" | "insights" | "person" | 
 export const ADMIN_VIEWS: Record<string, AdminView> = { "/admin": "today", "/admin/people": "people", "/admin/access": "access", "/admin/insights": "insights", "/admin/messages": "messages", "/admin/messages/new": "compose", "/admin/challenge": "challenge", "/admin/search": "search" };
 const TITLES: Record<AdminView, string> = { today: "Today", people: "People", access: "Access", insights: "Insights", person: "Person", messages: "Messages", compose: "Write to people", challenge: "Challenge", search: "Search" };
 
-/** The ⌘K dialog's results, as HTML to drop in. */
-export function adminSearchJson(o: Parameters<typeof adminPage>[0] & { q: string }): { html: string } {
+/** Everything search and the AI answers read. */
+export function searchContext(o: Parameters<typeof adminPage>[0]): SearchContext {
   const now = o.now ?? Date.now();
   const ins = adminInsights({ requests: o.requests, people: o.people, seatsLeft: o.seatsLeft, now });
   const settings = o.settings ?? DEFAULT_SETTINGS;
-  const challenge = challengeRows({ people: ins.people, requests: o.requests, settings, now });
-  return { html: resultsHtml(adminSearch(o.q, { ins, requests: o.requests, challenge, sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now }), o.q) };
+  return { ins, requests: o.requests, challenge: challengeRows({ people: ins.people, requests: o.requests, settings, now }), sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now };
+}
+
+/** The ⌘K dialog's results, as HTML to drop in. */
+export function adminSearchJson(o: Parameters<typeof adminPage>[0] & { q: string; aiAvailable?: boolean }): { html: string } {
+  return { html: resultsHtml(adminSearch(o.q, searchContext(o)), o.q, { available: Boolean(o.aiAvailable) }) };
 }
 
 export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; seatsLeft?: number; flash?: string; now?: number; view?: AdminView; snoozes?: Snooze[]; links?: Links;
@@ -515,6 +519,8 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   settings?: AdminSettings;
   /** The search view's question. */
   q?: string;
+  /** The search view's AI answer, when it was asked for (admin-ask.ts). */
+  ai?: { available: boolean; answer?: Answer | null; error?: string };
 }): string {
   const now = o.now ?? Date.now();
   const view = o.view ?? "today";
@@ -575,7 +581,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const views: Record<AdminView, () => string> = {
     messages: () => messagesView({ people: ins.people, due: nudges.due, states: nudges.states, segments: segs, sent: o.sent ?? [], now, auto: settings.autoNudges }),
     challenge: () => challengeView({ rows: chRows, settings, now }),
-    search: () => searchView(o.q ?? "", adminSearch(o.q ?? "", { ins, requests: o.requests, challenge: chRows, sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now })),
+    search: () => searchView(o.q ?? "", adminSearch(o.q ?? "", { ins, requests: o.requests, challenge: chRows, sent: o.sent ?? [], settings, seatsLeft: o.seatsLeft ?? null, now }), o.ai),
     compose: () => {
       const { title, groups } = composeGroups();
       return groups.length
@@ -685,6 +691,7 @@ dialog.cmd input,.search-page input{font:inherit;font-size:16px;width:100%;paddi
 .hit-group h3{font-size:12px;font-weight:500;color:var(--ink-3);margin:10px 8px 4px}.hits{list-style:none;margin:0;padding:0}
 .hit{all:unset;box-sizing:border-box;display:flex;flex-direction:column;width:100%;padding:8px;border-radius:6px;cursor:pointer}.hit:hover,.hit.on{background:var(--track)}.hit-label{font-weight:500;overflow-wrap:anywhere}.hit-sub{font-size:12px;color:var(--ink-3)}
 .answer{display:flex;flex-direction:column;gap:8px;margin-bottom:8px;border-color:var(--ink-3)}.answer-title{margin:0;font-size:17px;font-weight:600}.answer-text{margin:0;color:var(--ink-2)}.answer .btn{align-self:flex-start}.answer .btn.on{outline:2px solid var(--ink-3)}
+.ai-badge{margin:0;font-size:12px;color:var(--ink-3)}.ask-ai .hit-label{font-weight:600}
 .done-links{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}.empty-state{color:var(--ink-2)}
 header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font-size:24px;line-height:30px;margin:0}h2{font-size:17px;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}h2 .muted{font-weight:400;font-size:13px}a{color:inherit;text-underline-offset:3px}

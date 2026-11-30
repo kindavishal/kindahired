@@ -50,6 +50,8 @@ export interface RouterOptions {
   /** Who stopped our emails, and the wait between emails in a group send (admin); tests replace them. */
   stopped?: () => Set<string>;
   pause?: () => Promise<void>;
+  /** How the admin search's AI answers reach the free models; tests replace it. */
+  aiFetch?: typeof fetch;
   /** Run the automatic admin nudges every 10 minutes (on unless false; tests call `automate`). */
   automation?: boolean;
   /** Push pings to the Android app. Defaults to Firebase from FCM_SERVICE_ACCOUNT; tests replace it. */
@@ -139,7 +141,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
   const telegramJson = (method: string, body: Params) =>
     telegram(method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats, sendMail: o.sendMail, stopped: o.stopped, pause: o.pause });
+  const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats, sendMail: o.sendMail, stopped: o.stopped, pause: o.pause, aiFetch: o.aiFetch });
 
   const wake = (person: string) => {
     const set = waiters.get(person);

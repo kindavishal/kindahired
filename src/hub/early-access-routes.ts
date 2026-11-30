@@ -1,6 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import type http from "node:http";
-import { ADMIN_VIEWS, adminInsights, adminPage, adminSearchJson, type PersonRow } from "./admin-page.ts";
+import { ADMIN_VIEWS, adminInsights, adminPage, adminSearchJson, searchContext, type PersonRow } from "./admin-page.ts";
+import { aiAvailable, askAi } from "./admin-ask.ts";
+import { answerHtml, looksLikeQuestion } from "./admin-search.ts";
 import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
 import { addRequest, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
@@ -42,6 +44,7 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/challenge                  the daily challenge: who's keeping up
  *   POST /admin/settings                   pause or resume automatic nudges; start, change or stop the challenge
  *   GET  /admin/search?q=…, /search.json   find a person, page or action, or ask a question (the ⌘K dialog)
+ *   GET  /admin/ask.json?q=…               a free model's answer to what search couldn't answer (admin-ask.ts)
  * and the Approve / Decline buttons on the Telegram message each request sends the operator.
  */
 
@@ -58,6 +61,8 @@ export interface EarlyAccessContext {
   sendMail?: SendMail;
   /** Emails that stopped kindahired's emails (the gateway's list). Tests replace it. */
   stopped?: () => Set<string>;
+  /** How the admin search's AI answers reach the free models. Tests replace it. */
+  aiFetch?: typeof fetch;
   /** The wait between emails in a group send. Tests replace it. */
   pause?: () => Promise<void>;
   /** Asks an engine for its counts (see worker/stats.ts); null when it doesn't answer. Tests replace it. */
@@ -470,9 +475,22 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       return void res.end();
     }
     const json = url.pathname === "/admin/insights.json";
+    const q = (url.searchParams.get("q") ?? "").slice(0, 300);
+    const askFor = async () => {
+      const input = { requests: listRequests(ctx.db, 1000), people: await peopleRows(), seatsLeft: seats(), sent: allSent(ctx.db), settings: readSettings(ctx.db) };
+      try { return { answer: await askAi(q, searchContext(input), { fetch: ctx.aiFetch, env }) }; }
+      catch (err) { ctx.log(`admin ask: ${err instanceof Error ? err.message : err}`); return { error: err instanceof Error ? err.message : String(err) }; }
+    };
+    if (url.pathname === "/admin/ask.json" && req.method === "GET") {
+      const r = q && looksLikeQuestion(q) ? await askFor() : { answer: null };
+      const html = "error" in r && r.error ? `<p class="empty">The free models didn't answer (${esc(r.error)}). Try again in a minute.</p>`
+        : "answer" in r && r.answer ? answerHtml(r.answer) : `<p class="empty">Asking needs a question, and a free OpenRouter or Gemini key on the hub.</p>`;
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      return void res.end(JSON.stringify({ html }));
+    }
     if (url.pathname === "/admin/search.json" && req.method === "GET") {
       const requests = listRequests(ctx.db, 1000);
-      const out = adminSearchJson({ requests, people: await peopleRows(), seatsLeft: seats(), sent: allSent(ctx.db), settings: readSettings(ctx.db), q: (url.searchParams.get("q") ?? "").slice(0, 200) });
+      const out = adminSearchJson({ requests, people: await peopleRows(), seatsLeft: seats(), sent: allSent(ctx.db), settings: readSettings(ctx.db), q, aiAvailable: aiAvailable(env) });
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       return void res.end(JSON.stringify(out));
     }
@@ -486,7 +504,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     res.end(adminPage({ requests, people, seatsLeft: seats(), flash: url.searchParams.get("flash") ?? undefined, view, snoozes: listSnoozes(ctx.db), links: links(env), lastSent: lastSent(ctx.db),
-      sent: allSent(ctx.db), stopped: stopped(), settings: readSettings(ctx.db), q: (url.searchParams.get("q") ?? "").slice(0, 200),
+      sent: allSent(ctx.db), stopped: stopped(), settings: readSettings(ctx.db), q,
+      ai: view === "search" ? { available: aiAvailable(env), ...(url.searchParams.get("ai") === "1" && q ? await askFor() : {}) } : undefined,
       compose: view === "compose" ? { nudges: url.searchParams.has("nudges"), segment: url.searchParams.get("segment") ?? undefined, ids: url.searchParams.getAll("ids"), note: url.searchParams.get("note") ?? undefined } : undefined,
       person: view === "person" ? { id: pm![1], messages: messagesFor(ctx.db, pm![1]), note: noteOf(ctx.db, pm![1]), picked: (url.searchParams.get("note") as NoteKey | null) } : undefined }));
   }

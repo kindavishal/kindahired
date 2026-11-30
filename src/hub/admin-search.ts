@@ -28,6 +28,8 @@ export interface Answer {
   text?: string;
   people?: { id: string; email: string; sub: string }[];
   action?: { label: string; href: string };
+  /** Set when a free model wrote it (admin-ask.ts) rather than the hub's own rules. */
+  ai?: { model: string };
 }
 
 export interface SearchContext {
@@ -226,26 +228,37 @@ function hitHtml(h: Hit): string {
     : `<li><a class="hit" href="${esc(h.href ?? "#")}">${inner}</a></li>`;
 }
 
+/** Worth sending to a model: a few words, or a question mark. */
+export const looksLikeQuestion = (q: string) => /\?\s*$/.test(q) || norm(q).split(" ").length >= 3;
+
+export function askAiHtml(q: string, available: boolean): string {
+  return available
+    ? `<section class="hit-group"><h3>Ask AI</h3><ul class="hits"><li><a class="hit ask-ai" href="/admin/search?q=${encodeURIComponent(q)}&amp;ai=1" data-ask="${esc(q)}"><span class="hit-label">Ask: “${esc(q)}”</span><span class="hit-sub">A free model answers from the hub's numbers. Nobody's name or email is sent.</span></a></li></ul></section>`
+    : `<p class="sub">To ask anything else, add a free OpenRouter or Gemini key to the hub.</p>`;
+}
+
 export function answerHtml(a: Answer): string {
-  return `<section class="answer panel pad"><p class="answer-title">${esc(a.title)}</p>${a.text ? `<p class="answer-text">${esc(a.text)}</p>` : ""}
+  return `<section class="answer panel pad">${a.ai ? `<p class="ai-badge">AI answer · ${esc(a.ai.model)} · check before acting on it</p>` : ""}<p class="answer-title">${esc(a.title)}</p>${a.text ? `<p class="answer-text">${esc(a.text)}</p>` : ""}
 ${a.people?.length ? `<ul class="hits">${a.people.slice(0, 25).map((p) => hitHtml({ group: "People", label: p.email, sub: p.sub, href: `/admin/people/${encodeURIComponent(p.id)}` })).join("")}${a.people.length > 25 ? `<li class="muted">and ${a.people.length - 25} more</li>` : ""}</ul>` : ""}
 ${a.action ? `<a class="btn primary sm" href="${esc(a.action.href)}">${esc(a.action.label)}</a>` : ""}</section>`;
 }
 
-export function resultsHtml(r: { answer: Answer | null; hits: Hit[] }, q: string): string {
+export function resultsHtml(r: { answer: Answer | null; hits: Hit[] }, q: string, ai: { available: boolean } | null = null): string {
   const groups = ["People", "Requests", "Do", "Go to"] as const;
   const body = groups.map((g) => {
     const hs = r.hits.filter((h) => h.group === g);
     return hs.length ? `<section class="hit-group"><h3>${g}</h3><ul class="hits">${hs.map(hitHtml).join("")}</ul></section>` : "";
   }).join("");
-  if (!r.answer && !body) return `<p class="empty">Nothing for “${esc(q)}”. Try a name or email, or ask: ${EXAMPLES.slice(0, 4).map((e) => `<a href="/admin/search?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join(", ")}.</p>`;
-  return `${r.answer ? answerHtml(r.answer) : ""}${body}`;
+  const ask = !r.answer && ai && looksLikeQuestion(q) ? askAiHtml(q, ai.available) : "";
+  if (!r.answer && !body && !ask) return `<p class="empty">Nothing for “${esc(q)}”. Try a name or email, or ask: ${EXAMPLES.slice(0, 4).map((e) => `<a href="/admin/search?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join(", ")}.</p>`;
+  return `${r.answer ? answerHtml(r.answer) : ask}${body}`;
 }
 
-export function searchView(q: string, r: { answer: Answer | null; hits: Hit[] }): string {
+export function searchView(q: string, r: { answer: Answer | null; hits: Hit[] }, ai: { available: boolean; answer?: Answer | null; error?: string } = { available: false }): string {
   return `<header class="page-head"><h1>Search</h1><p class="lede">Find anyone, open any page, or ask a question about the hub.</p></header>
 <form method="get" action="/admin/search" class="search-page"><input type="search" name="q" value="${esc(q)}" placeholder="Search people or ask: who hasn't installed the app?" autofocus aria-label="Search or ask"><button class="btn primary">Search</button></form>
-${q ? resultsHtml(r, q) : `<p class="sub">Try: ${EXAMPLES.map((e) => `<a href="/admin/search?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join(" · ")}</p>`}`;
+${ai.error ? `<p class="flash">The free models didn't answer: ${esc(ai.error)}. Try again in a minute.</p>` : ""}
+${q ? (ai.answer ? answerHtml(ai.answer) + resultsHtml({ answer: null, hits: r.hits }, q, null) : resultsHtml(r, q, ai)) : `<p class="sub">Try: ${EXAMPLES.map((e) => `<a href="/admin/search?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join(" · ")}</p>`}`;
 }
 
 /** The ⌘K dialog: asks /admin/search.json as you type; works with the keyboard. */
@@ -258,6 +271,8 @@ const items=()=>[...out.querySelectorAll(".hit,.answer .btn")];
 const mark=i=>{const xs=items();xs.forEach((x,j)=>x.classList.toggle("on",j===i));if(xs[i])xs[i].scrollIntoView({block:"nearest"});return xs[i]};let at=0;
 async function run(){const q=input.value,my=++seq;const r=await fetch("/admin/search.json?q="+encodeURIComponent(q)).then(r=>r.ok?r.json():null).catch(()=>null);if(my!==seq||!r)return;out.innerHTML=r.html;at=0;mark(0)}
 input.addEventListener("input",()=>{clearTimeout(t);t=setTimeout(run,120)});
+out.addEventListener("click",async e=>{const a=e.target.closest("[data-ask]");if(!a)return;e.preventDefault();const q=a.dataset.ask,my=++seq;a.querySelector(".hit-sub").textContent="Asking a free model… this can take a few seconds.";
+const r=await fetch("/admin/ask.json?q="+encodeURIComponent(q)).then(r=>r.json()).catch(()=>({html:'<p class="empty">Couldn\u2019t reach the hub. Try again.</p>'}));if(my!==seq)return;out.innerHTML=r.html;at=0;mark(0)});
 input.addEventListener("keydown",e=>{const n=items().length;if(e.key==="ArrowDown"){e.preventDefault();at=Math.min(n-1,at+1);mark(at)}else if(e.key==="ArrowUp"){e.preventDefault();at=Math.max(0,at-1);mark(at)}else if(e.key==="Enter"){const x=mark(at);if(x){e.preventDefault();x.click()}else{e.preventDefault();location.href="/admin/search?q="+encodeURIComponent(input.value)}}})})();`;
 
 export const SEARCH_DIALOG = `<dialog class="cmd" id="cmd" aria-label="Search or ask"><form method="get" action="/admin/search"><input type="search" name="q" placeholder="Search people, pages, or ask: who applied today?" autocomplete="off" aria-label="Search or ask"></form><div class="cmd-results"></div><p class="cmd-foot">↑↓ to move · Enter to open · Esc to close</p></dialog>`;
