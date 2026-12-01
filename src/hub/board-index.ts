@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { BOARD_LABEL, parseBoard, readBoard, type Board, type BoardType, type Fetch } from "../pipeline/boards.ts";
+import { BOARD_LABEL, boardUrl, parseBoard, readBoard, type Board, type BoardType, type Fetch } from "../pipeline/boards.ts";
 
 /**
  * A shared list of open roles, read once a day from a list of companies' public job boards. The
@@ -199,6 +199,74 @@ export function findRoles(db: DatabaseSync, role: string, o: { limit?: number; n
   }
   const meta = db.prepare("SELECT count(*) AS n, max(ok_at) AS at FROM index_boards").get() as { n: number; at: number | null };
   return { role, total: hits.length, roles: picked, companies: Number(meta.n), checkedAt: meta.at ? new Date(meta.at).toISOString() : null };
+}
+
+// ---------- Discover: one person's roles, grouped by company ----------
+
+/** A company on the shared list with open roles matching someone's target roles. */
+export interface DiscoverCompany {
+  company: string;
+  board: { type: BoardType; slug: string; url: string; label: string };
+  /** How many open roles there matched. */
+  total: number;
+  /** The newest matching roles (ones with a known date first). */
+  roles: (IndexedRole & { matched: string })[];
+  /** Days since the newest matching role opened, or null when none has a date. */
+  newestDays: number | null;
+}
+
+export interface DiscoverAnswer {
+  roles: string[];
+  companies: DiscoverCompany[];
+  /** Companies on the list, and when it was last read (ISO). */
+  listed: number;
+  checkedAt: string | null;
+}
+
+/**
+ * Open roles on the shared list that match any of a person's target roles, grouped by company:
+ * companies with the most recently opened match first. Plain title matching, as findRoles.
+ */
+export function discoverFor(db: DatabaseSync, roles: string[], o: { now?: number; companies?: number; perCompany?: number } = {}): DiscoverAnswer {
+  const now = o.now ?? Date.now(), maxCompanies = o.companies ?? 30, per = o.perCompany ?? 3;
+  const wanted = [...new Set(roles.map((r) => r.trim().replace(/\s+/g, " ").slice(0, 80)).filter((r) => r.length >= 2))].slice(0, 20);
+  const meta = db.prepare("SELECT count(*) AS n, max(ok_at) AS at FROM index_boards").get() as { n: number; at: number | null };
+  const out: DiscoverAnswer = { roles: wanted, companies: [], listed: Number(meta.n), checkedAt: meta.at ? new Date(meta.at).toISOString() : null };
+  if (!wanted.length) return out;
+  const rows = db.prepare(`SELECT r.type, r.slug, r.title, r.location, r.remote, r.url, r.published_at, r.first_seen, r.on_first_read, b.company
+    FROM index_roles r JOIN index_boards b ON b.type = r.type AND b.slug = r.slug WHERE r.closed_at IS NULL`).all() as unknown as {
+      type: BoardType; slug: string; title: string; location: string | null; remote: number | null; url: string;
+      published_at: string | null; first_seen: number; on_first_read: number; company: string;
+    }[];
+  const groups = new Map<string, DiscoverCompany>();
+  for (const r of rows) {
+    const matched = wanted.find((w) => titleMatch(w, r.title) > 0);
+    if (!matched) continue;
+    const opened = r.published_at ?? (r.on_first_read ? null : new Date(r.first_seen).toISOString());
+    const days = opened ? Math.max(0, Math.floor((now - Date.parse(opened)) / 86_400_000)) : null;
+    const key = `${r.type}:${r.slug}`;
+    let g = groups.get(key);
+    if (!g) {
+      const board = { type: r.type, slug: r.slug };
+      g = { company: r.company, board: { ...board, url: boardUrl(board), label: BOARD_LABEL[r.type] }, total: 0, roles: [], newestDays: null };
+      groups.set(key, g);
+    }
+    g.total++;
+    g.roles.push({
+      company: r.company, title: r.title, location: r.location, remote: r.remote === null ? null : r.remote === 1, url: r.url,
+      board: BOARD_LABEL[r.type], openedAt: opened, daysOpen: days, matched,
+    });
+  }
+  const byNewest = (a: number | null, b: number | null) => (a ?? 1e9) - (b ?? 1e9);
+  for (const g of groups.values()) {
+    g.roles.sort((a, b) => byNewest(a.daysOpen, b.daysOpen) || a.title.localeCompare(b.title));
+    g.roles = g.roles.slice(0, per);
+    g.newestDays = g.roles[0]?.daysOpen ?? null;
+  }
+  out.companies = [...groups.values()]
+    .sort((a, b) => byNewest(a.newestDays, b.newestDays) || b.total - a.total || a.company.localeCompare(b.company))
+    .slice(0, maxCompanies);
+  return out;
 }
 
 /** Small guard for the public route: answers cached briefly, and a cap per address per minute. */

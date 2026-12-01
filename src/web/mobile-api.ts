@@ -1,4 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
+import { loadDiscover, openedLabel, type DiscoverResult } from "../pipeline/discover.ts";
 import path from "node:path";
 import type http from "node:http";
 import { loadProfile } from "../config.ts";
@@ -324,6 +325,28 @@ function sendFile(res: Res, file: string | null | undefined) {
   createReadStream(file).pipe(res);
 }
 
+// ---------- Discover ----------
+
+/**
+ * Companies on the hub's shared list hiring for my roles (for Android 0.2.0). Each company's
+ * `watch` is the act code for its Watch button (POST /act {code}); null when already watched.
+ * `state` is "ok", "local" (no hub), "no-roles" or "error", with a short `message` for the last three.
+ */
+export function discoverJson(d: DiscoverResult) {
+  if (d.state !== "ok") {
+    const message = d.state === "local" ? "Discover needs the kindahired hub." : d.state === "no-roles" ? "Add the roles you're after to your profile first." : d.message;
+    return { state: d.state, message, companies: [] };
+  }
+  return {
+    state: d.state, checkedAt: d.checkedAt, roles: d.roles,
+    companies: d.companies.map((c) => ({
+      company: c.company, board: c.board.label, boardUrl: c.board.url, total: c.total, watching: c.watching,
+      watch: c.watching ? null : `c:watch:${c.key}`,
+      roles: c.roles.map((r) => ({ title: r.title, url: r.url, location: r.location, remote: r.remote, openedAt: r.openedAt, opened: openedLabel(r.daysOpen) || null })),
+    })),
+  };
+}
+
 /**
  * More titles: what the person is going for and related titles to add. Every field is new and
  * optional for the app; Add / Not for me are the bot's codes, sent to POST /act.
@@ -363,6 +386,7 @@ export async function mobileApiRoute(req: http.IncomingMessage, res: Res, url: U
       if (id) { const r = person(id); return json(res, r ? 200 : 404, r ?? { error: "not_found" }), true; }
       if (p === "/progress") return json(res, 200, progress()), true;
       if (p === "/companies") return json(res, 200, companies()), true;
+      if (p === "/discover") return json(res, 200, discoverJson(await loadDiscover())), true;
       if (p === "/titles") return json(res, 200, titles()), true;
       if (p === "/interviews") return json(res, 200, { interviews: upcomingInterviews().map(interviewJson) }), true;
       if (p === "/search") return json(res, 200, { hits: searchAll(url.searchParams.get("q") ?? "").slice(0, 40) }), true;

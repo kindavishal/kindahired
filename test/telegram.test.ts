@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { useMemoryDb } from "../src/db/index.ts";
+import { kvGet, useMemoryDb } from "../src/db/index.ts";
 import { upsertOpportunity } from "../src/db/opportunities.ts";
 import { upsertContact } from "../src/db/contacts.ts";
-import { cardText, closingNote, matchListText, posterLine } from "../src/notify/messages.ts";
+import { cardText, closingNote, discoverMessage, discoverWeeklyTick, handleIncoming, matchListText, posterLine } from "../src/notify/messages.ts";
+import { discoverKey } from "../src/pipeline/discover.ts";
 import { chunks, truncateHtml } from "../src/notify/telegram.ts";
 import { fileMessages } from "../src/pipeline/ingest.ts";
 import { resumeHtml } from "../src/resume/render.ts";
@@ -61,6 +62,54 @@ test("closing a quiet role drafts a note for the real conversation, and says whe
 test("the resume shows my name once, as its title", () => {
   const body = resumeHtml(sample).split("<body>")[1];
   assert.equal(body.match(/Sam Rivera/g)?.length, 1);
+});
+
+// ---------- /discover ----------
+
+const discovered = (company: string, slug: string, key: number, watching: boolean, days: number | null, total = 1) => ({
+  company, key, watching, total, newestDays: days,
+  board: { type: "ashby" as const, slug, url: `https://jobs.ashbyhq.com/${slug}`, label: "Ashby" },
+  roles: [{ company, title: "Developer Advocate", location: "Remote", remote: true, url: `https://jobs.ashbyhq.com/${slug}/1`, board: "Ashby", openedAt: null, daysOpen: days, matched: "developer advocate" }],
+});
+
+test("/discover lists companies I don't watch yet, newest first, each with a Watch button", () => {
+  const d = { state: "ok" as const, roles: ["developer advocate"], listed: 85, checkedAt: null, companies: [
+    discovered("Beta & Co", "beta", 7, false, 1, 3), discovered("Acme", "acme", 8, true, 2), discovered("Gamma", "gamma", 9, false, null),
+  ] };
+  const m = discoverMessage(d);
+  assert.match(m.text, /^<b>Companies hiring for roles like yours \(2\)<\/b>/);
+  assert.match(m.text, /1\. <b>Beta &amp; Co<\/b> · 3 roles like yours\n {4}<a href="https:\/\/jobs\.ashbyhq\.com\/beta\/1">Developer Advocate<\/a>, opened yesterday/);
+  assert.match(m.text, /2\. <b>Gamma<\/b> · 1 role like yours\n {4}<a [^>]+>Developer Advocate<\/a>\n/);
+  assert.doesNotMatch(m.text, /Acme/);
+  assert.deepEqual(m.buttons, [[{ text: "Watch Beta & Co", data: "c:watch:7" }], [{ text: "Watch Gamma", data: "c:watch:9" }]]);
+  assert.ok(balanced(m.text));
+
+  const weekly = discoverMessage(d, { weekly: true, limit: 1 });
+  assert.match(weekly.text, /^<b>Companies hiring for you this week \(2\)<\/b>/);
+  assert.deepEqual(weekly.buttons.at(-1), [{ text: "Stop the weekly list", data: "c:weekly:0" }]);
+
+  assert.match(discoverMessage({ ...d, companies: [discovered("Acme", "acme", 8, true, 2)] }).text, /already watch every company/);
+  assert.match(discoverMessage({ state: "local" }).text, /no hub connected/);
+  assert.equal(discoverMessage({ state: "local" }).buttons.length, 0);
+});
+
+test("a Watch tap adds the company; /discover off stops the weekly list", async () => {
+  const key = discoverKey({ company: "Beta", board: { type: "ashby", slug: "beta", url: "https://jobs.ashbyhq.com/beta", label: "Ashby" } });
+  const added: string[] = [];
+  const hooks = {
+    addLink: async () => "", watchPage: async () => ({ text: "" }), scanNow: async () => null, kick: () => {},
+    addCompanies: async (text: string, via: string) => { added.push(`${via}: ${text}`); return { lines: ["Beta: watching its Ashby board."], ids: [1] }; },
+  };
+  const reply = await handleIncoming({ kind: "button", text: `c:watch:${key}`, chatId: "app" }, hooks);
+  assert.equal(reply, "Watching Beta");
+  assert.deepEqual(added, ["discover: Beta | https://jobs.ashbyhq.com/beta"]);
+  assert.match(await handleIncoming({ kind: "button", text: "c:watch:4242", chatId: "app" }, hooks) ?? "", /isn't in Discover/);
+
+  await handleIncoming({ kind: "text", text: "/discover off", chatId: "app" }, hooks);
+  assert.equal(kvGet("discover.weekly"), "off");
+  assert.equal(await discoverWeeklyTick(new Date("2026-11-30T05:00:00Z")), false);
+  await handleIncoming({ kind: "button", text: "c:weekly:1", chatId: "app" }, hooks);
+  assert.equal(kvGet("discover.weekly"), "on");
 });
 
 test("the match list puts roles from people first, each prefixed with who", () => {

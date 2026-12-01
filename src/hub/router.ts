@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { PersonRow } from "./admin-page.ts";
 import { addBoards, initBoardIndex, lastRefresh, refreshIndex } from "./board-index.ts";
 import { SEED_BOARDS } from "./board-seed.ts";
+import { discoverRoute } from "./discover-route.ts";
 import { initRequests } from "./early-access.ts";
 import { earlyAccess } from "./early-access-routes.ts";
 import type { SendMail } from "./mail.ts";
@@ -26,6 +27,7 @@ import { fcmSenderFromEnv, type PushSender } from "./fcm.ts";
  *   POST /relay/bot<relaySecret>/<method>   the Bot API stand-in, for engines on this machine
  *   POST /relay/bot<relaySecret>/jhLinkCode a one-time code and t.me link for linking a chat
  *   POST /relay/bot<relaySecret>/jhPush     {tokens, data}: a push ping to that person's phones
+ *   GET  /engine/discover?role=          the shared list of open roles matched to a person's roles (worker token; discover-route.ts)
  *   POST /early-access, GET /early-access/stats, /peek and /roles, /admin...  early access and the operator's page (early-access-routes.ts)
  */
 
@@ -147,6 +149,8 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
     telegram(method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
   const ea = earlyAccess({ db, dir, log, telegramJson, deps: o.deps ?? realDeps(), env: o.env, engineStatus: o.engineStatus, engineStats: o.engineStats, sendMail: o.sendMail, stopped: o.stopped, pause: o.pause, aiFetch: o.aiFetch });
+
+  const discover = discoverRoute(db, dir);
 
   const wake = (person: string) => {
     const set = waiters.get(person);
@@ -306,6 +310,7 @@ export async function startRouter(o: RouterOptions): Promise<Router> {
       const m = url.pathname.match(/^\/relay\/bot([^/]+)\/(\w+)$/);
       if (m) return await relay(req, res, url, decodeURIComponent(m[1]), m[2]);
       if (url.pathname === "/healthz") { res.writeHead(200); return res.end("ok"); }
+      if (url.pathname === "/engine/discover") return discover(req, res, url);
       if (url.pathname === "/early-access") return await ea.publicRoute(req, res);
       if (url.pathname === "/early-access/stats") return ea.statsRoute(req, res);
       if (url.pathname === "/early-access/peek") return await ea.peekRoute(req, res, url);

@@ -8,6 +8,7 @@ import { getOpportunity, updateOpportunity, type Opportunity } from "../db/oppor
 import { completeAction, dueActions, reconcileActions, remindAgain, snoozeAction, stalledRoles, type ActionRow } from "../loops/engine.ts";
 import { BOARD_LABEL, boardUrl, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type CompanyScan } from "../pipeline/companies.ts";
 import { getBrief, type HiringBrief } from "../pipeline/hiring-brief.ts";
+import { loadDiscover, openedLabel, watchDiscovered } from "../pipeline/discover.ts";
 import { checkPostings, markPostingClosed, postingLinks } from "../pipeline/liveness.ts";
 import { CATEGORIES, categoryOf as companyCategory, keepCategory, keptCategories, skippedCategories } from "../pipeline/categories.ts";
 import { isLinkedInProfile, isXProfile, linkedInSearchUrl, xSearchUrl } from "../pipeline/profiles.ts";
@@ -1055,7 +1056,7 @@ ${linkForm(c, "Find board")}<div class="dir-actions">${postButton(`/c/${c.id}/re
       : `<a href="/sources">Careers page</a>`;
     const people = knownPeopleAt(c.name);
     return `<li class="co-row" data-company data-text="${esc(c.name.toLowerCase())}">
-<div class="dir-main"><span class="dir-name">${esc(c.name)}${c.status === "paused" ? ` <span class="chip">Paused</span>` : ""}${c.added_via === "auto" ? ` <span class="chip">From your roles</span>` : ""}</span>
+<div class="dir-main"><span class="dir-name">${esc(c.name)}${c.status === "paused" ? ` <span class="chip">Paused</span>` : ""}${c.added_via === "auto" ? ` <span class="chip">From your roles</span>` : ""}${c.added_via === "discover" ? ` <span class="chip">From Discover</span>` : ""}</span>
 <span class="dir-sub">${board}${people.length ? ` · You know ${esc(people.slice(0, 2).map((p) => p.name).join(", "))}${people.length > 2 ? ` and ${people.length - 2} more` : ""}` : ""}</span></div>
 <div class="dir-col"><span class="dir-label">Roles found</span><span>${f.n ? `<a href="/list?source=${encodeURIComponent(`company:${c.name}`)}">${f.n}${f.fits ? `, ${f.fits} worth applying` : ""}</a>` : "None yet"}</span></div>
 <div class="dir-col"><span class="dir-label">Last check</span><span>${ago(c.last_scanned_at)}${last ? `<span class="dir-sub">${esc(last)}</span>` : ""}</span></div>
@@ -1070,6 +1071,7 @@ ${c.status === "paused" ? `<form method="post" action="/c/${c.id}/resume"><butto
   return page("Companies · kindahired", `
 <div class="vstack page-stack-sm">
 <h1>Target companies</h1>
+${companyTabs("watching", list.length)}
 ${note ? `<div class="callout note" role="status"><p class="prose">${esc(note)}</p></div>` : ""}
 <div class="tiles">
 <div class="tile"><span class="tile-label">Watching</span><span class="tile-value">${watching.filter((c) => c.status === "active").length}</span></div>
@@ -1090,6 +1092,51 @@ ${attention.length ? `<section id="attention" class="vstack section-stack"><div 
 <textarea id="co-names" class="field" name="names" placeholder="Stripe&#10;Factory&#10;Packt | https://apply.workable.com/packtpublishing" required${list.length ? "" : " autofocus"}></textarea>
 <button class="btn primary">Add and find their boards</button></form></section></aside>
 </div></div>`, { tab: "companies", meta: `${list.length} companies` });
+}
+
+// ---------- Discover (the hub's shared list of open roles) ----------
+
+/** Watching | Discover, above both views of the Companies page. */
+const companyTabs = (active: "watching" | "discover", watching?: number) => `<nav class="ktabs" aria-label="Companies">
+<a class="ktab" href="/companies"${active === "watching" ? ` aria-current="page"` : ""}>Watching${watching === undefined ? "" : `<span class="ktab-count">${watching}</span>`}</a>
+<a class="ktab" href="/companies?tab=discover"${active === "discover" ? ` aria-current="page"` : ""}>Discover</a></nav>`;
+
+async function discoverPage(q: URLSearchParams) {
+  const d = await loadDiscover({ force: q.get("refresh") === "1" });
+  const note = q.get("note");
+  const profileLink = hubMode() ? `<a href="/setup/profile">your profile</a>` : "your profile";
+  let body: string;
+  if (d.state === "local") {
+    body = `<div class="panel">${emptyState("Discover isn't available here", "Discover reads the shared list of open roles that the kindahired hub keeps. With no hub connected, there's nothing to show. The companies you watch still work as before.")}</div>`;
+  } else if (d.state === "no-roles") {
+    body = `<div class="panel">${emptyState("Add the roles you're after first", `Discover matches open roles to the target roles in ${profileLink}.`)}</div>`;
+  } else if (d.state === "error") {
+    body = `<div class="panel">${emptyState("Discover couldn't load", esc(d.message))}</div>`;
+  } else {
+    const rows = d.companies.map((c) => {
+      const roles = c.roles.map((r) => `<li class="disc-role"><div class="dir-main"><a class="disc-title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}${icon("external")}</a>
+<span class="dir-sub">${esc([r.location, r.remote && !/remote/i.test(r.location ?? "") ? "Remote" : "", openedLabel(r.daysOpen) || "opening date not known"].filter(Boolean).join(" · "))}</span></div>
+<div class="dir-actions">${postButton("/add", "Build pack", { hidden: { url: r.url } }).replace('class="btn default"', 'class="btn sm"')}</div></li>`).join("");
+      return `<li class="disc-co" data-company data-text="${esc(c.company.toLowerCase())}">
+<div class="disc-head"><div class="dir-main"><span class="dir-name">${esc(c.company)}${c.watching ? ` <span class="chip ok">Watching</span>` : ""}</span>
+<span class="dir-sub"><a href="${esc(c.board.url)}" target="_blank" rel="noopener">${esc(c.board.label)} board</a> · ${c.total} open role${c.total === 1 ? "" : "s"} like yours${c.newestDays !== null && c.total > 1 ? `, newest ${openedLabel(c.newestDays)}` : ""}</span></div>
+<div class="dir-actions">${c.watching ? "" : postButton("/companies/watch", "Watch", { variant: "primary", hidden: { key: String(c.key) } }).replace('class="btn primary"', 'class="btn primary sm"')}</div></div>
+<ul class="disc-roles">${roles}</ul></li>`;
+    });
+    const checked = d.checkedAt ? ` Read ${ago(d.checkedAt)}.` : "";
+    body = `<p class="small muted">Companies on the shared list of ${d.listed} job boards with open roles like ${esc(listWords(d.roles.slice(0, 4)))}${d.roles.length > 4 ? " and more" : ""}, newest first.${checked} Change the roles in ${profileLink}.</p>
+${rows.length ? `<div class="filters"><div class="search">${icon("search")}<label class="sr" for="d-q">Search companies</label><input id="d-q" type="search" placeholder="Search companies  /" data-filter="[data-company]" autocomplete="off"></div></div>
+<div class="panel"><ul class="dir">${rows.join("")}</ul><div data-filter-empty hidden>${emptyState("No company matches that search")}</div></div>`
+      : `<div class="panel">${emptyState("No open roles like yours on the shared list right now", "It's read again every day. The companies you watch are still checked every few hours.")}</div>`}`;
+  }
+  return page("Discover · kindahired", `
+<div class="vstack page-stack-sm">
+<h1>Target companies</h1>
+${companyTabs("discover", listCompanies().length)}
+${note ? `<div class="callout note" role="status"><p class="prose">${esc(note)}</p></div>` : ""}
+<section class="vstack section-stack" aria-labelledby="h-disc"><div class="section-title-row"><h2 id="h-disc">Hiring for roles like yours</h2>${d.state === "ok" ? `<span class="card-sub">${d.companies.length}</span>` : ""}</div>
+${body}</section>
+</div>`, { tab: "companies", meta: d.state === "ok" ? `${d.companies.length} companies hiring` : "Discover" });
 }
 
 // ---------- Timers ----------
@@ -1320,6 +1367,11 @@ export function startServer(port = env.port, hooks?: Hooks) {
         }
         return redirect(`/companies${note ? `?note=${encodeURIComponent(note)}` : ""}`);
       }
+      if (req.method === "POST" && url.pathname === "/companies/watch") {
+        const r = await watchDiscovered(Number((await body(req)).get("key")), hooks?.addCompanies);
+        return redirect(`/companies?tab=discover&note=${encodeURIComponent(r.text)}`);
+      }
+      if (url.pathname === "/companies" && url.searchParams.get("tab") === "discover") return htmlOut(await discoverPage(url.searchParams));
       if (url.pathname === "/companies") return htmlOut(companiesPage(url.searchParams));
       if (req.method === "POST" && url.pathname === "/timers") {
         const form = await body(req);
