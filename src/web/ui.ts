@@ -579,6 +579,12 @@ details.overflow[open]>summary{display:none}
 .due-row .due{margin-top:var(--s1);font-size:var(--t-sm)}
 details.overflow.plain>summary{padding-left:var(--s4)}
 .dir-row:hover,.co-row:hover{background:var(--bg)}
+.disc-co{padding:14px var(--s4)}
+.disc-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2) var(--s4);align-items:start}
+.disc-roles{list-style:none;margin:var(--s2) 0 0;padding:0;border-left:2px solid var(--line);display:flex;flex-direction:column}
+.disc-role{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2) var(--s4);align-items:center;padding:6px 0 6px var(--s3)}
+.disc-title{color:var(--ink);font-size:var(--t-sm);font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.disc-title .i{width:13px;height:13px;color:var(--ink-3)}
 .dir-main{min-width:0;display:flex;flex-direction:column;gap:2px}
 .dir-name{font-weight:500;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .dir-sub{display:block;font-size:var(--t-sm);color:var(--ink-3);overflow-wrap:anywhere}

@@ -3,7 +3,7 @@ import path from "node:path";
 import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
-import { handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
+import { discoverWeeklyTick, handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
 import { clearReplyBar, poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
 import { categorizeRoles } from "./pipeline/categories.ts";
@@ -80,6 +80,8 @@ every("sheet", 10 * MIN, async () => {
   return r && ("skipped" in r || r.roles.added || r.roles.updated || r.outreach.added || r.outreach.updated) ? r : null;
 }, { startAfter: 90_000 });
 every("digest", 5 * MIN, () => digestTick().then((sent) => (sent ? { digest: "sent" } : null)));
+// Monday mornings, on the hub: companies on the shared list hiring for my roles (off with /discover off).
+every("discover-weekly", 60 * MIN, () => discoverWeeklyTick().then((sent) => (sent ? { discover: "sent" } : null)), { startAfter: 10 * MIN });
 // Watched pages: each has its own interval; this just checks which are due.
 every("sources", 10 * MIN, sourcesTick, { startAfter: 60_000 });
 // Target companies' job boards: each on its own timer (3 hours unless changed).

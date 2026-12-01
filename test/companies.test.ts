@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { addBoards, discoverFor, initBoardIndex } from "../src/hub/board-index.ts";
+import { savePeople } from "../src/hub/people.ts";
+import { startRouter } from "../src/hub/router.ts";
+import { clearDiscoverCache, discoverEntry, discoverKey, loadDiscover, routerBase, watchDiscovered } from "../src/pipeline/discover.ts";
 import { all, get, run, useMemoryDb } from "../src/db/index.ts";
 import { upsertContact } from "../src/db/contacts.ts";
 import { upsertOpportunity } from "../src/db/opportunities.ts";
@@ -164,4 +172,105 @@ test("a board guessed from a name that lists none of my roles waits for me to co
   const leap = get<{ id: number; status: string; needs_check: number }>("SELECT * FROM companies WHERE name = 'Leap'")!;
   assert.deepEqual([leap.status, leap.needs_check], ["paused", 1]);
   assert.equal(dueCompanies().some((c) => c.id === leap.id), false);
+});
+
+// ---------- Discover: the hub's shared list, matched to my roles ----------
+
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-01T09:00:00Z");
+
+/** A hub list with three companies, built straight into the router's tables. */
+function seedIndex(d: DatabaseSync, at = NOW) {
+  initBoardIndex(d);
+  addBoards(d, [
+    { type: "greenhouse", slug: "acme", company: "Acme" },
+    { type: "ashby", slug: "beta", company: "Beta" },
+    { type: "lever", slug: "gamma", company: "Gamma" },
+  ], at - 30 * DAY);
+  const role = d.prepare(`INSERT INTO index_roles (type, slug, id, title, location, remote, url, published_at, first_seen, on_first_read, last_seen, closed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`);
+  const day = (n: number) => new Date(at - n * DAY).toISOString();
+  role.run("greenhouse", "acme", "1", "Senior Developer Advocate", "Remote", 1, "https://job-boards.greenhouse.io/acme/jobs/1", day(9), at, at, null);
+  role.run("greenhouse", "acme", "2", "Developer Relations Engineer", "Bengaluru", 0, "https://job-boards.greenhouse.io/acme/jobs/2", day(2), at, at, null);
+  role.run("greenhouse", "acme", "3", "Account Executive", "Remote", 1, "https://job-boards.greenhouse.io/acme/jobs/3", day(1), at, at, null);
+  role.run("ashby", "beta", "b1", "Community Manager", "London", 0, "https://jobs.ashbyhq.com/beta/b1", day(1), at, at, null);
+  role.run("ashby", "beta", "b2", "Developer Advocate", null, null, "https://jobs.ashbyhq.com/beta/b2", day(40), at, at, at); // closed
+  role.run("lever", "gamma", "g1", "Payments Engineer", "Remote", 1, "https://jobs.lever.co/gamma/g1", day(0), at, at, null);
+  d.prepare("UPDATE index_boards SET ok_at = ?").run(at);
+}
+
+test("discover groups open matches by company, newest first, and ignores closed roles and other titles", () => {
+  const d = new DatabaseSync(":memory:");
+  seedIndex(d);
+  const a = discoverFor(d, ["developer relations", "developer advocacy", "community manager", " "], { now: NOW });
+  assert.deepEqual(a.roles, ["developer relations", "developer advocacy", "community manager"]);
+  assert.equal(a.listed, 3);
+  assert.deepEqual(a.companies.map((c) => [c.company, c.total, c.newestDays]), [["Beta", 1, 1], ["Acme", 2, 2]]);
+  const acme = a.companies[1];
+  assert.deepEqual(acme.roles.map((r) => r.title), ["Developer Relations Engineer", "Senior Developer Advocate"]);
+  assert.equal(acme.board.url, "https://job-boards.greenhouse.io/acme");
+  assert.equal(acme.roles[1].matched, "developer advocacy");
+  assert.deepEqual(discoverFor(d, [], { now: NOW }).companies, []);
+});
+
+test("the engine's discover read needs its own worker token, and only from this machine", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "jh-discover-"));
+  savePeople([{ id: "sam", email: "sam@example.com", port: 1, relaySecret: "relay-sam", workerToken: "worker-sam", chatId: null }], dir);
+  const router = await startRouter({ port: 0, hubDir: dir, botToken: "T", webhookSecret: "w", telegramBase: "http://127.0.0.1:9", botUsername: "b", log: () => {}, automation: false });
+  try {
+    const d = new DatabaseSync(path.join(dir, "router.db"));
+    seedIndex(d, Date.now());
+    d.close();
+    const base = `http://127.0.0.1:${router.port}/engine/discover?role=community+manager`;
+    assert.equal((await fetch(base)).status, 401);
+    assert.equal((await fetch(base, { headers: { authorization: "Bearer relay-sam" } })).status, 401);
+    assert.equal((await fetch(base, { headers: { authorization: "Bearer worker-sam", "x-forwarded-for": "203.0.113.9" } })).status, 403);
+    const ok = await fetch(base, { headers: { authorization: "Bearer worker-sam" } });
+    assert.equal(ok.status, 200);
+    const body = await ok.json() as { companies: { company: string }[] };
+    assert.deepEqual(body.companies.map((c) => c.company), ["Beta"]);
+
+    // The engine side: finds the router from the relay address, signs with its token, marks what I watch.
+    run("INSERT INTO companies (name, board_type, board_slug) VALUES ('Acme Inc', 'greenhouse', 'acme')");
+    const env = { TELEGRAM_API_BASE: `http://127.0.0.1:${router.port}/relay`, JH_WORKER_TOKEN: "worker-sam" };
+    assert.equal(routerBase(env), `http://127.0.0.1:${router.port}`);
+    clearDiscoverCache();
+    const r = await loadDiscover({ env, roles: ["developer advocate", "community manager"], force: true });
+    assert.equal(r.state, "ok");
+    if (r.state !== "ok") return;
+    assert.deepEqual(r.companies.map((c) => [c.company, c.watching]), [["Beta", false], ["Acme", true]]);
+    assert.equal(discoverEntry(r.companies[0].key)?.url, "https://jobs.ashbyhq.com/beta");
+    // The same board keeps its key.
+    assert.equal(discoverKey(r.companies[0]), r.companies[0].key);
+    const wrong = await loadDiscover({ env: { ...env, JH_WORKER_TOKEN: "nope" }, roles: ["community manager"], force: true });
+    assert.equal(wrong.state, "error");
+  } finally {
+    await router.close();
+    clearDiscoverCache();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with no hub, Discover is empty and says why", async () => {
+  assert.deepEqual(await loadDiscover({ env: {}, roles: ["developer advocate"] }), { state: "local" });
+  assert.equal(routerBase({ TELEGRAM_API_BASE: "https://api.telegram.org" }), null);
+  assert.equal(routerBase({ JH_ROUTER_URL: "http://127.0.0.1:8090/" }), "http://127.0.0.1:8090");
+});
+
+test("Watch adds the company with its board link, through the usual add path", async () => {
+  const key = discoverKey({ company: "Beta", board: { type: "ashby", slug: "beta", url: "https://jobs.ashbyhq.com/beta", label: "Ashby" } });
+  const f = fakeFetch({ "https://api.ashbyhq.com/posting-api/job-board/beta": { jobs: [{ id: "b1", title: "Community Manager", jobUrl: "https://jobs.ashbyhq.com/beta/b1" }] } });
+  const calls: string[] = [];
+  const add = async (text: string, via: string) => {
+    calls.push(`${via}: ${text}`);
+    const [line] = parseCompanyLines(text);
+    const { company } = await addCompany(line.name, line.link, { via, fetch: f });
+    return { lines: [`${company.name}: watching its Ashby board.`], ids: [company.id] };
+  };
+  const r = await watchDiscovered(key, add);
+  assert.deepEqual(calls, ["discover: Beta | https://jobs.ashbyhq.com/beta"]);
+  assert.equal(r.ok, true);
+  const beta = get<{ board_type: string; board_slug: string; added_via: string }>("SELECT * FROM companies WHERE name = 'Beta'")!;
+  assert.deepEqual([beta.board_type, beta.board_slug, beta.added_via], ["ashby", "beta", "discover"]);
+  assert.equal((await watchDiscovered(9999, add)).ok, false);
 });
