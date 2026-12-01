@@ -64,6 +64,23 @@ test("the resume shows my name once, as its title", () => {
   assert.equal(body.match(/Sam Rivera/g)?.length, 1);
 });
 
+test("the pack's resume caption names up to three terms the evidence doesn't back, with It's true", async () => {
+  const { theirWordsButtons, theirWordsHelp, theirWordsLine } = await import("../src/notify/messages.ts");
+  const terms = ["Kubernetes", "SOC 2", "Go & Rust", "Terraform"].map((term) => ({ term, status: "missing" as const, evidence: [] }));
+  const line = theirWordsLine([{ term: "hackathons", status: "used", evidence: [3] }, ...terms])!;
+  assert.equal(line, "Left out, no evidence yet: <b>Kubernetes</b>, <b>SOC 2</b>, <b>Go &amp; Rust</b> and 1 more. True? Add it and the resume can use it.");
+  assert.equal(theirWordsLine(terms.slice(0, 1)), "Left out, no evidence yet: <b>Kubernetes</b>. True? Add it and the resume can use it.");
+  assert.equal(theirWordsLine([{ term: "hackathons", status: "used", evidence: [3] }]), null);
+  assert.equal(theirWordsLine(null), null);
+  assert.deepEqual(theirWordsButtons(7, terms), [[{ text: "It's true", data: "o:true:7" }]]);
+  assert.deepEqual(theirWordsButtons(7, null), []);
+
+  const o = upsertOpportunity("Acme", "DevRel Lead", {});
+  const help = theirWordsHelp(o);
+  assert.match(help, /Every term the posting uses is backed already/);
+  assert.match(help, new RegExp(`/resume/${o.id}/edit#their-words`));
+});
+
 // ---------- /discover ----------
 
 const discovered = (company: string, slug: string, key: number, watching: boolean, days: number | null, total = 1) => ({

@@ -221,3 +221,70 @@ test("placeholders never reach the PDF, and every person gets a profile link", a
   const notes = get<{ notes: string }>("SELECT notes FROM contacts WHERE id = $id", { id: person.contact_id })!.notes;
   assert.match(notes, /linkedin\.com\/search\/results\/people\/\?keywords=Sam%20Lee%20Epsilon/);
 });
+
+// ---------- Their words, only true ones ----------
+
+test("a new pack carries the posting's terms; an unbacked one never reaches the resume", { timeout: 60_000 }, async () => {
+  const { readFileSync } = await import("node:fs");
+  const { termsFor, termsSummary } = await import("../src/resume/terms.ts");
+  const stuffed = structuredClone(sample);
+  stuffed.skills.push({ label: "Platform", items: "Kubernetes, GitHub Actions" });
+  stuffed.terms = [
+    { term: "open-source contributors", status: "used", evidence: [1] },
+    { term: "Kubernetes", status: "used", evidence: [2] }, // claimed, but E2 says nothing of it
+    { term: "SOC 2", status: "missing", evidence: [] },
+  ];
+  fakeAi({ resume: stuffed, "resume.fix": stuffed }); // the rewrite ignores the issue too
+  const { opportunity } = addOpportunity("Delta", "Developer Relations Lead", { source: "gmail" });
+  const result = await buildPack(opportunity.id);
+  assert.ok(calls.includes(`resume.fix:${opportunity.id}`), "the unbacked term is sent back once");
+  const saved = JSON.parse(readFileSync(result.resumePath!.replace(/\.pdf$/, ".json"), "utf8"));
+  assert.doesNotMatch(JSON.stringify(saved.skills), /Kubernetes/);
+  const terms = termsFor(result.resumePath)!;
+  assert.deepEqual(terms.map((t) => [t.term, t.status]), [["open-source contributors", "used"], ["Kubernetes", "missing"], ["SOC 2", "missing"]]);
+  assert.equal(termsSummary(terms), "Uses 1 of the posting's terms; 2 you could back up");
+  assert.match(getOpportunity(opportunity.id)!.check_notes ?? "", /Left out "Kubernetes"/);
+});
+
+test("old packs without terms read as before", { timeout: 60_000 }, async () => {
+  const { termsFor } = await import("../src/resume/terms.ts");
+  const { packTerms } = await import("../src/web/mobile-api.ts");
+  const { theirWordsFact } = await import("../src/web/their-words.ts");
+  fakeAi(); // the sample resume has no terms, like every pack before this
+  const { opportunity } = addOpportunity("Epsilon", "DevRel", { source: "gmail" });
+  const result = await buildPack(opportunity.id);
+  assert.deepEqual(termsFor(result.resumePath), []);
+  assert.equal(theirWordsFact(getOpportunity(opportunity.id)!), null);
+  assert.deepEqual(packTerms(null), {});
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(result.resumePath!.replace(/\.pdf$/, ".json"), JSON.stringify(sample)); // a resume from before terms
+  assert.equal(termsFor(result.resumePath), null);
+  assert.deepEqual(packTerms(result.resumePath), {});
+});
+
+test("It's true adds the fact to the evidence bank, and a rewrite can then use the term", { timeout: 60_000 }, async () => {
+  const { existsSync: exists } = await import("node:fs");
+  const { rebuildResume } = await import("../src/pipeline/pack.ts");
+  const { termsFor } = await import("../src/resume/terms.ts");
+  const { addTermEvidence } = await import("../src/web/their-words.ts");
+  const { packTerms } = await import("../src/web/mobile-api.ts");
+  const first = { ...structuredClone(sample), terms: [{ term: "SOC 2", status: "missing", evidence: [] }] };
+  fakeAi({ resume: first });
+  const { opportunity } = addOpportunity("Zeta", "Developer Relations Lead", { source: "gmail" });
+  await buildPack(opportunity.id);
+
+  assert.equal(addTermEvidence("SOC 2", "Wrote the developer docs for our audit").ok, false, "a fact that doesn't name the term is refused");
+  assert.ok(addTermEvidence("SOC 2", "Led the developer docs for Northwind's SOC 2 audit in 2026").ok);
+  const fact = get<{ id: number; source: string }>("SELECT id, source FROM evidence WHERE claim LIKE '%SOC 2%'")!;
+  assert.equal(fact.source, "Added by you: SOC 2");
+
+  const second = structuredClone(sample);
+  second.experience[0].bullets.push({ text: "Led the developer docs for a SOC 2 audit.", evidence: [fact.id] });
+  second.terms = [{ term: "SOC 2", status: "used", evidence: [fact.id] }];
+  fakeAi({ resume: second });
+  const out = await rebuildResume(opportunity.id);
+  assert.deepEqual(out.issues, []);
+  assert.deepEqual(termsFor(out.path), [{ term: "SOC 2", status: "used", evidence: [fact.id] }]);
+  assert.ok(exists(out.path.replace(/\.pdf$/, ".base.json")), "the version before the rewrite is kept for Show changes");
+  assert.equal(packTerms(out.path).terms?.summary, "Uses 1 of the posting's terms");
+});

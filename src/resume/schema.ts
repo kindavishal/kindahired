@@ -5,7 +5,17 @@ const Cited = z.object({
   evidence: z.array(z.number().int()).describe("Evidence ids (the number after E) that support every fact in this text."),
 });
 
-export const ResumeSchema = z.object({
+/** One of the posting's own key terms, and whether my evidence backs it. */
+export const TermSchema = z.object({
+  term: z.string().describe("A key term from the posting, in its own words: a skill, tool or phrase, e.g. 'developer advocacy', 'Kubernetes'."),
+  status: z.enum(["used", "missing", "not relevant"]).describe(
+    "used: the evidence list backs it and the resume now says it. missing: the posting wants it but no evidence backs it, so the resume must not say it. not relevant: not worth matching.",
+  ),
+  evidence: z.array(z.number().int()).describe("For used terms: the evidence ids that back it. Empty otherwise."),
+});
+export type Term = z.infer<typeof TermSchema>;
+
+const ResumeDraft = z.object({
   headline: z.string().describe("Role family in bold, e.g. 'Developer Relations'."),
   specialties: z.array(z.string()).describe("Two to four short specialties shown after the headline, closest to this job first."),
   summary: Cited,
@@ -25,7 +35,16 @@ export const ResumeSchema = z.object({
   skills: z.array(z.object({ label: z.string(), items: z.string() })),
   fill_ins: z.array(z.string()).describe("Things to double-check that you left out or kept cautious. Never put [FILL IN] or any placeholder in the resume text itself."),
 });
-export type Resume = z.infer<typeof ResumeSchema>;
+
+/** What the resume step returns: the resume plus the posting's key terms, each marked. */
+export const ResumeSchema = ResumeDraft.extend({
+  terms: z.array(TermSchema).describe(
+    "The posting's 5 to 20 key terms (skills, tools, phrases), each marked used, missing or not relevant. " +
+      "Use a term in the resume only where the evidence backs it, in the posting's own words; never add a term the evidence doesn't back.",
+  ),
+});
+/** Resumes made before the posting's terms were added have no `terms`. */
+export type Resume = z.infer<typeof ResumeDraft> & { terms?: Term[] };
 
 export interface ResumeIssue { where: string; problem: string }
 

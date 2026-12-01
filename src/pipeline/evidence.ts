@@ -102,3 +102,17 @@ export function evidenceBlock(): { text: string; rows: EvidenceRow[] } {
     .join("\n");
   return { text, rows };
 }
+
+/**
+ * A fact I add myself ("It's true", from the resume editor), straight into the evidence bank.
+ * The next resume rewrite can use it like any other fact. Returns its id (the existing one if
+ * I've written the same fact before).
+ */
+export function addEvidence(claim: string, source = "Added by you"): number {
+  const text = claim.replace(/\s+/g, " ").trim();
+  if (!text) throw new Error("Write the fact first.");
+  run(`INSERT INTO evidence (claim, source) VALUES ($claim, $source) ON CONFLICT(claim) DO NOTHING`, { claim: text, source });
+  const id = all<{ id: number }>("SELECT id FROM evidence WHERE claim = $claim", { claim: text })[0].id;
+  logEvent("evidence.added", null, { id, source });
+  return id;
+}
