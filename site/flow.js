@@ -11,7 +11,6 @@
   const done = $("[data-done]", form);
   const out = $("[data-out]", form);
   const err = $("[data-err]", form);
-  const count = $("[data-count]", form);
   const submit = $("[data-submit]", form);
   const answers = {};
   let at = 0;
@@ -49,8 +48,6 @@
     at = i;
     steps.forEach((s, k) => { s.hidden = k !== i; });
     say("");
-    count.textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}` : "";
-    count.hidden = i >= steps.length;
     renderDone();
     const input = steps[i] && $("input", steps[i]);
     if (input) input.focus({ preventScroll: true });

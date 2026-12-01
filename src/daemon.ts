@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
-import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, watchPage, xTick } from "./jobs.ts";
+import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, titlesTick, watchPage, xTick } from "./jobs.ts";
 import { discoverWeeklyTick, handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
 import { clearReplyBar, poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
@@ -92,6 +92,8 @@ every("companies-auto", 6 * 60 * MIN, companiesAutoTick, { startAfter: 3 * MIN }
 every("postings", 60 * MIN, () => postingsTick({ limit: 15 }), { jitter: 10 * MIN, startAfter: 4 * MIN });
 // Company categories for roles read before they existed; new roles get one from the posting read.
 every("categories", 6 * 60 * MIN, () => categorizeRoles(), { startAfter: 6 * MIN });
+// Related titles to widen the search: checked every few hours, proposed about once a week.
+every("titles", 6 * 60 * MIN, () => titlesTick(), { startAfter: 10 * MIN });
 every("x", 4 * 60 * MIN, xTick, { jitter: 20 * MIN, startAfter: 3 * MIN });
 // Conversations with no summary yet, or newer than theirs (roles from before summaries existed),
 // re-read a few at a time: status corrected and summary written. New mail is re-read as it lands.

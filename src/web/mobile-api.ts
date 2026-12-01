@@ -9,6 +9,7 @@ import { getOpportunity, type Opportunity } from "../db/opportunities.ts";
 import { dueActions, reconcileActions, snoozeAction, type ActionRow } from "../loops/engine.ts";
 import { listCompanies } from "../pipeline/companies.ts";
 import { listSources } from "../pipeline/sources.ts";
+import { openSuggestions } from "../pipeline/titles-suggest.ts";
 import {
   alertChannel, CHANNELS, devices, dismissAlert, forgetDevice, getAlert, plainText, recentAlerts, registerDevice, setAlertChannel,
   type AppAlert, type Channel,
@@ -333,6 +334,23 @@ export function discoverJson(d: DiscoverResult) {
   };
 }
 
+/**
+ * More titles: what the person is going for and related titles to add. Every field is new and
+ * optional for the app; Add / Not for me are the bot's codes, sent to POST /act.
+ */
+export function titles() {
+  let targets: string[] = [];
+  let keywords: string[] = [];
+  try { const p = loadProfile(); targets = p.targets; keywords = p.keywords ?? []; } catch { /* no profile yet */ }
+  return {
+    targets, keywords,
+    suggestions: openSuggestions().map((s) => ({
+      id: s.id, title: s.title, reason: s.reason, createdAt: s.created_at,
+      codes: { add: `t:add:${s.id}`, dismiss: `t:no:${s.id}` },
+    })),
+  };
+}
+
 // ---------- Routes ----------
 
 /** Handles /api/mobile/*. Returns false for any other path. */
@@ -356,6 +374,7 @@ export async function mobileApiRoute(req: http.IncomingMessage, res: Res, url: U
       if (p === "/progress") return json(res, 200, progress()), true;
       if (p === "/companies") return json(res, 200, companies()), true;
       if (p === "/discover") return json(res, 200, discoverJson(await loadDiscover())), true;
+      if (p === "/titles") return json(res, 200, titles()), true;
       if (p === "/interviews") return json(res, 200, { interviews: upcomingInterviews().map(interviewJson) }), true;
       if (p === "/search") return json(res, 200, { hits: searchAll(url.searchParams.get("q") ?? "").slice(0, 40) }), true;
       if (p === "/alerts") return json(res, 200, { alerts: recentAlerts(Number(url.searchParams.get("since") ?? 0) || 0).map(alertJson) }), true;

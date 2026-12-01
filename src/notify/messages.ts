@@ -15,6 +15,7 @@ import { setStayInTouch } from "../pipeline/relationships.ts";
 import { BOARD_LABEL, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type Company, type CompanyScan } from "../pipeline/companies.ts";
 import { ackButton, clearButtons, editMessage, html, send, sendDocument, telegramReady, type Button, type Incoming } from "./telegram.ts";
 import { CLOSE_CALL } from "../pipeline/titles.ts";
+import { addTitle, dismissTitle, openSuggestions, type TitleSuggestion } from "../pipeline/titles-suggest.ts";
 import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
 import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
 import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
@@ -573,6 +574,33 @@ export async function sendDiscover(messageId?: number) {
   else await send(text, buttons, { silent: true });
 }
 
+// ---------- More titles (/titles) ----------
+
+const titleButtons = (list: TitleSuggestion[]): Button[][] => list.slice(0, 8).map((s) => [
+  { text: `Add ${s.title}`.slice(0, 40), data: `t:add:${s.id}` },
+  { text: "Not for me", data: `t:no:${s.id}` },
+]);
+const titleLine = (s: TitleSuggestion, i: number) => `${i + 1}. <b>${html(s.title)}</b>${s.reason ? `\n    ${html(s.reason)}.` : ""}`;
+
+/** The /titles message: what the person is going for, and titles they might also fit. */
+export function titlesText(list = openSuggestions()): { text: string; buttons: Button[][] } {
+  let targets: string[] = [];
+  try { const p = loadProfile(); targets = [...p.targets, ...(p.keywords ?? []).filter((k) => !p.targets.some((t) => t.toLowerCase() === k.toLowerCase()))]; } catch { /* no profile yet */ }
+  const text = [
+    `<b>What you're going for</b>\n${targets.length ? targets.map(html).join(" · ") : "No target roles yet. Add them to your profile on the dashboard."}`,
+    list.length
+      ? `<b>Titles you might also fit (${list.length})</b>\n${list.slice(0, 8).map(titleLine).join("\n")}\n\nAdd puts a title in your search, so new roles under that name reach you. Nothing is added unless you tap Add.`
+      : "No new titles to suggest right now. I look again each week, from the roles you prepare, apply to or rate a good fit.",
+  ].join("\n\n");
+  return { text, buttons: titleButtons(list) };
+}
+
+export async function sendTitles(messageId?: number) {
+  const { text, buttons } = titlesText();
+  if (messageId) await editMessage(messageId, text, buttons);
+  else await send(text, buttons, { silent: true });
+}
+
 /** Monday morning, once a week: companies hiring for me that I don't watch, with a role from the last week. */
 export async function discoverWeeklyTick(now = new Date()): Promise<boolean> {
   if (!telegramReady() || kvGet("discover.weekly") === "off") return false;
@@ -588,6 +616,28 @@ export async function discoverWeeklyTick(now = new Date()): Promise<boolean> {
   const { text, buttons } = discoverMessage(recent, { limit: 5, weekly: true });
   await send(text, buttons, { silent: true });
   return true;
+}
+
+/** The weekly note when new titles were found. Sent once per batch; the list stays under /titles. */
+export function newTitlesText(fresh: TitleSuggestion[]): string {
+  return [
+    `<b>${fresh.length === 1 ? "A title" : `${fresh.length} titles`} you might also fit</b>`,
+    "From the roles you engaged with lately. Add one and new roles under that name reach you too.",
+    fresh.map(titleLine).join("\n"),
+  ].join("\n\n");
+}
+
+export async function sendNewTitles(fresh: TitleSuggestion[]) {
+  if (!fresh.length) return;
+  await send(newTitlesText(fresh), titleButtons(fresh), { silent: true });
+  logEvent("telegram.titles", null, { count: fresh.length });
+}
+
+/** Add / Not for me on a suggestion (t:add:<id>, t:no:<id>). Refreshes the list it was tapped in. */
+async function titleButton(verb: "add" | "no", id: number, messageId?: number): Promise<string> {
+  const r = verb === "add" ? addTitle(id) : dismissTitle(id);
+  if (messageId && r.ok) await sendTitles(messageId);
+  return r.message;
 }
 
 let registeredHooks: Hooks | null = null;
@@ -731,6 +781,8 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
           reply = "Filled in";
         }
       }
+    } else if (scope === "t" && (verb === "add" || verb === "no")) {
+      reply = await titleButton(verb, id, msg.messageId);
     } else if (scope === "t") {
       const parts = msg.text.split(":");
       if (verb === "one") {
@@ -828,6 +880,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
     await sendDiscover();
     return;
   }
+  if (/^\/titles\b/.test(text)) { await sendTitles(); return; }
   const company = text.match(/^\/company(?:@\w+)?\s*([\s\S]*)$/);
   if (company) {
     if (!company[1].trim() || !hooks.addCompanies) {
