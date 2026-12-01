@@ -41,6 +41,11 @@ test("a title matches the whole role, or every distinctive word of it", () => {
   // Internships only when asked for.
   assert.equal(titleMatch("Data Analyst", "Data Analyst Intern"), 0);
   assert.equal(titleMatch("Data Analyst Intern", "Data Analyst Intern"), 2);
+  // Every word counts apart from level words, so one shared word isn't enough.
+  assert.equal(titleMatch("Senior Developer Relations Engineer", "Developer Relations Engineer"), 1);
+  assert.equal(titleMatch("Senior Developer Relations Engineer", "Public Relations Executive"), 0);
+  assert.equal(titleMatch("Senior Developer Relations Engineer", "International Employee Relations"), 0);
+  assert.equal(titleMatch("Account Executive", "Account Manager"), 0);
 });
 
 test("boards come from a link or type:slug", () => {
