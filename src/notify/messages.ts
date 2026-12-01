@@ -18,6 +18,7 @@ import { addTitle, dismissTitle, openSuggestions, type TitleSuggestion } from ".
 import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
 import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
 import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
+import { firstName, isPersonKind, kindLabel, peopleFirst, posterOf } from "../pipeline/poster.ts";
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
@@ -100,7 +101,7 @@ function warmLine(o: Opportunity): string | null {
 export function cardText(o: Opportunity): string {
   if (PAST_DECISION.has(o.status)) return standingText(o);
   const cat = categoryOf(o);
-  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}${cat && cat !== "Other" ? ` · ${cat}` : ""}`;
+  const head = `<b>${html(o.role)}</b>\n${html(companyLabel(o.company))}${cat && cat !== "Other" ? ` · ${cat}` : ""}${posterLine(o) ? `\n${posterLine(o)}` : ""}`;
   const facts = [
     o.who_can_apply && `<b>Where:</b> ${html(cutAtWord(firstSentences(o.who_can_apply, 1), 110))}`,
     o.pay && `<b>Pay:</b> ${html(cutAtWord(firstSentences(o.pay, 1), 90))}`,
@@ -151,8 +152,37 @@ export async function sendCard(opportunityId: number, opts: { silent?: boolean }
 
 /** Where a batch of matches came from, in words: "your email", "LinkedIn", a watched page's name. */
 function originOf(opps: Opportunity[]): string {
-  const names = [...new Set(opps.map((o) => o.source?.startsWith("watch:") ? o.source.slice(6) : o.source?.startsWith("company:") ? `${o.source.slice(8)}'s job board` : o.source?.startsWith("x:") ? "X" : o.source === "linkedin_saved" ? "LinkedIn" : "your email"))];
+  const names = [...new Set(opps.map((o) => o.source?.startsWith("watch:") ? o.source.slice(6) : o.source?.startsWith("company:") ? `${o.source.slice(8)}'s job board` : o.source?.startsWith("x:") ? "X" : o.source === "linkedin_saved" ? "LinkedIn" : o.source?.startsWith("person:") ? "people you know" : "your email"))];
   return names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(" and ");
+}
+
+/**
+ * Who put the role in front of me, for the card: "Jonas sent you a role" for a link a contact
+ * sent, "Posted by Mira, Head of DevRel (founder)" for a person's post. Nothing for boards.
+ */
+export function posterLine(o: Opportunity): string | null {
+  const p = posterOf(o);
+  if (!p?.name || !isPersonKind(p.kind)) return null;
+  if (p.kind === "contact") return `<b>${html(firstName(p.name))} sent you a role</b>${p.title ? ` (${html(p.title)})` : ""}`;
+  return `Posted by ${html(p.name)}${p.title ? `, ${html(p.title)}` : ""} (${kindLabel(p.kind)})`;
+}
+
+/** "Mira, founder: " before a match from a person; nothing before a board's. */
+function whoPrefix(o: Opportunity): string {
+  const p = posterOf(o);
+  if (!p?.name || !isPersonKind(p.kind)) return "";
+  return `<i>${html(firstName(p.name))}, ${p.kind === "contact" ? "sent it" : kindLabel(p.kind)}:</i> `;
+}
+
+/** The match list, roles from people first, each prefixed with who. The buttons follow the same order. */
+export function matchListText(list: Opportunity[]): { text: string; buttons: Button[][] } {
+  const opps = peopleFirst(list);
+  const shown = opps.slice(0, 8);
+  const lines = shown.map((o, i) => `${i + 1}. ${whoPrefix(o)}<b>${html(o.role)}</b> · ${html(o.company)}\n    ${VERDICT[o.fit_verdict ?? ""] ?? ""}${o.closes_on ? ` · closes ${fmtDate(o.closes_on)}` : ""}`);
+  return {
+    text: [`<b>${opps.length} new matches from ${html(originOf(opps))}</b>`, ...lines, opps.length > shown.length ? `…and ${opps.length - shown.length} more on the dashboard.` : "", "Tap one to see the summary."].filter(Boolean).join("\n"),
+    buttons: shown.map((o, i) => [{ text: `${i + 1}. ${o.role}`.slice(0, 60), data: `o:card:${o.id}` }]),
+  };
 }
 
 /** New matches from email and watched pages arrive as one list, not one message each. */
@@ -161,12 +191,8 @@ export async function sendMatchList(ids: number[]) {
   const opps = ids.map((id) => getOpportunity(id)).filter((o): o is Opportunity => !!o && o.status !== "skipped" && !PAST_DECISION.has(o.status));
   if (!opps.length) return;
   if (opps.length === 1) return sendCard(opps[0].id);
-  const shown = opps.slice(0, 8);
-  const lines = shown.map((o, i) => `${i + 1}. <b>${html(o.role)}</b> · ${html(o.company)}\n    ${VERDICT[o.fit_verdict ?? ""] ?? ""}${o.closes_on ? ` · closes ${fmtDate(o.closes_on)}` : ""}`);
-  await send(
-    [`<b>${opps.length} new matches from ${html(originOf(opps))}</b>`, ...lines, opps.length > shown.length ? `…and ${opps.length - shown.length} more on the dashboard.` : "", "Tap one to see the summary."].filter(Boolean).join("\n"),
-    shown.map((o, i) => [{ text: `${i + 1}. ${o.role}`.slice(0, 60), data: `o:card:${o.id}` }]),
-  );
+  const { text, buttons } = matchListText(opps);
+  await send(text, buttons);
   logEvent("telegram.matches", null, { count: opps.length });
 }
 

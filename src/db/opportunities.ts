@@ -42,6 +42,9 @@ export interface Opportunity {
   company_category: string | null;
   conversation_summary: string | null;
   conversation_summary_at: string | null;
+  /** Who posted or sent the role (src/pipeline/poster.ts). Null for old rows. */
+  poster_kind?: string | null;
+  poster_contact_id?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -54,7 +57,7 @@ const WRITABLE = new Set<string>([
   "form_answers", "company_brief", "jd_text", "next_step", "date_applied", "resume_path",
   "resume_url", "linkedin_job_id", "saved_on_linkedin", "pack_status", "pack_error", "pack_ready_at",
   "user_locked", "form_questions", "visa", "card_message_id", "check_notes",
-  "posting_checked_at", "posting_state", "company_category",
+  "posting_checked_at", "posting_state", "company_category", "poster_kind", "poster_contact_id",
 ]);
 
 /**

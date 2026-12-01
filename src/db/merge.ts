@@ -1,4 +1,5 @@
 import { all, db, logEvent } from "./index.ts";
+import { posterUpdate } from "../pipeline/poster.ts";
 import { getOpportunity, sameCompany, sameRole, STATUS_RANK, type Opportunity } from "./opportunities.ts";
 
 /** Pairs of roles that are the same role at the same company: [keep (older), duplicate]. */
@@ -33,6 +34,9 @@ export function mergeOpportunities(keepId: number, dupId: number) {
     d.prepare(`UPDATE opportunities SET status = ?, date_applied = coalesce(date_applied, ?), apply_url = coalesce(apply_url, ?),
       source_url = coalesce(source_url, ?), linkedin_job_id = coalesce(linkedin_job_id, ?) WHERE id = ?`)
       .run(status, dup.date_applied, dup.apply_url, dup.source_url, null, keepId);
+    // A person who posted or sent the duplicate keeps the credit (src/pipeline/poster.ts).
+    const poster = posterUpdate(keep, dup);
+    if (poster.poster_kind) d.prepare("UPDATE opportunities SET poster_kind = ?, poster_contact_id = ? WHERE id = ?").run(poster.poster_kind, poster.poster_contact_id ?? null, keepId);
     d.prepare("DELETE FROM sheet_rows WHERE entity = 'role' AND entity_id = ?").run(dupId);
     d.prepare("DELETE FROM opportunities WHERE id = ?").run(dupId);
     d.exec("COMMIT");

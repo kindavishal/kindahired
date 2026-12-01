@@ -69,6 +69,9 @@ const Screened = z.object({
       relevance: z.enum(["high", "medium", "low"]),
     })),
     collects_roles_in_replies: z.boolean().describe("True for a 'who's hiring' or 'drop your openings' post, where roles arrive as replies."),
+    poster_kind: z.enum(["founder", "hiring_manager", "recruiter", "employee", "board"]).nullable().optional()
+      .describe("Who the author is to the roles, from their bio and the post. Null when the post has no roles."),
+    poster_title: z.string().nullable().optional().describe("The author's job title from their bio, short (\"Head of DevRel\"). Null if the bio doesn't say."),
   })),
 });
 
@@ -78,7 +81,9 @@ const screenRules = () => `You read posts from X. For each post:
 - url: copy exactly from the post's links. Never invent one.
 - relevance: "high" only for my target role families in a location the playbook allows (remote roles must fit working hours in ${TIMEZONE}); "medium" only when the work is the same as a target family under another name, or the location is unclear; a different line of work (engineering, sales, support, data, admin, moderation, volunteer) is "low" even when the company is a good one; "low" otherwise.
 - A paid job only. Volunteer or unpaid "ambassador programs", campaigns that recruit community members to promote a token or project, airdrops, bounties and quests are "low", even when they say "community".
-- collects_roles_in_replies: true for threads asking people to post their openings.`;
+- collects_roles_in_replies: true for threads asking people to post their openings.
+- poster_kind, from the author's bio and the post: "founder" (founder, co-founder, CEO of a small company); "hiring_manager" (the person the role reports to, or who says "my team" / "I'm hiring"); "recruiter" (recruiter, talent, people team, or an agency); "employee" (works at the company and shares its opening); "board" (a job board, aggregator, newsletter or company brand account, or anyone posting roles at companies they don't work at). Null when the post has no roles.
+- poster_title: the author's job title as their bio states it, short. Null if it doesn't say.`;
 
 const asText = (p: Post) => [
   `<post id="${p.id}">`,
@@ -110,19 +115,21 @@ export async function processPosts(posts: Post[], origin: XOrigin, stats = empty
       const r = results.find((x) => x.post_id === p.id);
       const url = postUrl(p);
       let opportunityId: number | null = null;
-      for (const j of r?.jobs ?? []) {
-        if (j.relevance === "low") continue;
+      const filed = (r?.jobs ?? []).filter((j) => j.relevance !== "low");
+      // Whoever posted a role is often the hiring manager or founder: keep them as a contact, and
+      // as the role's poster, so roles from people rank above roles from boards.
+      const poster = filed.length && p.author
+        ? upsertContact({ name: p.author.name, x_handle: p.author.username, title: r?.poster_title?.trim() || (p.author.description?.slice(0, 160) ?? null), notes: `Posted a role on X: ${url}` })
+        : null;
+      for (const j of filed) {
         const { opportunity, isNew } = addOpportunity(j.company, j.role, {
           source: `x:${origin}`,
           source_url: j.url && postLinks(p).includes(j.url) ? j.url : url,
           jd_text: [`Posted on X by ${p.author?.name ?? ""} (@${p.author?.username ?? "?"}): ${url}`, j.location && `Location: ${j.location}`, p.text].filter(Boolean).join("\n"),
+          ...(poster ? { poster_kind: r?.poster_kind ?? "board", poster_contact_id: poster.id } : {}),
         }, j.relevance);
         opportunityId ??= opportunity.id;
         if (isNew) { stats.matches++; stats.newOpportunityIds.push(opportunity.id); }
-      }
-      // Whoever posted a role is often the hiring manager or founder: keep them as a contact.
-      if (opportunityId && p.author) {
-        upsertContact({ name: p.author.name, x_handle: p.author.username, title: p.author.description?.slice(0, 160) ?? null, notes: `Posted a role on X: ${url}` });
       }
       if (r?.collects_roles_in_replies && origin !== "thread" && (p.public_metrics?.reply_count ?? 1) > 0) {
         if (watchThread(p.conversation_id ?? p.id, url, { via: "auto", label: p.author ? `@${p.author.username}` : undefined })) stats.threadsAdded++;

@@ -73,7 +73,7 @@ const SOURCE: Record<string, string> = {
   "x:account": "X accounts",
 };
 export const sourceLabel = (s: string | null) =>
-  !s ? "Unknown" : s.startsWith("watch:") ? s.slice(6) : s.startsWith("company:") ? `${s.slice(8)} job board` : SOURCE[s] ?? s.replace(/[_:]/g, " ");
+  !s ? "Unknown" : s.startsWith("watch:") ? s.slice(6) : s.startsWith("company:") ? `${s.slice(8)} job board` : s.startsWith("person:") ? "Sent to you" : SOURCE[s] ?? s.replace(/[_:]/g, " ");
 
 export const badge = (label: string, tone = "neutral") => `<span class="badge t-${tone}">${esc(label)}</span>`;
 export const statusBadge = (s: string) => badge(STATUS[s]?.label ?? s, STATUS[s]?.tone);
@@ -704,6 +704,11 @@ tbody tr:hover{background:var(--bg)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .cell-title{font-weight:500;color:var(--ink);overflow-wrap:anywhere}
 .cell-sub{display:block;overflow-wrap:anywhere;color:var(--ink-3);font-size:var(--t-sm);margin-top:2px}
+.poster-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:20px;margin-top:6px;padding:0 var(--s2);border-radius:var(--r-sm);background:var(--accent-soft);color:var(--ink-2);font-size:var(--t-xs);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.poster-chip .i{width:12px;height:12px;flex:none}
+.role-group+.role-group{margin-top:var(--s6,28px)}
+.role-group .section-head h2{white-space:nowrap}
+@media (max-width:640px){.role-group .section-head{flex-wrap:wrap}.role-group .section-head .tail{flex-basis:100%;margin-left:0}}
 .compact td,.compact th{padding:var(--s2) 14px}
 .filters{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;justify-content:space-between;margin-bottom:var(--s4)}
 .role-tools{flex-basis:100%}.role-tools:empty{display:none}

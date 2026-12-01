@@ -320,6 +320,10 @@ const ADDED_COLUMNS = [
   // and the latest message it covers, so it's rewritten only when something new arrives.
   "ALTER TABLE opportunities ADD COLUMN conversation_summary TEXT",
   "ALTER TABLE opportunities ADD COLUMN conversation_summary_at TEXT",
+  // Who put the role in front of me (src/pipeline/poster.ts): founder | hiring_manager | recruiter |
+  // employee | contact | board, and their contact. Null for roles found before this was kept.
+  "ALTER TABLE opportunities ADD COLUMN poster_kind TEXT",
+  "ALTER TABLE opportunities ADD COLUMN poster_contact_id INTEGER REFERENCES contacts(id) ON DELETE SET NULL",
 ];
 function migrate(d: DatabaseSync) {
   for (const sql of ADDED_COLUMNS) {
