@@ -1,4 +1,4 @@
-import { addPerson } from "./admin.ts";
+import { addPerson, type PersonSeed } from "./admin.ts";
 import { startPersonEngine } from "./mac.ts";
 import { inviteMail, links } from "./emails.ts";
 import { mailFrom, smtpSender, type SendMail } from "./mail.ts";
@@ -16,7 +16,8 @@ export type StepName = "account" | "engine" | "email";
 export interface Step { name: StepName; ok: boolean; detail: string }
 
 export interface ProvisionDeps {
-  addPerson: (id: string, email: string) => void;
+  /** `seed` is what their request told us, for their first profile. */
+  addPerson: (id: string, email: string, seed?: PersonSeed) => void;
   startEngine: (id: string) => string;
   /** `afterWait` when they were declined before and are being let in now. */
   sendInvite: (email: string, o?: { afterWait?: boolean }) => Promise<string>;
@@ -24,7 +25,7 @@ export interface ProvisionDeps {
 }
 
 export const realDeps = (): ProvisionDeps => ({
-  addPerson: (id, email) => { addPerson(id, email); },
+  addPerson: (id, email, seed) => { addPerson(id, email, seed); },
   startEngine: (id) => {
     if (process.platform !== "darwin") throw new Error(`Start it with: sudo systemctl enable --now kindahired-engine@${id}`);
     return startPersonEngine(id);
@@ -35,7 +36,7 @@ export const realDeps = (): ProvisionDeps => ({
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export async function provision(req: Pick<AccessRequest, "email" | "person"> & { status?: AccessRequest["status"] }, deps: ProvisionDeps, previous: Step[] = []): Promise<{ person: string; steps: Step[] }> {
+export async function provision(req: Pick<AccessRequest, "email" | "person"> & Partial<Pick<AccessRequest, "linkedin" | "role">> & { status?: AccessRequest["status"] }, deps: ProvisionDeps, previous: Step[] = []): Promise<{ person: string; steps: Step[] }> {
   const done = (name: StepName) => previous.some((s) => s.name === name && s.ok);
   const steps: Step[] = [];
   const people = deps.people();
@@ -45,7 +46,7 @@ export async function provision(req: Pick<AccessRequest, "email" | "person"> & {
   if (existing) steps.push({ name: "account", ok: true, detail: `Account ${person}` });
   else {
     try {
-      deps.addPerson(person, req.email);
+      deps.addPerson(person, req.email, { linkedin: req.linkedin || null, role: req.role ?? null });
       steps.push({ name: "account", ok: true, detail: `Account ${person} created` });
     } catch (err) {
       steps.push({ name: "account", ok: false, detail: message(err) });

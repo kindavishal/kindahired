@@ -7,6 +7,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
 import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
+import { starterProfile } from "../src/hub/admin.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
 import { inviteMail } from "../src/hub/emails.ts";
 import { provision, type ProvisionDeps, type Step } from "../src/hub/provision.ts";
@@ -43,6 +44,25 @@ function fakeDeps(fail: Partial<Record<"engine" | "invite", boolean>> = {}) {
   };
   return { deps, calls, people };
 }
+
+test("an approved person's first profile starts from their request, not the example person", async () => {
+  const seeds: unknown[] = [];
+  const { deps } = fakeDeps();
+  deps.addPerson = (id, email, seed) => { seeds.push(seed); };
+  await provision({ email: "new@example.com", person: null, linkedin: "https://www.linkedin.com/in/new", role: "Developer Advocate" }, deps);
+  assert.deepEqual(seeds, [{ linkedin: "https://www.linkedin.com/in/new", role: "Developer Advocate" }]);
+
+  const p = JSON.parse(starterProfile("new@example.com", { linkedin: "https://www.linkedin.com/in/new", role: "Developer Advocate" }));
+  assert.deepEqual(p.targets, ["Developer Advocate"]);
+  assert.equal(p.email, "new@example.com");
+  assert.deepEqual(p.links, [{ label: "LinkedIn", url: "https://www.linkedin.com/in/new" }]);
+  assert.equal(p.name, "", "their name is theirs to add in setup");
+  assert.doesNotMatch(JSON.stringify(p), /Sam Rivera|Product marketing/);
+  // No role typed: no targets rather than someone else's.
+  assert.deepEqual(JSON.parse(starterProfile("x@example.com", { linkedin: null, role: null })).targets, []);
+  // The add-person command, with no request behind it, still starts from the example.
+  assert.match(starterProfile("x@example.com"), /Sam Rivera/);
+});
 
 test("approving: every step, and a retry only redoes what failed", async () => {
   const first = fakeDeps({ invite: true });

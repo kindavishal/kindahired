@@ -12,7 +12,27 @@ export function renderEnv(vars: Record<string, string>): string {
   return fs.readFileSync(templatePath, "utf8").replace(/\{\{(\w+)\}\}/g, (_, k: string) => vars[k] ?? "");
 }
 
-export function addPerson(id: string, email: string): string[] {
+/** What an early-access request already tells us, for their first profile. */
+export interface PersonSeed { linkedin?: string | null; role?: string | null }
+
+/**
+ * Their first profile. From an approved request it starts from what they told us (their email,
+ * LinkedIn and the role they're after), so their engine never screens for the example person's
+ * roles. Without a request (the add-person command) it's the example, for the operator to fill in.
+ */
+export function starterProfile(email: string, seed?: PersonSeed): string {
+  const example = fs.readFileSync(path.join(repoRoot, "context", "profile.example.json"), "utf8");
+  if (!seed) return example;
+  const profile = {
+    name: "", headline: seed.role ?? "", location: "", email, phone: "", portfolio: "",
+    links: seed.linkedin ? [{ label: "LinkedIn", url: seed.linkedin }] : [],
+    targets: seed.role ? [seed.role] : [],
+    keywords: [],
+  };
+  return `${JSON.stringify(profile, null, 2)}\n`;
+}
+
+export function addPerson(id: string, email: string, seed?: PersonSeed): string[] {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error("id must be lowercase letters, digits and dashes");
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw new Error("that does not look like an email");
   const dir = hubDir();
@@ -32,10 +52,10 @@ export function addPerson(id: string, email: string): string[] {
   // Their own profile and playbook, started from the examples (the engine reads these in hub mode).
   const contextDir = path.join(dataDir, "context");
   fs.mkdirSync(contextDir, { recursive: true, mode: 0o700 });
-  for (const [from, to] of [["profile.example.json", "profile.json"], ["playbook.example.md", "playbook.md"]]) {
-    const target = path.join(contextDir, to);
-    if (!fs.existsSync(target)) fs.copyFileSync(path.join(repoRoot, "context", from), target);
-  }
+  const profileFile = path.join(contextDir, "profile.json");
+  if (!fs.existsSync(profileFile)) fs.writeFileSync(profileFile, starterProfile(email, seed), { mode: 0o600 });
+  const playbookFile = path.join(contextDir, "playbook.md");
+  if (!fs.existsSync(playbookFile)) fs.copyFileSync(path.join(repoRoot, "context", "playbook.example.md"), playbookFile);
   savePeople([...people, person], dir);
   return [
     `Added ${id} (${email}) on port ${person.port}.`,
