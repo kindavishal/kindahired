@@ -17,27 +17,32 @@ const mail = (over: Partial<MailMessage>): MailMessage => ({
   id: "m1", threadId: "t1", from: "", fromEmail: "", to: "", subject: "", date: "2026-11-26T10:00:00.000Z", fromMe: false, labels: [], body: "", ...over,
 });
 
+// A fixed clock: the task is stamped before the email (mail() is dated 10:00) and checked after it,
+// so these tests don't depend on today's date.
+const READY_AT = "2026-11-26T09:00:00.000Z";
+const NOW = new Date("2026-11-26T12:00:00.000Z");
+
 test("an application confirmation email closes the Apply task on its own", () => {
-  const o = upsertOpportunity("Kong", "Developer Advocate", { status: "ready" });
-  reconcileActions();
-  assert.ok(dueActions(new Date("2026-12-01")).some((a) => a.kind === "apply" && a.opportunity_id === o.id));
+  const o = upsertOpportunity("Kong", "Developer Advocate", { status: "ready", pack_ready_at: READY_AT });
+  reconcileActions(NOW);
+  assert.ok(dueActions(NOW).some((a) => a.kind === "apply" && a.opportunity_id === o.id));
   linkThread(mail({ subject: "Thank you for applying to Kong", fromEmail: "no-reply@greenhouse.io" }),
     item({ kind: "application_update", about_company: "Kong", about_role: "Developer Advocate", update: "applied" }));
-  reconcileActions();
+  reconcileActions(NOW);
   assert.equal(get<{ status: string }>("SELECT status FROM opportunities WHERE id = $id", { id: o.id })!.status, "applied");
-  assert.ok(!dueActions(new Date("2026-12-01")).some((a) => a.kind === "apply" && a.opportunity_id === o.id));
+  assert.ok(!dueActions(NOW).some((a) => a.kind === "apply" && a.opportunity_id === o.id));
 });
 
 test("emailing someone with a drafted note marks the note sent and closes its task", () => {
-  const o = upsertOpportunity("Arize AI", "Education Engineer", { status: "ready" });
+  const o = upsertOpportunity("Arize AI", "Education Engineer", { status: "ready", pack_ready_at: READY_AT });
   const c = upsertContact({ name: "Tom Becker", email: "tom@arize.com" });
-  run("INSERT INTO outreach (opportunity_id, contact_id, status, connection_note) VALUES ($o, $c, 'drafted', 'Hi Tom')", { o: o.id, c: c.id });
-  reconcileActions();
-  assert.ok(dueActions(new Date("2026-12-01")).some((a) => a.kind === "send_note"));
+  run("INSERT INTO outreach (opportunity_id, contact_id, status, connection_note, created_at) VALUES ($o, $c, 'drafted', 'Hi Tom', $at)", { o: o.id, c: c.id, at: READY_AT });
+  reconcileActions(NOW);
+  assert.ok(dueActions(NOW).some((a) => a.kind === "send_note"));
   linkThread(mail({ fromMe: true, to: "Tom Becker <Tom@Arize.com>", subject: "Education Engineer role" }), item({ about_company: "Arize AI" }));
-  reconcileActions();
+  reconcileActions(NOW);
   assert.equal(get<{ status: string }>("SELECT status FROM outreach")!.status, "dm_sent");
-  assert.ok(!dueActions(new Date("2026-12-01")).some((a) => a.kind === "send_note"));
+  assert.ok(!dueActions(NOW).some((a) => a.kind === "send_note"));
 });
 
 test("a sent LinkedIn note is marked accepted when the conversation appears, and the follow-up says so", async () => {

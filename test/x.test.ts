@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, mock, test } from "node:test";
 import { all, get, kvSet, useMemoryDb } from "../src/db/index.ts";
 import { llm } from "../src/llm/client.ts";
 import { rankPostingResults } from "../src/pipeline/pack.ts";
@@ -97,7 +97,10 @@ test("a hiring post becomes a role, its author a contact, and a 'drop your openi
   assert.equal(screened, 0);
 });
 
-test("a thread link: the post and its replies are read, roles filed, and the thread watched", async () => {
+test("a thread link: the post and its replies are read, roles filed, and the thread watched", async (t) => {
+  // Mid-month, so the day's share of the X budget covers a thread read whatever today's date is.
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-15T10:00:00Z") });
+  t.after(() => mock.timers.reset());
   fakeFetch({
     "/2/tweets/search/recent": () => ({ body: {
       data: [{ id: "101", text: "Also hiring: Community Lead at Beta, India remote", author_id: "u2", conversation_id: "100" }],
