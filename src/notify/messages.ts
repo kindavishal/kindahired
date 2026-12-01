@@ -1,6 +1,7 @@
 import { appWork, waitingFor } from "../web/app-presence.ts";
 import { recordUse, telegramTextFeature } from "../db/usage.ts";
-import { env, loadProfile, TIMEZONE } from "../config.ts";
+import { env, localClock, loadProfile, TIMEZONE } from "../config.ts";
+import { loadDiscover, openedLabel, watchDiscovered, type DiscoverResult } from "../pipeline/discover.ts";
 import { followAccount, stopThread, unfollowAccount, xStatus } from "../pipeline/x.ts";
 import { monthlyBudget, postIdFromUrl, spentThisMonth, xConfigured, xUserConnected } from "../sources/x.ts";
 import { outreachForOpportunity } from "../db/contacts.ts";
@@ -12,7 +13,7 @@ import { describeResult, getSource, listSources, removeSource, setSourceStatus, 
 import { bestContact, getBrief } from "../pipeline/hiring-brief.ts";
 import { setStayInTouch } from "../pipeline/relationships.ts";
 import { BOARD_LABEL, describeCompanyScan, getCompany, knownPeopleAt, listCompanies, removeCompany, setCompanyStatus, type Company, type CompanyScan } from "../pipeline/companies.ts";
-import { ackButton, clearButtons, editMessage, html, send, sendDocument, type Button, type Incoming } from "./telegram.ts";
+import { ackButton, clearButtons, editMessage, html, send, sendDocument, telegramReady, type Button, type Incoming } from "./telegram.ts";
 import { CLOSE_CALL } from "../pipeline/titles.ts";
 import { addTitle, dismissTitle, openSuggestions, type TitleSuggestion } from "../pipeline/titles-suggest.ts";
 import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
@@ -601,6 +602,41 @@ export async function sendCompanies(messageId?: number) {
   else await send(text, companyButtons(list), { silent: true });
 }
 
+// ---------- Discover (the hub's shared list of open roles) ----------
+
+/**
+ * The /discover message: companies on the shared list hiring for my roles that I don't watch yet,
+ * newest first, each with a Watch button. Pure, so the text can be tested.
+ */
+export function discoverMessage(d: DiscoverResult, o: { limit?: number; weekly?: boolean } = {}): { text: string; buttons: Button[][] } {
+  if (d.state === "local") return { text: "Discover reads the shared list of open roles that the kindahired hub keeps. With no hub connected there's nothing to show. /companies still lists the companies you watch.", buttons: [] };
+  if (d.state === "no-roles") return { text: "Add the roles you're after to your profile first, and Discover finds companies hiring for them.", buttons: [] };
+  if (d.state === "error") return { text: html(d.message), buttons: [] };
+  const fresh = d.companies.filter((c) => !c.watching);
+  const top = fresh.slice(0, o.limit ?? 8);
+  if (!top.length) {
+    return { text: d.companies.length ? "You already watch every company on the shared list that's hiring for your roles. New ones show up here as they post." : "No company on the shared list has open roles like yours right now. It's read again every day.", buttons: [] };
+  }
+  const lines = top.map((c, i) => {
+    const r = c.roles[0];
+    const when = openedLabel(r.daysOpen);
+    return `${i + 1}. <b>${html(c.company)}</b> · ${c.total} role${c.total === 1 ? "" : "s"} like yours\n    <a href="${html(r.url)}">${html(r.title)}</a>${when ? `, ${when}` : ""}`;
+  });
+  const head = o.weekly ? `<b>Companies hiring for you this week (${fresh.length})</b>` : `<b>Companies hiring for roles like yours (${fresh.length})</b>`;
+  const foot = o.weekly
+    ? "Tap Watch and new roles there come to you within hours. /discover lists them any time."
+    : "Tap Watch and new roles there come to you within hours of posting.";
+  const buttons: Button[][] = top.map((c) => [{ text: `Watch ${c.company}`.slice(0, 40), data: `c:watch:${c.key}` }]);
+  if (o.weekly) buttons.push([{ text: "Stop the weekly list", data: "c:weekly:0" }]);
+  return { text: [head, lines.join("\n"), foot].join("\n\n"), buttons };
+}
+
+export async function sendDiscover(messageId?: number) {
+  const { text, buttons } = discoverMessage(await loadDiscover());
+  if (messageId) await editMessage(messageId, text, buttons);
+  else await send(text, buttons, { silent: true });
+}
+
 // ---------- More titles (/titles) ----------
 
 const titleButtons = (list: TitleSuggestion[]): Button[][] => list.slice(0, 8).map((s) => [
@@ -626,6 +662,23 @@ export async function sendTitles(messageId?: number) {
   const { text, buttons } = titlesText();
   if (messageId) await editMessage(messageId, text, buttons);
   else await send(text, buttons, { silent: true });
+}
+
+/** Monday morning, once a week: companies hiring for me that I don't watch, with a role from the last week. */
+export async function discoverWeeklyTick(now = new Date()): Promise<boolean> {
+  if (!telegramReady() || kvGet("discover.weekly") === "off") return false;
+  const { day, minutes } = localClock(now);
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: TIMEZONE, weekday: "short" }).format(now);
+  if (weekday !== "Mon" || minutes < 9 * 60 || kvGet("discover.weekSent") === day) return false;
+  const d = await loadDiscover();
+  if (d.state === "error") return false; // try again within the hour
+  kvSet("discover.weekSent", day);
+  if (d.state !== "ok") return false;
+  const recent = { ...d, companies: d.companies.filter((c) => c.newestDays !== null && c.newestDays <= 7) };
+  if (!recent.companies.some((c) => !c.watching)) return false;
+  const { text, buttons } = discoverMessage(recent, { limit: 5, weekly: true });
+  await send(text, buttons, { silent: true });
+  return true;
 }
 
 /** The weekly note when new titles were found. Sent once per batch; the list stays under /titles. */
@@ -814,6 +867,15 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
       setStayInTouch(id, 0);
       if (msg.messageId) await clearButtons(msg.messageId);
       reply = "No more check-in reminders for them";
+    } else if (scope === "c" && verb === "watch") {
+      const r = await watchDiscovered(id, hooks.addCompanies);
+      reply = r.ok ? `Watching ${r.company}` : r.text;
+      if (r.ok) await send(html(r.text), [[{ text: "All target companies", data: "c:list:0" }]], { silent: true });
+      if (msg.messageId && r.ok) await sendDiscover(msg.messageId);
+    } else if (scope === "c" && verb === "weekly") {
+      kvSet("discover.weekly", id ? "on" : "off");
+      if (msg.messageId && !id) await clearButtons(msg.messageId);
+      reply = id ? "The weekly list is back on" : "No more weekly list. Send /discover any time.";
     } else if (scope === "c" && verb === "list") {
       await sendCompanies();
       reply = "Target companies";
@@ -873,6 +935,17 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
   }
   if (/^\/sources\b/.test(text)) { await sendSources(); return; }
   if (/^\/companies\b/.test(text)) { await sendCompanies(); return; }
+  const discover = text.match(/^\/discover(?:@\w+)?\s*(on|off)?\s*$/i);
+  if (discover) {
+    if (discover[1]) {
+      const on = discover[1].toLowerCase() === "on";
+      kvSet("discover.weekly", on ? "on" : "off");
+      await send(on ? "The weekly list of companies hiring for you is on. It comes on Monday mornings." : "No more weekly list. Send /discover any time.", undefined, { silent: true });
+      return;
+    }
+    await sendDiscover();
+    return;
+  }
   if (/^\/titles\b/.test(text)) { await sendTitles(); return; }
   const company = text.match(/^\/company(?:@\w+)?\s*([\s\S]*)$/);
   if (company) {
