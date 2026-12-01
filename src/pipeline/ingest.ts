@@ -15,6 +15,7 @@ import { readPage } from "../sources/web.ts";
 import { reviewConversations } from "./review.ts";
 import { CLOSE_CALL, screenTitle, titleSignal } from "./titles.ts";
 import { knownCategory, skippedCategories, TYPE_CLOSE_CALL } from "./categories.ts";
+import { posterUpdate } from "./poster.ts";
 
 // ---------- Screening: is this worth a full pack? ----------
 
@@ -88,18 +89,22 @@ export async function classifyMail(batch: MailMessage[]): Promise<ClassifiedItem
 export function addOpportunity(
   company: string,
   role: string,
-  fields: { source: string; source_url?: string | null; apply_url?: string | null; jd_text?: string | null; linkedin_job_id?: string | null; saved_on_linkedin?: number },
+  fields: {
+    source: string; source_url?: string | null; apply_url?: string | null; jd_text?: string | null; linkedin_job_id?: string | null; saved_on_linkedin?: number;
+    poster_kind?: string | null; poster_contact_id?: number | null;
+  },
   relevance: "high" | "medium" | "low" = "high",
   opts: { receivedAt?: string } = {},
 ): { opportunity: Opportunity; isNew: boolean } {
   const existing = findOpportunity(company, role, fields.linkedin_job_id);
-  const opportunity = upsertOpportunity(company, role, { ...fields, status: "found" });
+  const { poster_kind, poster_contact_id, ...rest } = fields;
+  const opportunity = upsertOpportunity(company, role, { ...rest, ...posterUpdate(existing, { poster_kind, poster_contact_id }), status: "found" });
   const isNew = !existing;
-  // Roles I sent or saved myself are mine to judge. Everything found automatically is checked
-  // by its title too, and a "medium" that isn't one of my target roles waits in the morning
-  // summary as a close call instead of arriving as its own card.
+  // Roles I sent or saved myself, or that someone I know sent me, are mine to judge. Everything
+  // found automatically is checked by its title too, and a "medium" that isn't one of my target
+  // roles waits in the morning summary as a close call instead of arriving as its own card.
   let closeCall = false;
-  if (isNew && !["manual", "linkedin_saved"].includes(fields.source)) {
+  if (isNew && !["manual", "linkedin_saved"].includes(fields.source) && !fields.source.startsWith("person:")) {
     const s = screenTitle(role, relevance);
     if (s.relevance === "low" && relevance !== "low") {
       updateOpportunity(opportunity.id, { status: "skipped", skip_reason: s.reason, pack_status: "ready" });
@@ -319,7 +324,11 @@ const Identified = z.object({
   is_job_posting: z.boolean(),
 });
 
-export async function addFromLink(url: string, note?: string): Promise<{ opportunity: Opportunity; isNew: boolean } | null> {
+/**
+ * `by`: a role someone sent me (a LinkedIn DM from a contact), filed under `person:<contact id>`
+ * with them as its poster. Without it the link is one I sent myself.
+ */
+export async function addFromLink(url: string, note?: string, by?: SentBy): Promise<{ opportunity: Opportunity; isNew: boolean } | null> {
   const linkedinId = url.match(/linkedin\.com\/jobs\/view\/(?:[^/]*-)?(\d+)/)?.[1] ?? url.match(/currentJobId=(\d+)/)?.[1] ?? null;
 
   // LinkedIn needs a login, so read those through my own browser session when it's free.
@@ -358,12 +367,16 @@ export async function addFromLink(url: string, note?: string): Promise<{ opportu
   });
   if (!id.is_job_posting) return null;
   const result = addOpportunity(id.company, id.role, {
-    source: "manual", source_url: url, linkedin_job_id: linkedinId,
+    source: by?.source ?? "manual", source_url: url, linkedin_job_id: linkedinId,
+    ...(by ? { poster_kind: by.poster_kind, poster_contact_id: by.poster_contact_id } : {}),
     jd_text: [note && `My note: ${note}`, pageText].filter(Boolean).join("\n\n") || null,
   }, "high");
   if (closed) updateOpportunity(result.opportunity.id, { status: "skipped", skip_reason: "LinkedIn says it's no longer accepting applications", pack_status: "ready" });
   return { opportunity: findOpportunity(id.company, id.role, linkedinId)!, isNew: result.isNew };
 }
+
+/** Who sent a link, when it wasn't me. */
+export interface SentBy { source: `person:${number}`; poster_kind: "contact"; poster_contact_id: number }
 
 export function lastSync(source: "gmail" | "linkedin"): string | undefined {
   return kvGet(`${source}.lastSync`);

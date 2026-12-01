@@ -111,6 +111,19 @@ test("a role's pack comes back with answers, questions and the people to contact
   assert.equal(list.json.counts.ready, 1);
 });
 
+test("roles carry their poster when they have one; old roles' JSON has no poster key", async () => {
+  const c = Number(run("INSERT INTO contacts (name, title) VALUES ('Jonas Weber', 'Engineering Manager')").lastInsertRowid);
+  const sent = upsertOpportunity("Beta", "DevRel Lead", { status: "found", source: `person:${c}`, poster_kind: "contact", poster_contact_id: c });
+  const old = upsertOpportunity("Gamma", "Community Lead", { status: "found", source: "gmail" });
+  const { json } = await api("/roles?stage=new");
+  const byId = new Map((json.roles as { id: number }[]).map((r) => [r.id, r as Record<string, any>]));
+  assert.deepEqual(byId.get(sent.id)!.poster, { kind: "contact", contactId: c, name: "Jonas Weber", title: "Engineering Manager", chip: "Jonas · Engineering Manager", fromPeople: true });
+  assert.ok(!("poster" in byId.get(old.id)!));
+  const detail = (await api(`/roles/${sent.id}`)).json;
+  assert.equal(detail.posterLine, "Sent by Jonas Weber, Engineering Manager");
+  assert.ok(!("posterLine" in (await api(`/roles/${old.id}`)).json));
+});
+
 test("autofill finds the pack for the job form open in the browser", () => {
   const o = upsertOpportunity("Kestrel Cloud", "Developer Advocate", { status: "ready", pack_status: "ready", form_answers: "Notice period: 30 days", apply_url: "https://jobs.kestrel.cloud/apply/devadv?src=li" });
   const r = autofillFor("https://jobs.kestrel.cloud/apply/devadv/form");

@@ -4,7 +4,7 @@ import { upsertContact } from "../db/contacts.ts";
 import { reconcileActions } from "../loops/engine.ts";
 import { readLinkedInInbox, type InboxEntry, type LinkedInConversation } from "../sources/linkedin.ts";
 import type { MailMessage } from "../sources/gmail.ts";
-import { classifyMail, linkThread, type ClassifiedItem } from "./ingest.ts";
+import { classifyMail, linkThread, type ClassifiedItem, type SentBy } from "./ingest.ts";
 
 /**
  * LinkedIn messages, filed like email: each job conversation becomes a thread on its role, a
@@ -97,8 +97,41 @@ export function fileConversation(c: LinkedInConversation, item: ClassifiedItem, 
   return opp ?? viaOutreach;
 }
 
+// Links that point at one job posting: LinkedIn jobs, the common applicant tracking systems, and
+// careers or jobs pages. Profiles, posts and company pages aren't roles.
+const JOB_LINK = /linkedin\.com\/jobs\/view\/|[?&]currentJobId=\d|greenhouse\.io\/|lever\.co\/|ashbyhq\.com\/|workable\.com\/|smartrecruiters\.com\/|myworkdayjobs\.com\/|recruitee\.com\/|teamtailor\.com\/|wellfound\.com\/(?:jobs|l)\/|workatastartup\.com\/jobs|\/(?:careers?|jobs?|openings?|positions?)(?:\/|\?|#|$)|\/\/(?:careers|jobs)\./i;
+
+/** Job posting links in a message, in order, without trailing punctuation. */
+export function jobLinks(text: string): string[] {
+  const urls = (text.match(/https?:\/\/[^\s<>"')\]]+/g) ?? []).map((u) => u.replace(/[.,;:!?]+$/, ""));
+  return [...new Set(urls.filter((u) => JOB_LINK.test(u)))];
+}
+
+/** A job link someone I know sent me, to add through the link path with them as its poster. */
+export interface SentRole { url: string; note: string; by: SentBy }
+
+/**
+ * Job links in the messages of a conversation that weren't stored before this sync, sent by them
+ * (not me). Only for someone who was already a contact: a stranger's link stays in the thread.
+ */
+export function sentRoles(c: LinkedInConversation, contactId: number, isNew: (messageId: string) => boolean): SentRole[] {
+  const out: SentRole[] = [];
+  for (const m of c.messages) {
+    if (m.fromMe || !isNew(m.id)) continue;
+    for (const url of jobLinks(m.body)) {
+      if (out.some((r) => r.url === url)) continue;
+      out.push({ url, note: `Sent by ${c.name} on LinkedIn: ${m.body.slice(0, 300)}`, by: { source: `person:${contactId}`, poster_kind: "contact", poster_contact_id: contactId } });
+    }
+  }
+  return out;
+}
+
 /** Reads the LinkedIn inbox and files the job conversations that changed since last time. */
-export async function syncLinkedInMessages(me: string, deps: { read?: typeof readLinkedInInbox; classify?: typeof classifyMail } = {}) {
+export async function syncLinkedInMessages(me: string, deps: {
+  read?: typeof readLinkedInInbox; classify?: typeof classifyMail;
+  /** Adds a role from a link a contact sent (jobs.ts addLink). Without it, sent links are only counted. */
+  addLink?: (url: string, note: string, by: SentBy) => Promise<unknown>;
+} = {}) {
   const read = deps.read ?? readLinkedInInbox;
   const classify = deps.classify ?? classifyMail;
   let seen: Seen = {};
@@ -106,19 +139,35 @@ export async function syncLinkedInMessages(me: string, deps: { read?: typeof rea
   const known = knownNames();
   const { inbox, opened } = await read({ maxList: 25, maxOpen: 8, shouldOpen: (e) => pickConversations([e], seen, known).length > 0 });
 
-  const stats = { listed: inbox.length, opened: opened.length, filed: 0, needsReply: 0, roles: [] as number[] };
+  const stats = { listed: inbox.length, opened: opened.length, filed: 0, needsReply: 0, roles: [] as number[], sentRoles: 0 };
+  const sent: SentRole[] = [];
   if (opened.length) {
     const mails = opened.map((c) => asMail(c, me));
     const classified = await classify(mails);
     for (const c of opened) {
       const item = classified.find((r) => r.message_id === c.messages[c.messages.length - 1].id);
       if (item && item.kind !== "other") {
+        const stored = new Set(all<{ external_id: string }>("SELECT external_id FROM messages").map((r) => r.external_id));
         const opp = fileConversation(c, item, me);
+        if (known.has(c.name.toLowerCase())) {
+          const contact = get<{ id: number }>("SELECT id FROM contacts WHERE lower(name) = lower($n)", { n: c.name.trim() });
+          if (contact) sent.push(...sentRoles(c, contact.id, (id) => !stored.has(id)));
+        }
         stats.filed++;
         if (opp && !stats.roles.includes(opp)) stats.roles.push(opp);
         if (!c.messages[c.messages.length - 1].fromMe && item.needs_my_reply) stats.needsReply++;
       }
       seen[c.name] = fingerprint(c.snippet);
+    }
+  }
+  // A role someone I know sent me goes through the same path as a link I paste, filed under them.
+  for (const r of sent) {
+    if (!deps.addLink) { stats.sentRoles++; continue; }
+    try {
+      await deps.addLink(r.url, r.note, r.by);
+      stats.sentRoles++;
+    } catch (err) {
+      logEvent("linkedin.sent_link_failed", r.by.poster_contact_id, { url: r.url, error: String(err) });
     }
   }
   // Rows that aren't about the job search are remembered as unchanged. Job rows left over by the
