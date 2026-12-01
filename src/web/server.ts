@@ -45,6 +45,7 @@ import { setupPlaybookRoute } from "./setup-playbook.ts";
 import { setupAiRoute } from "./setup-ai.ts";
 import { setupKeysRoute } from "./setup-keys.ts";
 import { setupExportRoute } from "./setup-export.ts";
+import { fromPeople, posterChip, posterOf, posterText } from "../pipeline/poster.ts";
 import {
   cardsActedOn, categorySplit, clearStaleDrafts, filterOutcomes, sourceQuality, interviewStats, isLead, outreachStats, pct, readyIcRoles, replyWindow, splitStories,
   stageCounts, waitingForReply, weeklyPace, type Split,
@@ -560,20 +561,27 @@ function list(q: URLSearchParams) {
   // Roles still in play can be closed or checked several at a time.
   const bulk = ["active", "all"].includes(filter.key) || !!source;
   const anyCloses = rows.some((o) => closesLabel(o.closes_on));
-  const body = rows.map((o) => {
+  const rowHtml = (o: Opportunity) => {
     const closes = closesLabel(o.closes_on);
     const packing = o.pack_status === "queued" || o.pack_status === "building";
     const cat = companyCategory(o);
     const tags = `data-f-status="${esc(STATUS[o.status]?.label ?? o.status)}" data-f-fit="${esc(o.fit_verdict && FIT[o.fit_verdict] ? FIT[o.fit_verdict].label : "No fit read")}" data-f-type="${esc(cat ?? "Not read yet")}" data-f-source="${esc(sourceLabel(o.source))}" data-s-company="${esc(o.company.toLowerCase())}"`;
     return `<tr data-row ${tags} data-text="${esc(`${o.role} ${o.company} ${cat ?? ""} ${sourceLabel(o.source)}`.toLowerCase())}">
 ${bulk ? `<td class="c-pick"><input class="pick-chk" type="checkbox" name="id" value="${o.id}" form="bulk" aria-label="${esc(`Select ${o.role} at ${o.company}`)}"></td>` : ""}
-<td class="c-role" data-sort="${esc(o.role.toLowerCase())}"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span></td>
+<td class="c-role" data-sort="${esc(o.role.toLowerCase())}"><a class="cell-title" href="/o/${o.id}?in=${encodeURIComponent(from)}">${esc(o.role)}</a><span class="cell-sub">${esc(o.company)}${cat && cat !== "Other" ? ` · ${esc(cat)}` : ""}</span>${posterChipHtml(o)}</td>
 <td data-label="Status" data-sort="${STATUS_ORDER.indexOf(o.status)}"><div class="btn-row" style="gap:6px">${statusBadge(o.status)}${packing ? badge("Preparing", "accent") : ""}</div></td>
 <td data-label="Fit" data-sort="${o.fit_verdict && FIT[o.fit_verdict] ? FIT_ORDER.indexOf(o.fit_verdict) : ""}">${fitBadge(o.fit_verdict)}</td>
 ${anyCloses ? `<td data-label="Closes" data-sort="${o.closes_on ?? ""}" class="c-meta c-closes ${closes?.tone ? `tone-${closes.tone}` : ""}">${closes ? esc(closes.text) : ""}</td>` : ""}
 <td data-label="Source" class="c-meta c-source muted" title="${esc(sourceLabel(o.source))}">${esc(sourceLabel(o.source))}</td>
 <td data-label="Updated" data-sort="${esc(o.updated_at ?? "")}" class="c-meta muted num">${day(o.updated_at)}</td></tr>`;
-  }).join("");
+  };
+  // Roles a person posted or sent come first, in their own table. With none, the page is as before.
+  const people = rows.filter(fromPeople);
+  const boards = people.length ? rows.filter((o) => !fromPeople(o)) : rows;
+  const body = boards.map(rowHtml).join("");
+  const head = (pick: boolean) => `<thead><tr>${pick ? `<th class="c-pick" data-nosort><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th data-type="rank" data-first="desc" data-dirs="Furthest along|Earliest stage">Status</th><th data-type="rank" data-dirs="Best fit first|Weakest fit first">Fit</th>${anyCloses ? `<th data-type="date">Closes</th>` : ""}<th>Source</th><th data-type="date">Updated</th></tr></thead>`;
+  const peopleSection = people.length ? `<section class="role-group" aria-labelledby="from-people"><div class="section-head"><h2 id="from-people">From people</h2><span class="count num" data-people-count>${people.length}</span><span class="tail muted">Posted by someone at the company, or sent by someone you know</span></div>
+<div id="people-tools" hidden></div><div class="panel table-wrap"><table class="stack-table" data-table="roles-people" data-search="#role-q" data-toolbar="#people-tools" data-count="[data-people-count]">${head(bulk)}<tbody>${people.map(rowHtml).join("")}</tbody></table></div></section>` : "";
 
   return page(`${heading} · kindahired`, `
 <div class="page-head"><div><h1>${esc(heading)}</h1><p aria-live="polite"><span class="num" data-filter-count>${rows.length}</span> ${source ? "roles" : `${esc(filter.label.toLowerCase())} role${rows.length === 1 ? "" : "s"}`}</p></div>
@@ -584,11 +592,19 @@ ${bulk && rows.length ? `<form id="bulk" class="bulk-bar" method="post" action="
 <button class="btn sm" name="op" value="check" disabled>Check if still open</button>
 <button class="btn sm" name="op" value="closed" disabled>Posting closed</button>
 <button class="btn quiet sm" name="op" value="drop" disabled>Drop</button></form>` : ""}
-<div class="panel table-wrap">${rows.length ? `<table class="stack-table" data-table="roles" data-url data-search="#role-q" data-toolbar="#role-tools" data-count="[data-filter-count]" data-empty="[data-filter-empty]"
- data-facets="${source ? "" : "status:Status,"}fit:Fit,type:Company type${source ? "" : ",source:Source"}" data-sorts="company:Company,type:Company type"><thead><tr>${bulk ? `<th class="c-pick" data-nosort><input class="pick-chk" type="checkbox" data-bulk-all aria-label="Select all shown"></th>` : ""}<th class="c-role">Role</th><th data-type="rank" data-first="desc" data-dirs="Furthest along|Earliest stage">Status</th><th data-type="rank" data-dirs="Best fit first|Weakest fit first">Fit</th>${anyCloses ? `<th data-type="date">Closes</th>` : ""}<th>Source</th><th data-type="date">Updated</th></tr></thead><tbody>${body}</tbody></table>
+${peopleSection}${people.length ? `<section class="role-group" aria-labelledby="from-boards"><div class="section-head"><h2 id="from-boards">From boards</h2><span class="count num" data-boards-count>${boards.length}</span><span class="tail muted">Job boards, alerts and searches</span></div>` : ""}
+<div class="panel table-wrap">${boards.length ? `<table class="stack-table" data-table="roles" data-url data-search="#role-q" data-toolbar="#role-tools" data-count="${people.length ? "[data-boards-count]" : "[data-filter-count]"}" data-empty="[data-filter-empty]"
+ data-facets="${source ? "" : "status:Status,"}fit:Fit,type:Company type${source ? "" : ",source:Source"}" data-sorts="company:Company,type:Company type">${head(bulk)}<tbody>${body}</tbody></table>
 <div data-filter-empty hidden>${emptyState("No roles match these filters", "Try another search, or clear a filter.")}</div>`
-    : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>`,
+    : people.length ? emptyState("Nothing from boards", "Every role here came from a person.") : emptyState(`No ${filter.label.toLowerCase()} roles`, `Paste a job link in the bar above, or <a href="/list?status=all">see every role</a>.`)}</div>${people.length ? "</section>" : ""}`,
     { tab: "roles" });
+}
+
+/** "Mira · Head of DevRel" under a role a person posted or sent. Nothing for boards and old roles. */
+function posterChipHtml(o: Opportunity): string {
+  const p = posterOf(o);
+  const chip = posterChip(p);
+  return chip ? `<span class="poster-chip" title="${esc(posterText(p) ?? chip)}">${icon("users")}${esc(chip)}</span>` : "";
 }
 
 // ---------- Role ----------
@@ -742,7 +758,8 @@ function detail(id: number, q: URLSearchParams) {
     ...(o.who_can_apply ? [["Who can apply", esc(o.who_can_apply)] as [string, string]] : []),
     ...(o.hard_gate ? [["Could rule you out", esc(o.hard_gate)] as [string, string]] : []),
     ...(!isClosed ? [["Posting", esc(postingLine(o))] as [string, string]] : []),
-    ["Source", o.source_url ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(sourceLabel(o.source))}</a>` : esc(sourceLabel(o.source))],
+    ["Source", (o.source_url ? `<a href="${esc(o.source_url)}" target="_blank" rel="noopener">${esc(sourceLabel(o.source))}</a>` : esc(sourceLabel(o.source)))
+      + (posterText(posterOf(o)) ? `<span class="cell-sub">${esc(posterText(posterOf(o)))}</span>` : "")],
     ["Added", day(o.created_at)],
   ];
 

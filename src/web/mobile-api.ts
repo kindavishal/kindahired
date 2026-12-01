@@ -8,6 +8,8 @@ import { getOpportunity, type Opportunity } from "../db/opportunities.ts";
 import { dueActions, reconcileActions, snoozeAction, type ActionRow } from "../loops/engine.ts";
 import { listCompanies } from "../pipeline/companies.ts";
 import { listSources } from "../pipeline/sources.ts";
+import { isPersonKind, posterChip, posterOf, posterText } from "../pipeline/poster.ts";
+import { openSuggestions } from "../pipeline/titles-suggest.ts";
 import {
   alertChannel, CHANNELS, devices, dismissAlert, forgetDevice, getAlert, plainText, recentAlerts, registerDevice, setAlertChannel,
   type AppAlert, type Channel,
@@ -134,8 +136,19 @@ function roleRow(o: Opportunity) {
   return {
     id: o.id, company: clean(o.company), role: o.role, status: o.status, fit: o.fit_verdict, closesOn: o.closes_on,
     source: o.source, packStatus: o.pack_status, postingState: o.posting_state, foundAt: o.created_at,
+    ...posterJson(o),
     codes: { prepare: `o:build:${o.id}`, skip: `o:drop:${o.id}`, closed: `o:closed:${o.id}` },
   };
+}
+
+/**
+ * Who posted or sent the role, for Android 0.2.0. Optional: left out for roles with no poster, so
+ * older app versions and older roles see the same JSON as before. `fromPeople` sorts people first.
+ */
+export function posterJson(o: Opportunity): { poster?: { kind: string; contactId: number | null; name: string | null; title: string | null; chip: string | null; fromPeople: boolean } } {
+  const p = posterOf(o);
+  if (!p) return {};
+  return { poster: { kind: p.kind, contactId: p.contactId, name: p.name, title: p.title, chip: posterChip(p), fromPeople: isPersonKind(p.kind) } };
 }
 
 function roles(stage: string) {
@@ -189,6 +202,7 @@ function roleDetail(id: number) {
   return {
     ...roleRow(o),
     pay: o.pay, applyUrl: o.apply_url, sourceUrl: o.source_url, fitRead: o.fit_read, companyBrief: o.company_brief,
+    ...(posterText(posterOf(o)) ? { posterLine: posterText(posterOf(o)) } : {}),
     postingCheckedAt: o.posting_checked_at, appliedOn: o.date_applied,
     pack: o.pack_status === "ready" ? {
       readyAt: o.pack_ready_at, coverNote: o.cover_note, formAnswers: o.form_answers, answers: answerPairs(o.form_answers),
@@ -322,6 +336,23 @@ function sendFile(res: Res, file: string | null | undefined) {
   createReadStream(file).pipe(res);
 }
 
+/**
+ * More titles: what the person is going for and related titles to add. Every field is new and
+ * optional for the app; Add / Not for me are the bot's codes, sent to POST /act.
+ */
+export function titles() {
+  let targets: string[] = [];
+  let keywords: string[] = [];
+  try { const p = loadProfile(); targets = p.targets; keywords = p.keywords ?? []; } catch { /* no profile yet */ }
+  return {
+    targets, keywords,
+    suggestions: openSuggestions().map((s) => ({
+      id: s.id, title: s.title, reason: s.reason, createdAt: s.created_at,
+      codes: { add: `t:add:${s.id}`, dismiss: `t:no:${s.id}` },
+    })),
+  };
+}
+
 // ---------- Routes ----------
 
 /** Handles /api/mobile/*. Returns false for any other path. */
@@ -344,6 +375,7 @@ export async function mobileApiRoute(req: http.IncomingMessage, res: Res, url: U
       if (id) { const r = person(id); return json(res, r ? 200 : 404, r ?? { error: "not_found" }), true; }
       if (p === "/progress") return json(res, 200, progress()), true;
       if (p === "/companies") return json(res, 200, companies()), true;
+      if (p === "/titles") return json(res, 200, titles()), true;
       if (p === "/interviews") return json(res, 200, { interviews: upcomingInterviews().map(interviewJson) }), true;
       if (p === "/search") return json(res, 200, { hits: searchAll(url.searchParams.get("q") ?? "").slice(0, 40) }), true;
       if (p === "/alerts") return json(res, 200, { alerts: recentAlerts(Number(url.searchParams.get("since") ?? 0) || 0).map(alertJson) }), true;

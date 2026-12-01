@@ -10,9 +10,10 @@ import { getOpportunity, PAST_DECISION, updateOpportunity } from "./db/opportuni
 import { reconcileActions } from "./loops/engine.ts";
 import { getTimers } from "./loops/timers.ts";
 import { typeCloseCall } from "./pipeline/categories.ts";
-import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendPack, sendUrgentPings } from "./notify/messages.ts";
+import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendNewTitles, sendPack, sendUrgentPings } from "./notify/messages.ts";
+import { suggestionsDue, suggestTitles } from "./pipeline/titles-suggest.ts";
 import { html, send, telegramReady } from "./notify/telegram.ts";
-import { addFromLink, syncGmail, syncLinkedIn } from "./pipeline/ingest.ts";
+import { addFromLink, syncGmail, syncLinkedIn, type SentBy } from "./pipeline/ingest.ts";
 import { buildFullPack, buildSummary } from "./pipeline/pack.ts";
 import { addSource, describeResult, dueSources, getSource, scanSource, type ScanResult } from "./pipeline/sources.ts";
 import { syncSheet } from "./import/mirror.ts";
@@ -147,7 +148,7 @@ export async function runSummaries(limit = 10): Promise<number> {
   try {
     standDownPastDecisions();
     const queued = all<{ id: number; source: string }>(
-      "SELECT id, source FROM opportunities WHERE pack_status = 'queued' ORDER BY (source = 'manual') DESC, created_at DESC LIMIT $n",
+      "SELECT id, source FROM opportunities WHERE pack_status = 'queued' ORDER BY (source = 'manual' OR source LIKE 'person:%') DESC, created_at DESC LIMIT $n",
       { n: limit },
     );
     for (const { id, source } of queued) {
@@ -156,9 +157,9 @@ export async function runSummaries(limit = 10): Promise<number> {
         const { skipped } = await buildSummary(id);
         done++;
         if (!telegramReady()) continue;
-        // A link I sent always gets its card, even when it's a skip. Email and LinkedIn matches are
+        // A link I sent, or one someone I know sent me, always gets its card, even when it's a skip. Email and LinkedIn matches are
         // batched into one list, and ones that don't fit stay quiet (dashboard and sheet only).
-        if (source === "manual") await sendCard(id);
+        if (source === "manual" || source?.startsWith("person:")) await sendCard(id);
         else if (!skipped && !typeCloseCall(id)) fromEmail.push(id);
       } catch (err) {
         if (await onFailure(id, err, "queued")) break;
@@ -245,7 +246,8 @@ export async function linkedinTick() {
 export async function linkedinMessagesTick() {
   if (!existsSync(PATHS.browserProfile)) return null;
   try {
-    const r = await syncLinkedInMessages(loadProfile().name);
+    const r = await syncLinkedInMessages(loadProfile().name, { addLink });
+    if (r.sentRoles) kick();
     // Roles with new LinkedIn messages get their whole conversation, email included, re-read.
     if (r.roles.length) {
       const changed = await reviewConversations(r.roles);
@@ -318,16 +320,32 @@ export async function digestTick(now = new Date()) {
   return true;
 }
 
+/**
+ * More titles, about once a week: related titles from the roles I engaged with, and one message
+ * when there are new ones. `force` runs it now (testing, the dashboard's "Look now").
+ */
+export async function titlesTick(now = new Date(), opts: { force?: boolean } = {}) {
+  if (!opts.force && !suggestionsDue(now)) return null;
+  const fresh = await suggestTitles(now);
+  if (fresh.length) await sendNewTitles(fresh);
+  return fresh.length ? { titles: fresh.map((s) => s.title) } : null;
+}
+
 export async function pingTick() {
   reconcileActions();
   if (telegramReady()) await sendUrgentPings();
 }
 
-export async function addLink(url: string, note?: string): Promise<string> {
-  const result = await addFromLink(url, note);
+/**
+ * A job link, from me or (with `by`) from someone I know. A role someone sent that I already
+ * track gets them as its poster and stays quiet; a new one gets its own card once it's read.
+ */
+export async function addLink(url: string, note?: string, by?: SentBy): Promise<string> {
+  const result = await addFromLink(url, note, by);
   if (!result) return NOT_A_POSTING;
   const { opportunity: o, isNew } = result;
-  logEvent("manual.add", o.id, url);
+  logEvent(by ? "person.add" : "manual.add", o.id, by ? { url, contact: by.poster_contact_id } : url);
+  if (by && !isNew) return "";
   if (o.status === "skipped" && o.skip_reason?.includes("no longer accepting")) {
     await syncSheet().catch(() => {});
     if (telegramReady()) await sendCard(o.id);

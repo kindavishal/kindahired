@@ -4,8 +4,8 @@ import { all, get, run, useMemoryDb } from "../src/db/index.ts";
 import { upsertContact } from "../src/db/contacts.ts";
 import { upsertOpportunity } from "../src/db/opportunities.ts";
 import { dueActions } from "../src/loops/engine.ts";
-import { pickConversations, syncLinkedInMessages } from "../src/pipeline/dms.ts";
-import type { ClassifiedItem } from "../src/pipeline/ingest.ts";
+import { jobLinks, pickConversations, syncLinkedInMessages } from "../src/pipeline/dms.ts";
+import { addOpportunity, type ClassifiedItem } from "../src/pipeline/ingest.ts";
 import { messageTime, type InboxEntry, type LinkedInConversation } from "../src/sources/linkedin.ts";
 
 beforeEach(() => useMemoryDb());
@@ -88,4 +88,68 @@ test("a DM I sent marks the drafted outreach as sent; a personal chat is never s
   assert.deepEqual(all<{ external_id: string }>("SELECT external_id FROM threads").map((t) => t.external_id), ["T2"]);
   assert.ok(!all<{ body: string }>("SELECT body FROM messages").some((m) => /startups/.test(m.body)));
   assert.ok(!(get<{ value: string }>("SELECT value FROM kv WHERE key = 'linkedin.inbox.seen'")!.value).includes("startups"));
+});
+
+test("job links in a message are found; profiles and posts are not", () => {
+  assert.deepEqual(jobLinks("Have a look: https://jobs.ashbyhq.com/acme/123. Also https://www.linkedin.com/in/someone/ and https://www.linkedin.com/jobs/view/4012345678/?refId=x"),
+    ["https://jobs.ashbyhq.com/acme/123", "https://www.linkedin.com/jobs/view/4012345678/?refId=x"]);
+  assert.deepEqual(jobLinks("our site https://acme.com and a post https://www.linkedin.com/posts/abc"), []);
+  assert.deepEqual(jobLinks("https://acme.com/careers/devrel-lead"), ["https://acme.com/careers/devrel-lead"]);
+});
+
+test("a known contact sending a job link adds the role through the link path, filed under them", async () => {
+  const jonas = upsertContact({ name: "Jonas Weber", title: "Engineering Manager at Beta" });
+  const conv = convo("Jonas Weber", "T4", [
+    [true, "2026-11-22T05:00:00.000Z", "Hey Jonas, I'm looking for DevRel roles"],
+    [false, "2026-11-22T07:00:00.000Z", "Saw this and thought of you: https://jobs.lever.co/beta/abc-123"],
+  ]);
+  const added: { url: string; note: string; by: unknown }[] = [];
+  const r = await syncLinkedInMessages("Sam Rivera", {
+    read: async (opts) => ({ inbox: [conv], opened: [conv].filter(opts.shouldOpen) }),
+    classify: async (mails) => mails.map((m) => item({ message_id: m.id, about_company: "Beta" })),
+    addLink: async (url, note, by) => { added.push({ url, note, by }); return ""; },
+  });
+  assert.equal(r.sentRoles, 1);
+  assert.deepEqual(added.map((a) => [a.url, a.by]), [["https://jobs.lever.co/beta/abc-123", { source: `person:${jonas.id}`, poster_kind: "contact", poster_contact_id: jonas.id }]]);
+  assert.match(added[0].note, /^Sent by Jonas Weber on LinkedIn/);
+
+  // The same conversation with one new line: the old link isn't added again.
+  const later = convo("Jonas Weber", "T4", [
+    [true, "2026-11-22T05:00:00.000Z", "Hey Jonas, I'm looking for DevRel roles"],
+    [false, "2026-11-22T07:00:00.000Z", "Saw this and thought of you: https://jobs.lever.co/beta/abc-123"],
+    [false, "2026-11-23T07:00:00.000Z", "Did you apply?"],
+  ]);
+  added.length = 0;
+  await syncLinkedInMessages("Sam Rivera", {
+    read: async (opts) => ({ inbox: [later], opened: [later].filter(opts.shouldOpen) }),
+    classify: async (mails) => mails.map((m) => item({ message_id: m.id, about_company: "Beta" })),
+    addLink: async (url, note, by) => { added.push({ url, note, by }); return ""; },
+  });
+  assert.equal(added.length, 0);
+});
+
+test("a stranger's job link, or one I sent myself, is not filed as sent by someone I know", async () => {
+  const stranger = convo("New Recruiter", "T5", [[false, "2026-11-22T07:00:00.000Z", "We're hiring: https://boards.greenhouse.io/gamma/jobs/1"]]);
+  upsertContact({ name: "Lena Fischer" });
+  const mine = convo("Lena Fischer", "T6", [[true, "2026-11-22T07:00:00.000Z", "Is this your team's role? https://boards.greenhouse.io/delta/jobs/2"]]);
+  const added: string[] = [];
+  const r = await syncLinkedInMessages("Sam Rivera", {
+    read: async (opts) => ({ inbox: [stranger, mine], opened: [stranger, mine].filter(opts.shouldOpen) }),
+    classify: async (mails) => mails.map((m) => item({ message_id: m.id })),
+    addLink: async (url) => { added.push(url); return ""; },
+  });
+  assert.equal(r.filed, 2);
+  assert.deepEqual(added, []);
+});
+
+test("a role a contact sent is filed under them as its poster, and skips the title screen", () => {
+  const jonas = upsertContact({ name: "Jonas Weber" });
+  const by = { source: `person:${jonas.id}` as const, poster_kind: "contact" as const, poster_contact_id: jonas.id };
+  // An odd title the screen would block still reaches me: someone I know thought of me.
+  const { opportunity: o } = addOpportunity("Beta", "Community Wrangler", { source: by.source, poster_kind: by.poster_kind, poster_contact_id: by.poster_contact_id });
+  assert.equal(o.source, `person:${jonas.id}`);
+  assert.equal(o.poster_kind, "contact");
+  assert.equal(o.poster_contact_id, jonas.id);
+  assert.equal(o.pack_status, "queued");
+  assert.notEqual(o.status, "skipped");
 });

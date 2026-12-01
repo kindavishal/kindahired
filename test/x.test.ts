@@ -97,6 +97,42 @@ test("a hiring post becomes a role, its author a contact, and a 'drop your openi
   assert.equal(screened, 0);
 });
 
+test("the poster's kind comes from the screen: a person's post outranks a board's, and keeps the credit", async () => {
+  const role = { company: "Acme", role: "Developer Advocate", url: null, location: "Remote", relevance: "high" };
+  const board = { id: "b1", name: "Web3 Jobs", username: "web3jobs", description: "Daily crypto job listings" };
+  // A jobs account posts it first: filed as a board role, its account still kept as a contact.
+  fakeScreen({ "200": { hiring: true, jobs: [role], poster_kind: "board", poster_title: null } });
+  await processPosts([{ ...hiringPost, id: "200", conversation_id: "200", author_id: "b1", author: board }], "search");
+  let o = get<{ id: number; poster_kind: string; poster_contact_id: number }>("SELECT * FROM opportunities")!;
+  assert.equal(o.poster_kind, "board");
+  assert.equal(o.poster_contact_id, get<{ id: number }>("SELECT id FROM contacts WHERE x_handle = 'web3jobs'")!.id);
+
+  // Then the hiring manager posts the same role: the person takes over, with a short title.
+  fakeScreen({ "201": { hiring: true, jobs: [role], poster_kind: "hiring_manager", poster_title: "Head of DevRel" } });
+  await processPosts([{ ...hiringPost, id: "201", conversation_id: "201", author }], "account");
+  o = get<{ id: number; poster_kind: string; poster_contact_id: number }>("SELECT * FROM opportunities")!;
+  const mira = get<{ id: number; title: string }>("SELECT id, title FROM contacts WHERE x_handle = 'mirashah'")!;
+  assert.equal(all("SELECT * FROM opportunities").length, 1);
+  assert.equal(o.poster_kind, "hiring_manager");
+  assert.equal(o.poster_contact_id, mira.id);
+  assert.equal(mira.title, "Head of DevRel");
+
+  // A board reposting it later never takes the credit back.
+  fakeScreen({ "202": { hiring: true, jobs: [role], poster_kind: "board" } });
+  await processPosts([{ ...hiringPost, id: "202", conversation_id: "202", author_id: "b1", author: board }], "search");
+  assert.equal(get<{ poster_kind: string }>("SELECT poster_kind FROM opportunities")!.poster_kind, "hiring_manager");
+});
+
+test("a post with no role names no poster, and old screens without poster_kind still file the role", async () => {
+  fakeScreen({ "300": { hiring: false, jobs: [] } });
+  await processPosts([{ ...hiringPost, id: "300", conversation_id: "300", author }], "search");
+  assert.equal(all("SELECT * FROM opportunities").length, 0);
+  assert.equal(all("SELECT * FROM contacts").length, 0);
+  fakeScreen({ "301": { hiring: true, jobs: [{ company: "Beta", role: "DevRel Lead", url: null, location: null, relevance: "high" }] } });
+  await processPosts([{ ...hiringPost, id: "301", conversation_id: "301", author }], "search");
+  assert.equal(get<{ poster_kind: string }>("SELECT poster_kind FROM opportunities")!.poster_kind, "board");
+});
+
 test("a thread link: the post and its replies are read, roles filed, and the thread watched", async (t) => {
   // Mid-month, so the day's share of the X budget covers a thread read whatever today's date is.
   mock.timers.enable({ apis: ["Date"], now: new Date("2026-11-15T10:00:00Z") });
