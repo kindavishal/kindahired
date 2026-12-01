@@ -117,6 +117,27 @@ test("a thread link: the post and its replies are read, roles filed, and the thr
   assert.ok(spentThisMonth() > 0);
 });
 
+test("a thread link on the 1st of the month is read in full: the post, then its replies", async (t) => {
+  // On the 1st nothing has rolled over, so the day's share is the budget over the month's days
+  // (about $0.48), while the replies alone are priced at up to $0.50 after the post's cent.
+  for (const first of ["2026-12-01T09:00:00Z", "2027-01-01T00:30:00Z", "2027-03-01T23:00:00Z"]) {
+    useMemoryDb();
+    mock.timers.enable({ apis: ["Date"], now: new Date(first) });
+    fakeFetch({
+      "/2/tweets/search/recent": () => ({ body: {
+        data: [{ id: "101", text: "Also hiring: Community Lead at Beta, India remote", author_id: "u2", conversation_id: "100" }],
+        includes: { users: [{ id: "u2", name: "Sam", username: "sam" }] }, meta: { newest_id: "101" },
+      } }),
+      "/2/tweets/100": () => ({ body: { data: { ...hiringPost, text: "Drop your DevRel and community openings below 👇", entities: {} }, includes: { users: [author] } } }),
+    });
+    fakeScreen({ "101": { hiring: true, jobs: [{ company: "Beta", role: "Community Lead", url: null, location: "India", relevance: "high" }] } });
+    const r = await readThreadLink("https://x.com/mirashah/status/100");
+    assert.match(r.text, /1 reply: 1 role that fits/, first);
+    mock.timers.reset();
+  }
+  t.after(() => mock.timers.reset());
+});
+
 test("an empty X balance pauses for a few hours, never for the month", async () => {
   fakeFetch({ "/2/": () => ({ status: 402, body: { detail: "credits depleted", status: 402 } }) });
   const r = await scanX();
