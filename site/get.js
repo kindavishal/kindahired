@@ -92,7 +92,7 @@
       const parts = [dot()];
       if (seats === null) { if (long) parts.push(num("a-wait", waitlist), `${people} on the waitlist`); else parts.push("Early access is open"); }
       else if (seats === 0) parts.push("Seats are full", ...(long ? [" · ", num("a-wait", waitlist), " on the waitlist"] : [" · ask for the next round"]));
-      else parts.push(num("a-seats", seats), seats === 1 ? " seat left" : " seats left", ...(long ? [" · ", num("a-wait", waitlist), " on the waitlist"] : [" · early access is open"]));
+      else parts.push(num("a-seats", seats), seats === 1 ? " seat left" : " seats left", ...(long ? [" · ", num("a-wait", waitlist), " on the waitlist"] : [Object.assign(document.createElement("span"), { className: "announce-more", textContent: " · early access is open" })]));
       slots.announce.replaceChildren(...parts);
     }
     if (slots.get) {
