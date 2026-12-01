@@ -1,6 +1,6 @@
 import { appWork, waitingFor } from "../web/app-presence.ts";
 import { recordUse, telegramTextFeature } from "../db/usage.ts";
-import { loadProfile, TIMEZONE } from "../config.ts";
+import { env, loadProfile, TIMEZONE } from "../config.ts";
 import { followAccount, stopThread, unfollowAccount, xStatus } from "../pipeline/x.ts";
 import { monthlyBudget, postIdFromUrl, spentThisMonth, xConfigured, xUserConnected } from "../sources/x.ts";
 import { outreachForOpportunity } from "../db/contacts.ts";
@@ -17,6 +17,8 @@ import { CLOSE_CALL } from "../pipeline/titles.ts";
 import { categoryOf, TYPE_CLOSE_CALL } from "../pipeline/categories.ts";
 import { markPostingClosed, undecidedRoles, type CheckSummary } from "../pipeline/liveness.ts";
 import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdown.ts";
+import type { Term } from "../resume/schema.ts";
+import { termsFor } from "../resume/terms.ts";
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
@@ -221,16 +223,51 @@ export async function sendPack(opportunityId: number) {
     o.check_notes && `Double-check: ${html(short(o.check_notes.replace(/\n/g, "; "), 300))}`,
     o.pack_error && html(short(o.pack_error, 300)),
     row && `Tracker: Roles row ${row}`,
+    theirWordsLine(termsFor(o.resume_path)),
   ].filter(Boolean).join("\n");
   await sendDocument(o.resume_path, caption, [
     [{ text: "Applied", data: `o:applied:${o.id}` }, { text: "Drop", data: `o:drop:${o.id}` }],
     ...(o.apply_url ? [[{ text: "Open application", url: o.apply_url } as Button]] : []),
+    ...theirWordsButtons(o.id, termsFor(o.resume_path)),
   ]);
   await sendApplication(o);
   const people = peopleText(o);
   if (people) await send(people.text, people.buttons);
   if (o.card_message_id) await editMessage(o.card_message_id, `${cardText(o)}\n\n<i>Your application is below.</i>`);
   logEvent("telegram.pack", o.id);
+}
+
+// ---------- Their words: the posting's terms my evidence doesn't back yet ----------
+
+const missingTerms = (terms: Term[] | null) => (terms ?? []).filter((t) => t.status === "missing").map((t) => t.term);
+
+/** The line under the resume PDF: up to three of the posting's terms the resume left out for lack of evidence. */
+export function theirWordsLine(terms: Term[] | null): string | null {
+  const missing = missingTerms(terms);
+  if (!missing.length) return null;
+  const shown = missing.slice(0, 3).map((t) => `<b>${html(t)}</b>`);
+  const more = missing.length > 3 ? ` and ${missing.length - 3} more` : "";
+  return `Left out, no evidence yet: ${shown.join(", ")}${more}. True? Add it and the resume can use it.`;
+}
+
+/** The It's true button, only when there's a missing term to back up. */
+export function theirWordsButtons(opportunityId: number, terms: Term[] | null): Button[][] {
+  return missingTerms(terms).length ? [[{ text: "It's true", data: `o:true:${opportunityId}` }]] : [];
+}
+
+/**
+ * The dashboard runs on my computer, so the button can't open it from the phone: it sends the
+ * link to the editor's It's true form instead.
+ */
+export function theirWordsHelp(o: Opportunity): string {
+  const missing = missingTerms(termsFor(o.resume_path));
+  const link = `http://127.0.0.1:${env.port}/resume/${o.id}/edit${missing[0] ? `?true=${encodeURIComponent(missing[0])}` : ""}#their-words`;
+  return [
+    `<b>Their words</b> · ${html(o.role)} at ${html(o.company)}`,
+    missing.length ? `Not in your evidence yet: ${missing.map(html).join(", ")}.` : "Every term the posting uses is backed already.",
+    "If one is true, add the fact behind it, then rewrite the resume to use it. Open this on your computer:",
+    html(link),
+  ].join("\n\n");
 }
 
 /**
@@ -581,6 +618,9 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
         logEvent("closecall.read", String(id));
         await sendCard(id);
         reply = "Here it is";
+      } else if (verb === "true") {
+        await send(theirWordsHelp(o), undefined, { silent: true });
+        reply = "Add it on your computer";
       } else if (verb === "closed") {
         markPostingClosed(id);
         if (msg.messageId) await editMessage(msg.messageId, `<s>${html(o.role)} · ${html(o.company)}</s>\nPosting closed. Off your list.`);

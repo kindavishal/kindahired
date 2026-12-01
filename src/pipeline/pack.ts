@@ -7,11 +7,13 @@ import { reconcileActions } from "../loops/engine.ts";
 import { llm } from "../llm/client.ts";
 import { renderResumePdf } from "../resume/render.ts";
 import { ResumeSchema, stripPlaceholders, validateResume, type Resume, type ResumeIssue } from "../resume/schema.ts";
+import { checkTerms, guardTerms } from "../resume/terms.ts";
 import { evidenceBlock } from "./evidence.ts";
 import { isGenericJobsLink } from "./liveness.ts";
 import { CATEGORIES, CATEGORY_HINT } from "./categories.ts";
 import { getBrief } from "./hiring-brief.ts";
 import { findLinkedInProfile, linkedInSearchUrl } from "./profiles.ts";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readPage } from "../sources/web.ts";
 import { firecrawlAvailable, firecrawlSearch, FirecrawlUnavailable, type SearchResult } from "../sources/firecrawl.ts";
 import {
@@ -276,13 +278,16 @@ async function writeResume(o: Opportunity, facts: string, rows: { id: number; cl
       "Lead with the proof points closest to this job. Copy numbers exactly as the evidence states them. " +
       "Where evidence is marked UNSETTLED, prefer the portfolio's version and note it in fill_ins. " +
       "Never write [FILL IN] or any placeholder anywhere, including education, certifications and skills: this becomes a PDF that goes out as is. If something is uncertain, leave it out and say so in fill_ins. " +
-      "Keep it to two or three pages, in the same sections as my usual resume.",
+      "Keep it to two or three pages, in the same sections as my usual resume. " +
+      "In terms, list the posting's key terms (skills, tools, phrases). Where the evidence backs a term, say it in the posting's own words and mark it used with the evidence ids. " +
+      "Where it doesn't, mark it missing and keep it out of the resume entirely, skills list included: never add a term the evidence doesn't back.",
   );
   const evidenceMap = new Map(rows.map((r) => [r.id, r.claim]));
   let resume: Resume = await llm.structured(`resume:${o.id}`, ResumeSchema, {
     effort: "high", maxTokens: 32000, system: resumeSystem, prompt: `${facts}\n\n${role}`,
   });
-  let issues = validateResume(resume, evidenceMap);
+  const check = (r: Resume) => [...validateResume(r, evidenceMap), ...checkTerms(r, evidenceMap).issues];
+  let issues = check(resume);
   if (issues.length) {
     resume = await llm.structured(`resume.fix:${o.id}`, ResumeSchema, {
       effort: "medium", maxTokens: 32000, system: resumeSystem,
@@ -291,6 +296,8 @@ async function writeResume(o: Opportunity, facts: string, rows: { id: number; cl
   }
   // Always, not only after a failed check: a blank in education or skills used to reach the PDF.
   resume = stripPlaceholders(resume);
+  // Then no term the evidence doesn't back stays in, whatever the rewrite did; terms are settled here.
+  resume = guardTerms(resume, evidenceMap);
   issues = validateResume(resume, evidenceMap);
   const slug = `${o.company}_${o.role}`.replace(/[^\w]+/g, "_").slice(0, 60);
   return { resume, issues, path: await renderResumePdf(resume, `${fileName(loadProfile().name)}_Resume_${slug}.pdf`) };
@@ -301,7 +308,11 @@ export async function rebuildResume(opportunityId: number): Promise<{ path: stri
   const o = getOpportunity(opportunityId);
   if (!o) throw new Error(`No opportunity ${opportunityId}`);
   const { text, rows } = evidenceBlock();
+  // The version before this rewrite is kept, so the editor's Show changes can compare against it.
+  const previous = o.resume_path?.replace(/\.pdf$/i, ".json");
+  const before = previous && existsSync(previous) ? readFileSync(previous, "utf8") : null;
   const out = await writeResume(o, `<evidence>\n${text}\n</evidence>`, rows);
+  if (before) writeFileSync(out.path.replace(/\.pdf$/i, ".base.json"), before);
   updateOpportunity(o.id, {
     resume_path: out.path,
     check_notes: out.resume.fill_ins.length ? out.resume.fill_ins.join("\n") : null,

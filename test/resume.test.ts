@@ -93,3 +93,68 @@ test("editor edits apply in place: changed, removed and added lines, evidence ke
   assert.deepEqual(out.skills, sample.skills);
   assert.deepEqual(blanksIn(out), ["Education"]);
 });
+
+// ---------- Their words, only true ones ----------
+
+test("the resume step's schema takes terms, and an old resume without them still loads", async () => {
+  const { ResumeSchema } = await import("../src/resume/schema.ts");
+  const { termsFor, termsSummary } = await import("../src/resume/terms.ts");
+  const withTerms = { ...sample, terms: [{ term: "hackathons", status: "used", evidence: [3] }, { term: "Kubernetes", status: "missing", evidence: [] }] };
+  assert.equal(ResumeSchema.parse(withTerms).terms.length, 2);
+  assert.throws(() => ResumeSchema.parse({ ...sample, terms: [{ term: "Go", status: "maybe", evidence: [] }] }));
+  assert.equal(termsSummary(ResumeSchema.parse(withTerms).terms), "Uses 1 of the posting's terms; 1 you could back up");
+  assert.equal(termsSummary([{ term: "Go", status: "used", evidence: [1] }]), "Uses 1 of the posting's terms");
+  assert.equal(termsSummary([]), null);
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const dir = mkdtempSync((await import("node:os")).tmpdir() + "/terms-");
+  writeFileSync(`${dir}/old.json`, JSON.stringify(sample));
+  assert.equal(termsFor(`${dir}/old.pdf`), null);
+  assert.equal(termsFor(`${dir}/none.pdf`), null);
+});
+
+test("a term counts as used only when cited evidence speaks to it", async () => {
+  const { checkTerms } = await import("../src/resume/terms.ts");
+  const r: Resume = { ...structuredClone(sample), terms: [
+    { term: "event sponsors", status: "used", evidence: [3] }, // E3 names sponsors
+    { term: "Kubernetes", status: "used", evidence: [3] }, // E3 says nothing about it
+    { term: "open-source contributors", status: "missing", evidence: [] }, // the summary says it, citing E1
+    { term: "Go", status: "missing", evidence: [] },
+  ] };
+  const { terms, issues } = checkTerms(r, evidence);
+  const by = Object.fromEntries(terms.map((t) => [t.term, t]));
+  assert.equal(by["event sponsors"].status, "used");
+  assert.equal(by.Kubernetes.status, "missing");
+  assert.equal(by["open-source contributors"].status, "used");
+  assert.deepEqual(by["open-source contributors"].evidence, [1]);
+  assert.equal(by.Go.status, "missing"); // "Go" is not in "good" or "grew"
+  assert.deepEqual(issues, []);
+});
+
+test("no invention: an unbacked term in the resume is an issue, and the guard takes it out", async () => {
+  const { checkTerms, guardTerms } = await import("../src/resume/terms.ts");
+  const r: Resume = structuredClone(sample);
+  r.terms = [{ term: "Kubernetes", status: "missing", evidence: [] }, { term: "sponsors", status: "used", evidence: [3] }];
+  r.skills.push({ label: "Platform", items: "Kubernetes, Docker" });
+  r.experience[0].bullets.push({ text: "Ran Kubernetes clusters for the community demo.", evidence: [1] });
+  const { issues } = checkTerms(r, evidence);
+  assert.equal(issues.length, 2);
+  assert.ok(issues.every((i) => i.problem.includes('"Kubernetes"')));
+
+  const out = guardTerms(r, evidence);
+  assert.doesNotMatch(JSON.stringify({ ...out, terms: [], fill_ins: [] }), /Kubernetes/);
+  assert.equal(out.skills.at(-1)!.items, "Docker");
+  assert.equal(out.experience[0].bullets.length, 1);
+  assert.ok(out.fill_ins.some((f) => f.includes('"Kubernetes"')));
+  assert.deepEqual(out.terms!.map((t) => t.status), ["missing", "used"]);
+  assert.deepEqual(checkTerms(out, evidence).issues, []);
+  assert.deepEqual(validateResume(out, evidence), []);
+});
+
+test("show changes marks lines whose text is new, not every line after an added bullet", async () => {
+  const { changedFields, fieldsUsing } = await import("../src/resume/terms.ts");
+  const next: Resume = structuredClone(sample);
+  next.experience[0].bullets.unshift({ text: "Ran 3 hackathons a year.", evidence: [3] });
+  next.skills[0].items = "hackathons, GitHub contributor programs, docs";
+  assert.deepEqual(changedFields(sample, next), ["exp.0.bullet.0", "skill.0.items"]);
+  assert.deepEqual(fieldsUsing(sample, ["Hackathons"]), ["specialties", "skill.0.items"]);
+});

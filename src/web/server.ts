@@ -39,6 +39,7 @@ import { setupCallout, setupRoute } from "./setup.ts";
 import { hubMode, refuseCrossOrigin, sameOrigin } from "./forms.ts";
 import { fromGateway, fromMobileApp, gatewaySecret } from "../hub/gateway-secret.ts";
 import { mobileApiRoute } from "./mobile-api.ts";
+import { addTermEvidence, baseResume, showChangesToggle, theirWordsFact, theirWordsPanel } from "./their-words.ts";
 import { setupProfileRoute } from "./setup-profile.ts";
 import { setupPlaybookRoute } from "./setup-playbook.ts";
 import { setupAiRoute } from "./setup-ai.ts";
@@ -733,6 +734,7 @@ function detail(id: number, q: URLSearchParams) {
   const facts: [string, string][] = [
     ["Stage", statusBadge(o.status)],
     ...(o.fit_verdict ? [["Fit", fitBadge(o.fit_verdict)] as [string, string]] : []),
+    ...(o.pack_status === "ready" && theirWordsFact(o) ? [theirWordsFact(o)!] : []),
     ...(companyCategory(o) ? [["Company type", esc(companyCategory(o)!)] as [string, string]] : []),
     ...(o.pay ? [["Pay", esc(o.pay)] as [string, string]] : []),
     ...(closes ? [["Closing date", `<span class="${closes.tone ? `tone-${closes.tone}` : ""}">${esc(closes.text)}</span>`] as [string, string]] : []),
@@ -844,7 +846,9 @@ function resumeEditor(id: number, q: URLSearchParams) {
 <div class="toolbar"><button type="button" class="btn primary" id="rs-save">Save and update PDF</button>
 ${linkButton(`/resume/${o.id}`, `${icon("download")}View PDF`, "default", true)}
 ${linkButton("/setup/profile", "Edit name and contact details", "quiet")}
+${showChangesToggle(resume, baseResume(o.resume_path!))}
 <span class="spacer"></span>${rebuild}</div>
+${theirWordsPanel(o, resume, q.get("true"), q.get("err"))}
 <p class="callout${blanks.length ? " danger" : ""}" id="rs-status" role="status" aria-live="polite"${blanks.length ? "" : " hidden"}></p>
 <iframe id="rs-sheet" title="Resume" style="display:block;width:100%;max-width:900px;margin:16px auto 0;border:1px solid var(--line);border-radius:var(--r-md);background:#ecebe7;min-height:80vh" srcdoc="${esc(resumeHtml(resume, undefined, { edit: true }))}"></iframe>
 <script>(()=>{
@@ -1409,7 +1413,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
       if (url.pathname === "/list") return htmlOut(list(url.searchParams));
       const o = url.pathname.match(/^\/o\/(\d+)$/);
       if (o) return htmlOut(detail(Number(o[1]), url.searchParams));
-      const rs = url.pathname.match(/^\/resume\/(\d+)\/(edit|save|rebuild)$/);
+      const rs = url.pathname.match(/^\/resume\/(\d+)\/(edit|save|rebuild|evidence)$/);
       if (rs) {
         const id = Number(rs[1]);
         if (rs[2] === "edit") return htmlOut(resumeEditor(id, url.searchParams));
@@ -1419,6 +1423,15 @@ export function startServer(port = env.port, hooks?: Hooks) {
             void rebuildResume(id).catch((err) => updateOpportunity(id, { pack_error: `The resume rewrite failed: ${String(err?.message ?? err)}` })).finally(() => rewriting.delete(id));
           }
           return redirect(`/resume/${id}/edit?flash=${encodeURIComponent("Writing the resume again. Reload in a few minutes.")}`);
+        }
+        if (req.method === "POST" && rs[2] === "evidence") {
+          // It's true: the fact goes into the evidence bank first; the next rewrite can use it.
+          const form = await body(req);
+          const term = form.get("term") ?? "";
+          const added = addTermEvidence(term, form.get("claim") ?? "");
+          return redirect(added.ok
+            ? `/resume/${id}/edit?flash=${encodeURIComponent("Added to your evidence. Rewrite the resume to use it.")}#their-words`
+            : `/resume/${id}/edit?true=${encodeURIComponent(term)}&err=${encodeURIComponent(added.error)}#their-words`);
         }
         if (req.method === "POST" && rs[2] === "save") {
           const found = loadResume(id);

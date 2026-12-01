@@ -22,6 +22,8 @@ import { countdown, upcomingInterviews, whenLabel, type Meeting } from "./interv
 import { rankTasks } from "./rank.ts";
 import { searchAll } from "./search.ts";
 import { dueLabel } from "./ui.ts";
+import type { Term } from "../resume/schema.ts";
+import { termsFor, termsSummary } from "../resume/terms.ts";
 
 /**
  * The Android app's API: JSON under /api/mobile/, for the screens in design/android. The gateway
@@ -150,6 +152,15 @@ function roles(stage: string) {
   };
 }
 
+/**
+ * The posting's own terms on a pack (for Android 0.2.0): each with used, missing or not relevant,
+ * plus the one summary line. Left out entirely for packs made before terms, so they read as before.
+ */
+export function packTerms(resumePath: string | null | undefined): { terms?: { items: Term[]; summary: string | null } } {
+  const items = termsFor(resumePath);
+  return items ? { terms: { items, summary: termsSummary(items) } } : {};
+}
+
 /** Form answers as question and answer pairs, for the pack screen and autofill. */
 export function answerPairs(text: string | null): { q: string; a: string }[] {
   if (!text) return [];
@@ -183,6 +194,7 @@ function roleDetail(id: number) {
       readyAt: o.pack_ready_at, coverNote: o.cover_note, formAnswers: o.form_answers, answers: answerPairs(o.form_answers),
       questions: app.questions, resume: o.resume_path && existsSync(o.resume_path) ? { name: path.basename(o.resume_path), url: `/api/mobile/roles/${o.id}/resume` } : null,
       checkNotes: o.check_notes,
+      ...packTerms(o.resume_path),
     } : null,
     people,
     computer: computerState(),
