@@ -65,8 +65,16 @@ export class XBudgetReached extends Error {}
 export class XNoCredits extends XBudgetReached {}
 
 /**
+ * What every day can spend, whatever its share: one thread read. That's the post (2 items) and up
+ * to 50 replies with their authors (100 items), with a little headroom, so about $0.55.
+ */
+const ONE_THREAD_READ = () => 110 * PRICE.read;
+
+/**
  * Whether a call that may cost `estimate` dollars fits. The month's cap is hard. Each day may also
- * spend its share of what's left, plus whatever earlier days didn't use, so quiet days roll over.
+ * spend its share of what's left, plus whatever earlier days didn't use, so quiet days roll over,
+ * and never less than one thread read: on the 1st nothing has rolled over, and $15 / 31 days
+ * (about $0.48) is less than the post plus its replies cost.
  */
 export function canSpend(estimate: number, now = new Date()): boolean {
   const left = monthlyBudget() - Number(kvGet(`x.spent.${month(now)}`) ?? 0);
@@ -75,7 +83,7 @@ export function canSpend(estimate: number, now = new Date()): boolean {
   const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
   const daysLeft = daysInMonth - now.getUTCDate() + 1;
   const todayShare = (left + today) / daysLeft;
-  return today + estimate <= Math.max(todayShare, monthlyBudget() / daysInMonth);
+  return today + estimate <= Math.max(todayShare, monthlyBudget() / daysInMonth, ONE_THREAD_READ());
 }
 
 function charge(dollars: number) {
