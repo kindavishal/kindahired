@@ -363,3 +363,27 @@ test("AI connection: the gate and the app page follow JH_PROVIDER", async () => 
     }
   }
 });
+
+test("profile: What you're going for lists suggestions; Add puts one in the search phrases, Not for me sticks", async () => {
+  assert.equal((await post("/setup/profile", { intent: "save", ...PROFILE })).status, 303);
+  const { run } = await import("../src/db/index.ts");
+  run("INSERT INTO title_suggestions (title, norm, reason) VALUES ('Lifecycle Marketing Manager', 'lifecycle marketing manager', 'You applied to a ''Lifecycle Marketing Manager'' role'), ('Brand Manager', 'brand manager', 'x')");
+  const before = await (await get("/setup/profile")).text();
+  assert.match(before, /What you're going for/);
+  assert.match(before, /<span class="chip">Growth marketing<\/span>/);
+  assert.match(before, /Lifecycle Marketing Manager<\/p><p class="card-sub">You applied to a &#39;Lifecycle Marketing Manager&#39; role\.|Lifecycle Marketing Manager<\/p><p class="card-sub">You applied to a 'Lifecycle Marketing Manager' role\./);
+
+  const add = await post("/setup/profile", { intent: "title-add", id: "1" });
+  assert.equal(add.status, 303);
+  assert.match(decodeURIComponent(add.headers.get("location")!), /Added Lifecycle Marketing Manager/);
+  const saved = JSON.parse(readFileSync(PATHS.profile, "utf8"));
+  assert.deepEqual(saved.keywords, ["product marketing", "go-to-market", "growth marketing", "Lifecycle Marketing Manager"]);
+
+  assert.equal((await post("/setup/profile", { intent: "title-no", id: "2" })).status, 303);
+  const after = await (await get("/setup/profile")).text();
+  assert.match(after, /Also searching for<\/p><div class="btn-row"><span class="chip">Lifecycle Marketing Manager<\/span>/);
+  assert.doesNotMatch(after, /Brand Manager/);
+  assert.match(after, /No suggestions right now/);
+  // A post from another site can't add a title.
+  assert.equal((await post("/setup/profile", { intent: "title-add", id: "2" }, "https://evil.example")).status, 403);
+});

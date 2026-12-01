@@ -258,6 +258,17 @@ CREATE TABLE IF NOT EXISTS app_alerts (
   dismissed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS app_alerts_tg ON app_alerts (tg_message_id);
+-- Related job titles suggested from the roles I engaged with (src/pipeline/titles-suggest.ts).
+-- One row per title ever suggested, so a dismissed title is never suggested again.
+CREATE TABLE IF NOT EXISTS title_suggestions (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  norm TEXT NOT NULL UNIQUE,   -- the title lower-cased and trimmed of seniority, for matching
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'suggested', -- suggested | added | dismissed
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS app_devices (
   token TEXT PRIMARY KEY,      -- the phone's Firebase Cloud Messaging token
   name TEXT,
