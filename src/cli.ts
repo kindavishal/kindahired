@@ -9,7 +9,7 @@ import { mainProvider } from "./llm/registry.ts";
 import { checkConnection } from "./llm/check.ts";
 import { AI_MODE, quickProvider } from "./llm/client.ts";
 import { GEMINI_MODEL, geminiAvailable } from "./llm/providers.ts";
-import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, watchPage } from "./jobs.ts";
+import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, researchNow, scanCompanyNow, gmailTick, linkedinMessagesTick, linkedinTick, postingsTick, runPackQueue, runSummaries, scanNow, titlesTick, watchPage } from "./jobs.ts";
 import { addSource, describeResult, listSources, removeSource } from "./pipeline/sources.ts";
 import { dueActions, reconcileActions } from "./loops/engine.ts";
 import { digestText, sendDigest, sendPack } from "./notify/messages.ts";
@@ -129,6 +129,10 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     const ids = args.map(Number).filter(Boolean);
     if (!ids.length) return console.log(await companiesTick() ?? "Nothing due.");
     for (const id of ids) console.log(id, await scanCompanyNow(id));
+  }],
+  "titles:suggest": ["Suggest related job titles now from the roles you engaged with (normally weekly)", async () => {
+    const r = await titlesTick(new Date(), { force: true });
+    console.log(r ? r.titles.join("\n") : "No new titles to suggest.");
   }],
   "sync:calendar": ["Read interviews from Google Calendar", async () => console.log(await calendarTick() ?? "No interview changes.")],
   "sync:linkedin-messages": ["Read LinkedIn messages and file the job conversations", async () => console.log(await linkedinMessagesTick() ?? "No new job conversations.")],
