@@ -10,7 +10,8 @@ import { getOpportunity, PAST_DECISION, updateOpportunity } from "./db/opportuni
 import { reconcileActions } from "./loops/engine.ts";
 import { getTimers } from "./loops/timers.ts";
 import { typeCloseCall } from "./pipeline/categories.ts";
-import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendPack, sendUrgentPings } from "./notify/messages.ts";
+import { NOT_A_POSTING, sendCard, sendDigest, sendMatchList, sendNewTitles, sendPack, sendUrgentPings } from "./notify/messages.ts";
+import { suggestionsDue, suggestTitles } from "./pipeline/titles-suggest.ts";
 import { html, send, telegramReady } from "./notify/telegram.ts";
 import { addFromLink, syncGmail, syncLinkedIn } from "./pipeline/ingest.ts";
 import { buildFullPack, buildSummary } from "./pipeline/pack.ts";
@@ -316,6 +317,17 @@ export async function digestTick(now = new Date()) {
   await sendDigest(now);
   kvSet("digest.lastDay", today);
   return true;
+}
+
+/**
+ * More titles, about once a week: related titles from the roles I engaged with, and one message
+ * when there are new ones. `force` runs it now (testing, the dashboard's "Look now").
+ */
+export async function titlesTick(now = new Date(), opts: { force?: boolean } = {}) {
+  if (!opts.force && !suggestionsDue(now)) return null;
+  const fresh = await suggestTitles(now);
+  if (fresh.length) await sendNewTitles(fresh);
+  return fresh.length ? { titles: fresh.map((s) => s.title) } : null;
 }
 
 export async function pingTick() {

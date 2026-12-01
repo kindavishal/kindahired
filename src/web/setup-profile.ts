@@ -2,10 +2,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { z } from "zod";
-import { PATHS, ROOT, type Profile } from "../config.ts";
+import { PATHS, ROOT, targetTerms, type Profile } from "../config.ts";
 import { llm } from "../llm/client.ts";
 import { backToSetup, errorBox, hubMode, readForm, refuseCrossOrigin, sameOrigin, sendHtml } from "./forms.ts";
-import { esc, page } from "./ui.ts";
+import { esc, page, postButton } from "./ui.ts";
+import { addTitle, dismissTitle, openSuggestions, suggestTitles } from "../pipeline/titles-suggest.ts";
 
 /**
  * Profile editor, for hub mode (JH_HUB=1): every field of the Profile type, saved to PATHS.profile
@@ -102,10 +103,34 @@ const field = (id: keyof Draft, label: string, d: Draft, type = "text", hint = "
 const area = (id: keyof Draft, label: string, d: Draft, hint: string) =>
   `<div class="form-row"><label for="p-${id}">${label}</label><p class="hint">${hint}</p><textarea class="field" id="p-${id}" name="${id}"${id === "targets" ? " required" : ""}>${esc(d[id])}</textarea></div>`;
 
+/**
+ * "What you're going for": the target roles and search phrases in use, and related titles
+ * suggested from the roles the person engaged with, each with Add and Not for me.
+ */
+export function goingForSection(p: Partial<Profile> | null): string {
+  const targets = p?.targets ?? [];
+  const fromTargets = new Set(targets.flatMap(targetTerms));
+  const extra = (p?.keywords ?? []).filter((k) => !fromTargets.has(k.trim().toLowerCase()));
+  const chips = (xs: string[]) => `<div class="btn-row">${xs.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}</div>`;
+  const list = openSuggestions();
+  const act = (intent: string, id: number, label: string, variant: "primary" | "quiet") => postButton("/setup/profile", label, { hidden: { intent, id: String(id) }, variant });
+  const rows = list.map((s) => `<div class="setup-row"><div><p class="card-title">${esc(s.title)}</p>${s.reason ? `<p class="card-sub">${esc(s.reason)}.</p>` : ""}</div>
+<div class="btn-row">${act("title-add", s.id, "Add", "primary")}${act("title-no", s.id, "Not for me", "quiet")}</div></div>`).join("");
+  return `<section id="going-for"><div class="section-head"><h2>What you're going for</h2></div>
+<div class="panel">
+<div class="form-row"><p class="card-title">Target roles</p>${targets.length ? chips(targets) : `<p class="hint">None yet. Add one under Target roles below.</p>`}</div>
+${extra.length ? `<div class="form-row"><p class="card-title">Also searching for</p>${chips(extra)}</div>` : ""}
+<div class="form-row"><p class="card-title">Titles you might also fit</p><p class="hint">Suggested each week from the roles you prepare, apply to or rate a good fit. Add puts a title in your search phrases, so new roles under that name count as a match. Nothing is added unless you choose it.</p></div>
+${rows || `<div class="setup-row"><p class="card-sub">No suggestions right now. They come once you've prepared, applied to or rated a few roles.</p></div>`}
+</div>
+<div class="btn-row" style="margin-top:var(--s3)">${postButton("/setup/profile", "Look for titles now", { hidden: { intent: "titles-look" }, variant: "quiet" })}</div>
+</section>`;
+}
+
 function profilePage(d: Draft, o: { errors?: string[]; flash?: string | null; filled?: boolean } = {}): string {
   return page("Profile · kindahired", `<div class="stack setup">${backToSetup}
 <div><h1>Your profile</h1><p class="lede">Your name and links go on every resume and note. Your target roles decide which job alerts are worth a closer look.</p></div>
-${errorBox(o.errors ?? [])}${o.filled ? `<div class="callout accent"><p>Filled from your resume. Check each field, then save.</p></div>` : ""}
+${errorBox(o.errors ?? [])}${goingForSection(readProfile())}${o.filled ? `<div class="callout accent"><p>Filled from your resume. Check each field, then save.</p></div>` : ""}
 <form method="post" action="/setup/profile" class="stack"><input type="hidden" name="intent" value="save">
 <div class="panel">
 ${field("name", "Name", d)}${field("headline", "Headline", d, "text", "Your current or most recent title.")}
@@ -136,7 +161,28 @@ export async function setupProfileRoute(req: http.IncomingMessage, res: http.Ser
   const form = await readForm(req);
   if (!form) { sendHtml(res, 413, profilePage(draftOf(readProfile()), { errors: ["That was too much text. Paste less and try again."] })); return true; }
 
-  if (form.get("intent") === "parse") {
+  const intent = form.get("intent");
+  if (intent === "title-add" || intent === "title-no") {
+    const id = Number(form.get("id"));
+    const r = intent === "title-add" ? addTitle(id) : dismissTitle(id);
+    res.writeHead(303, { location: "/setup/profile?flash=" + encodeURIComponent(r.message) + "#going-for", "cache-control": "no-store" });
+    res.end();
+    return true;
+  }
+  if (intent === "titles-look") {
+    let flash: string;
+    try {
+      const fresh = await suggestTitles();
+      flash = fresh.length ? `${fresh.length} new title${fresh.length === 1 ? "" : "s"} to look at.` : "No new titles this time.";
+    } catch (err) {
+      flash = `Couldn't look for titles: ${err instanceof Error ? err.message.split("\n")[0] : err}`;
+    }
+    res.writeHead(303, { location: "/setup/profile?flash=" + encodeURIComponent(flash) + "#going-for", "cache-control": "no-store" });
+    res.end();
+    return true;
+  }
+
+  if (intent === "parse") {
     const text = (form.get("resume") ?? "").trim();
     if (text.length < 50) {
       sendHtml(res, 400, profilePage(draftOf(readProfile()), { errors: ["Paste the text of your resume first."] }));
