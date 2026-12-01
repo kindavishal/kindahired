@@ -141,6 +141,8 @@ const GENERIC = new Set([
   "technical", "product", "business", "content", "growth", "and", "the", "for", "of", "with",
 ]);
 const EARLY = /\b(?:intern|internship|apprentice|apprenticeship|trainee|fresher|new grad)\b/i;
+/** Level words: "Senior Developer Advocate" should still find "Developer Advocate". */
+const LEVEL = new Set(["senior", "junior", "lead", "leader", "head", "principal", "staff", "director", "vp", "associate", "sr", "jr", "chief", "global", "remote", "based", "and", "the", "for", "of", "with"]);
 
 const expand = (s: string) => s.toLowerCase()
   .replace(/\bdev ?rel\b/g, "developer relations").replace(/\bdx\b/g, "developer experience").replace(/\bgtm\b/g, "go-to-market")
@@ -149,21 +151,22 @@ const expand = (s: string) => s.toLowerCase()
   .replace(/[^a-z0-9+#]+/g, " ").replace(/\s+/g, " ").trim();
 const stem = (w: string) => w.replace(/(?:acy|ate|ates|ating|ation|ations|ions|ion|ers|er|s)$/i, "");
 const words = (s: string) => s.split(" ").filter((w) => w.length >= 3 && !GENERIC.has(w)).map(stem);
+const allWords = (s: string) => s.split(" ").filter((w) => w.length >= 2 && !LEVEL.has(w)).map(stem);
 
 /**
  * How well a title matches a role someone typed: 2 when the title holds the whole role ("Senior
- * Developer Advocate" for "developer advocate"), 1 when it holds every distinctive word of it
- * ("Advocate, Developer Relations"), 0 otherwise. Early-career roles only match when asked for.
+ * Developer Advocate" for "developer advocate"), 1 when it holds every word of it apart from level
+ * words like "senior" ("Advocate, Developer Relations"), 0 otherwise. A role made only of broad
+ * words ("Product Manager") needs the whole phrase. Early-career roles only match when asked for.
  */
 export function titleMatch(role: string, title: string): 0 | 1 | 2 {
   const q = expand(role), t = expand(title);
   if (!q || !t) return 0;
   if (EARLY.test(t) && !EARLY.test(q)) return 0;
   if (` ${t} `.includes(` ${q} `)) return 2;
-  const need = words(q);
-  if (!need.length) return 0;
-  const have = new Set(words(t));
-  return need.every((w) => have.has(w)) ? 1 : 0;
+  if (!words(q).length) return 0;
+  const have = new Set(allWords(t));
+  return allWords(q).every((w) => have.has(w)) ? 1 : 0;
 }
 
 /** Open roles that match, best match first, then the newest. */

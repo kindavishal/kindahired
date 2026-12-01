@@ -208,7 +208,8 @@
 .logos { list-style: none; margin: 0 auto; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 28px 56px; }
 .logos img { display: block; height: auto; }
 @media (max-width: 480px) {
-  .logos { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; align-items: center; gap: 20px 24px; }
+  .logos { gap: 18px 28px; }
+  .logos img { height: 22px; width: auto; }
 }
 .promises { text-align: left; }
-@media (max-width: 360px) { .logos { gap: 16px 14px; } }
+@media (max-width: 360px) { .logos { gap: 16px 20px; } .logos img { height: 19px; } }
