@@ -64,14 +64,21 @@ export class XBudgetReached extends Error {}
 /** X itself refused: the developer account's prepaid balance is empty. */
 export class XNoCredits extends XBudgetReached {}
 
+/** The most one request can be estimated at: a full page of 100 posts plus their authors. */
+const ONE_REQUEST = () => 200 * PRICE.read;
+
 /**
  * Whether a call that may cost `estimate` dollars fits. The month's cap is hard. Each day may also
  * spend its share of what's left, plus whatever earlier days didn't use, so quiet days roll over.
+ * A day that hasn't spent anything yet can always make one request, even one priced above its
+ * share: on the 1st nothing has rolled over, and a thread read ($0.50 at most) would otherwise
+ * never fit under $15 / 31 days.
  */
 export function canSpend(estimate: number, now = new Date()): boolean {
   const left = monthlyBudget() - Number(kvGet(`x.spent.${month(now)}`) ?? 0);
   if (estimate > left) return false;
   const today = Number(kvGet(`x.spentDay.${day(now)}`) ?? 0);
+  if (today === 0 && estimate <= ONE_REQUEST()) return true;
   const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
   const daysLeft = daysInMonth - now.getUTCDate() + 1;
   const todayShare = (left + today) / daysLeft;
