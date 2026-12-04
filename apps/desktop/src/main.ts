@@ -7,6 +7,7 @@ import config from "../app.config.json" with { type: "json" };
 import { startWorker, type WorkerStatus } from "../../../src/worker/client.ts";
 import { flushUsage, UsageTally, type DesktopFeature } from "./usage.ts";
 import { checkClaude, CLAUDE_INSTALL_URL, findClaude, widenedPath, type ClaudeCheck } from "./claude.ts";
+import { handOff, handOffMessage } from "./connect.ts";
 import { addDone, autostartDesktopEntry, compareVersions, CONNECT_SITES, connectService, deepLinkTarget, type ConnectService, distribution, LINK_SCHEME, loadSettings, normalizeHubUrl, saveSettings, type Settings } from "./settings.ts";
 
 /**
@@ -385,43 +386,52 @@ async function connectAccount(service: ConnectService) {
   // A plain Chrome identity: some sites turn away a login from an app's built-in browser.
   ses.setUserAgent(ses.getUserAgent().replace(/\s+(Electron|kindahired[\w-]*)\/\S+/g, ""));
   const prefs = { partition, contextIsolation: true, sandbox: true, nodeIntegration: false };
-  const win = new BrowserWindow({ width: 520, height: 780, title: `Log in to ${site.label}`, icon: path.join(app.getAppPath(), "assets", "icon.png"), webPreferences: prefs });
+  const title = `Log in to ${site.label} · this window closes by itself`;
+  const win = new BrowserWindow({ width: 520, height: 780, title, icon: path.join(app.getAppPath(), "assets", "icon.png"), webPreferences: prefs });
   connectWin = win;
   win.setMenuBarVisibility(false);
+  // Keep the title: the site's own page title would hide that the window closes by itself.
+  win.on("page-title-updated", (e) => e.preventDefault());
   // "Sign in with Google/Apple" opens a pop-up; it stays in the same throwaway session.
-  win.webContents.setWindowOpenHandler(({ url }) => (/^https:/.test(url) ? { action: "allow", overrideBrowserWindowOptions: { webPreferences: prefs } } : { action: "deny" }));
+  win.webContents.setWindowOpenHandler(({ url }) => (/^https:/.test(url) ? { action: "allow", overrideBrowserWindowOptions: { title, webPreferences: prefs } } : { action: "deny" }));
   trackWindow(win);
 
-  let sending = false;
-  const loggedIn = async () => (await ses.cookies.get({ domain: site.domain })).some((c) => c.name === site.cookie && c.value);
-  const poll = setInterval(async () => {
-    if (sending || win.isDestroyed() || !(await loggedIn().catch(() => false))) return;
-    sending = true;
+  const cookies = () => ses.cookies.get({ domain: site.domain });
+  const send = async (list: Electron.Cookie[]) => {
+    const res = await fetch(new URL("worker/session", HUB_URL), {
+      method: "POST",
+      headers: { authorization: `Bearer ${await readToken()}`, "content-type": "application/json" },
+      body: JSON.stringify({ service, cookies: list }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    return { status: res.status, error: res.ok ? undefined : ((await res.json().catch(() => null)) as { error?: string } | null)?.error };
+  };
+
+  // One hand-off per window, however it ends: the app noticing the login, or the person closing
+  // the window. The window's session is wiped only after it, so closing never loses a login.
+  let finishing: Promise<void> | null = null;
+  const finish = (closedByPerson: boolean) => (finishing ??= (async () => {
     clearInterval(poll);
-    // The site sets a few more cookies right after the login one.
-    await new Promise((r) => setTimeout(r, 3000));
-    const cookies = await ses.cookies.get({ domain: site.domain });
-    let error = "";
-    try {
-      const res = await fetch(new URL("worker/session", HUB_URL), {
-        method: "POST",
-        headers: { authorization: `Bearer ${await readToken()}`, "content-type": "application/json" },
-        body: JSON.stringify({ service, cookies }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!res.ok) error = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The hub answered ${res.status}.`;
-    } catch (err) {
-      error = `Couldn't reach kindahired: ${(err as Error).message}`;
-    }
-    if (!win.isDestroyed()) win.close();
-    if (error) void dialog.showMessageBox({ type: "warning", message: `${site.label} isn't connected yet.`, detail: error });
-    openDashboard(new URL(`setup/connections?flash=${encodeURIComponent(error ? `${site.label} isn't connected yet.` : `${site.label} is connected. The first read starts in a minute.`)}`, HUB_URL).toString());
-  }, 1500);
-  win.on("closed", () => {
-    clearInterval(poll);
+    if (!closedByPerson) await new Promise((r) => setTimeout(r, 3000)); // the site sets a few more cookies right after the login one
+    const result = await handOff(site.cookie, { cookies, send });
+    if (!win.isDestroyed()) win.destroy();
     if (connectWin === win) connectWin = null;
-    // Nothing of the login stays on this computer.
     void ses.clearStorageData();
+    const msg = handOffMessage(site.label, result, closedByPerson);
+    if (msg.dialog) void dialog.showMessageBox({ type: "warning", message: `${site.label} isn't connected yet.`, detail: msg.dialog });
+    openDashboard(new URL(`setup/connections?flash=${encodeURIComponent(msg.flash)}`, HUB_URL).toString());
+  })());
+
+  const poll = setInterval(async () => {
+    if (finishing || win.isDestroyed()) return;
+    if ((await cookies().catch(() => [])).some((c) => c.name === site.cookie && c.value)) void finish(false);
+  }, 1500);
+  // Closed by the person: hide the window, finish the hand-off, then let it go.
+  win.on("close", (e) => {
+    if (win.isDestroyed() || quitting) return;
+    e.preventDefault();
+    win.hide();
+    void finish(true);
   });
   void win.loadURL(site.login);
 }
