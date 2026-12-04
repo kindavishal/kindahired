@@ -5,7 +5,7 @@ import { aiAvailable, askAi } from "./admin-ask.ts";
 import { answerHtml, looksLikeQuestion } from "./admin-search.ts";
 import type { NoteKey } from "./admin-today.ts";
 import { initSnoozes, listSnoozes, markHandled, snooze, snoozeUntil, unsnooze } from "./admin-snooze.ts";
-import { addRequest, cleanRole, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
+import { addRequest, cleanRole, validateAdminAdd, getRequest, listRequests, recordDecision, requestByEmail, waitlistCount, setTelegramMessage, validateRequest, type AccessRequest } from "./early-access.ts";
 import { hubCapacity, seatsLeft } from "./capacity.ts";
 import { rolesService } from "./board-index.ts";
 import { peekService } from "./peek.ts";
@@ -35,6 +35,7 @@ import type { EngineStats } from "../worker/stats.ts";
  *   GET  /admin/insights.json              the same numbers as JSON, for scripts and trackers
  *   POST /admin/requests/<id>/approve      approve (or retry what failed)
  *   POST /admin/requests/<id>/decline      decline, and email them that we'll write when there's room
+ *   POST /admin/people/add                 add someone yourself: email, linkedin?, role? (approved straight away)
  *   GET  /admin/people, /access, /insights the other views (/admin itself is Today, the queue)
  *   POST /admin/today/snooze               set a Today item aside: for=1d|3d|7d, done (handled), undo
  *   GET  /admin/people/<id>                one person's page
@@ -317,6 +318,22 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
   }
 
+  /**
+   * The operator adds someone by hand: it's recorded as a request they approved, so it gets the
+   * same account, engine and invite as any approval, shows under Access, and a failed step can be retried.
+   */
+  async function addByAdmin(form: URLSearchParams, by: string): Promise<string> {
+    const v = validateAdminAdd(form.get("email"), form.get("linkedin"), form.get("role"));
+    if ("error" in v) return v.error;
+    const existing = loadPeople(ctx.dir).find((p) => p.email.toLowerCase() === v.email);
+    if (existing) return `${v.email} already has an account (${existing.id}).`;
+    const added = addRequest(ctx.db, { ...v, ip: "admin", verified: true, byAdmin: true });
+    if ("error" in added) return "Couldn't add them. Try again.";
+    if (added.request.status === "approved") return `${v.email} was approved already. Retry their failed steps under Access.`;
+    ctx.log(`early access: ${by} added ${v.email} by hand`);
+    return decide(added.request.id, "approve");
+  }
+
   /** An Approve / Decline tap from an operator's chat. Returns false for any other update. */
   async function onCallback(u: { callback_query?: { id?: string; data?: string; message?: { chat?: { id: number } } } }): Promise<boolean> {
     const q = u.callback_query;
@@ -451,7 +468,8 @@ export function earlyAccess(ctx: EarlyAccessContext) {
     }
     const m = url.pathname.match(/^\/admin\/requests\/(\d+)\/(approve|decline)$/);
     const pm = url.pathname.match(/^\/admin\/people\/([a-z0-9-]+)(?:\/(message|note))?$/);
-    if (req.method === "POST" && (m || url.pathname === "/admin/today/snooze" || url.pathname === "/admin/messages/send" || url.pathname === "/admin/settings" || pm?.[2])) {
+    const adding = url.pathname === "/admin/people/add";
+    if (req.method === "POST" && (m || adding || url.pathname === "/admin/today/snooze" || url.pathname === "/admin/messages/send" || url.pathname === "/admin/settings" || pm?.[2])) {
       // A change must come from the admin page itself.
       const from = String(req.headers.origin ?? req.headers.referer ?? "");
       let ok = false;
@@ -464,6 +482,7 @@ export function earlyAccess(ctx: EarlyAccessContext) {
       if (!(back in ADMIN_VIEWS) && !/^\/admin\/people\/[a-z0-9-]+$/.test(back)) back = "/admin";
       let flash: string;
       if (m) flash = await decide(Number(m[1]), m[2] as "approve" | "decline");
+      else if (adding) { back = "/admin/people"; flash = await addByAdmin(form, email); }
       else if (pm?.[2] === "message") { back = `/admin/people/${pm[1]}`; flash = await sendToPerson(pm[1], form); }
       else if (url.pathname === "/admin/settings") {
         const what = form.get("do") ?? "";

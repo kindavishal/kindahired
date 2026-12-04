@@ -571,7 +571,7 @@ export function adminPage(o: { requests: AccessRequest[]; people: PersonRow[]; s
   const reqRow = (r: AccessRequest) => {
     const waited = (now - r.created_at) / HOUR;
     return `<tr data-f-status="${esc(failed(r) ? "approved, steps failed" : r.status)}" data-f-email="${r.verified ? "Confirmed" : "Not confirmed"}">
-<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div>${r.role ? `<div class="muted">${esc(r.role)}</div> ` : ""}<a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
+<td data-sort="${esc(r.email.toLowerCase())}"><div class="who">${esc(r.email)}</div>${r.role ? `<div class="muted">${esc(r.role)}</div> ` : ""}${r.linkedin ? `<a href="${esc(r.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}${r.verified ? ` <span class="chip">email confirmed</span>` : ""}${stepsList(r.steps)}</td>
 <td data-sort="${r.status === "pending" ? r.created_at : r.decided_at ?? ""}">${r.status === "pending" ? `<span class="${waited >= 72 ? "bad-text" : waited >= 24 ? "warn-text" : ""}">asked ${ago(r.created_at, now)}</span>` : `${esc(r.status)} ${ago(r.decided_at, now)}`}</td>
 <td><div class="actions">${r.status === "pending"
       ? button(`/admin/requests/${r.id}/approve`, "Approve", "primary") + button(`/admin/requests/${r.id}/decline`, "Decline")
@@ -619,6 +619,12 @@ ${tile("Online now", t.onlineNow, t.people ? `${pct(t.onlineNow, t.people)}% of 
 ${tile("Desktop jobs", jobRuns ? `${pct(t.jobsDone24h, jobRuns)}%` : "–", jobRuns ? `succeeded · ${t.jobsFailed24h} of ${jobRuns} failed in 24 h` : "none in 24 h", jobRuns && t.jobsFailed24h / jobRuns > 0.2 ? "alert" : "")}
 ${tile("Open actions", t.openActions, `${t.overdueActions} overdue`, t.openActions && t.overdueActions / t.openActions > 0.5 ? "alert" : "")}
 </section>
+<details class="add-person"><summary class="btn primary">Add person</summary><div class="panel pad"><form method="post" action="/admin/people/add" class="add-form">
+<label class="field"><span>Email</span><input type="email" name="email" required maxlength="254" autocomplete="off" placeholder="name@example.com"></label>
+<label class="field"><span>LinkedIn <span class="muted">optional</span></span><input name="linkedin" maxlength="300" autocomplete="off" placeholder="linkedin.com/in/their-name"></label>
+<label class="field"><span>Role they're after <span class="muted">optional</span></span><input name="role" maxlength="80" autocomplete="off" placeholder="Product designer"></label>
+<div class="add-go"><button class="btn primary">Add and send invite</button><p class="sub">Creates their account, starts their dashboard and emails them a sign-in invite, the same as approving a request.</p></div>
+</form></div></details>
 <form id="pick" method="get" action="/admin/messages/new"></form>
 <section><h2>Everyone · ${ins.people.length} <span class="muted">needing attention first</span><button class="btn sm" form="pick">Write to selected</button></h2><div class="panel">${ins.people.length
     ? `<table class="people"${tools(ins.people.length, "people", "people", "health:App,telegram:Telegram")}><thead><tr><th>Who</th><th data-type="rank" data-dirs="Needs attention first|Healthy first">App</th><th data-type="date">Last active</th><th class="num">Roles</th><th class="num">Packs</th><th class="num">Applied</th><th class="num">Outreach</th><th class="num">Actions</th><th class="num">Jobs 24 h</th></tr></thead><tbody>${ins.people.map((p) => personRow(p, now, chOf.get(p.id))).join("")}</tbody></table>`
@@ -697,7 +703,9 @@ details.more>summary{cursor:pointer;list-style:none}details.more>summary::-webki
 .templates{display:flex;flex-wrap:wrap;gap:6px}.chip-link{font-size:13px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink-2)}.chip-link:hover{border-color:var(--ink-3)}.chip-link.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .channel{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px}.channel label{display:flex;gap:6px;align-items:center}
 .field{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500}.field input,.field textarea{font:inherit;font-weight:400;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);width:100%}
-.field textarea{resize:vertical;line-height:20px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.field textarea{resize:vertical;line-height:20px}.add-person{margin:0 0 20px}.add-person>summary{list-style:none;display:inline-flex;align-items:center;cursor:pointer}.add-person>summary::-webkit-details-marker{display:none}.add-person[open]>summary{margin-bottom:12px}
+.add-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}.add-go{grid-column:1/-1;display:flex;gap:12px;align-items:center}.add-go .sub{margin:0}.add-go .btn{flex-shrink:0}@media(max-width:720px){.add-form{grid-template-columns:1fr}.add-go{flex-direction:column;align-items:flex-start}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .msg details{margin-top:4px;font-size:13px}.msg summary{cursor:pointer}.msg-body{white-space:pre-wrap;font:inherit;font-size:13px;margin:6px 0 0;padding:10px;background:var(--track);border-radius:6px}
 .flash.soft{background:var(--track);color:var(--ink-2)}a.who{text-decoration:none}a.who:hover{text-decoration:underline}
 .tbl{overflow-x:auto;margin:0 -16px -16px}.states td:first-child{overflow-wrap:anywhere}.states th:first-child,.states td:first-child{padding-left:16px}.pick{margin-right:6px}.pick input{vertical-align:-2px}h2 .btn{margin-left:auto}.lede-sm{margin:0}.plain{margin:0;padding-left:18px}.rules{margin-top:6px;color:var(--ink-2)}.chip-link.off{opacity:.5}.recipients{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.recipient{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}.recipient details{flex-basis:100%;font-size:13px}.recipient.skipped label{color:var(--ink-3)}.preview{margin-top:6px}.group legend{padding:0 6px;margin-left:-6px}.send-bar{position:sticky;bottom:12px;box-shadow:0 4px 12px rgb(0 0 0 / .08)}

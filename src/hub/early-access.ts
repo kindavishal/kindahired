@@ -66,6 +66,20 @@ export function validateRequest(rawEmail: unknown, rawLinkedin: unknown): { emai
   return { email, linkedin: `https://www.linkedin.com/in/${slug}` };
 }
 
+/**
+ * The operator's Add person form: an email, and optionally a LinkedIn profile link and a role.
+ * The LinkedIn link is checked like the landing page's when given; left out, it's stored empty.
+ */
+export function validateAdminAdd(rawEmail: unknown, rawLinkedin: unknown, rawRole: unknown): { email: string; linkedin: string; role: string | null } | { error: string } {
+  const email = String(rawEmail ?? "").trim().toLowerCase();
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "That doesn't look like an email address." };
+  const role = cleanRole(rawRole);
+  if (!String(rawLinkedin ?? "").trim()) return { email, linkedin: "", role };
+  const v = validateRequest(email, rawLinkedin);
+  if ("error" in v) return { error: "That LinkedIn link isn't a profile link, like linkedin.com/in/their-name. Leave it empty if you don't have it." };
+  return { ...v, role };
+}
+
 /** The role someone typed: one line, at most 80 characters, or null. */
 export function cleanRole(raw: unknown): string | null {
   const s = String(raw ?? "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -79,14 +93,14 @@ export const PER_IP_PER_HOUR = 5;
  * Adds a request. An email that already asked gets the existing request back (`created` false), so
  * asking twice is harmless and tells nobody whether an address was already there.
  */
-export function addRequest(db: DatabaseSync, r: { email: string; linkedin: string; ip: string; verified?: boolean; role?: string | null }, now = Date.now()): { request: AccessRequest; created: boolean } | { error: "rate" } {
+export function addRequest(db: DatabaseSync, r: { email: string; linkedin: string; ip: string; verified?: boolean; role?: string | null; byAdmin?: boolean }, now = Date.now()): { request: AccessRequest; created: boolean } | { error: "rate" } {
   const existing = db.prepare("SELECT * FROM access_requests WHERE email = ?").get(r.email) as AccessRequest | undefined;
   if (existing) {
     if (r.verified && !existing.verified) db.prepare("UPDATE access_requests SET verified = 1 WHERE id = ?").run(existing.id);
     return { request: { ...existing, verified: r.verified ? 1 : existing.verified }, created: false };
   }
   const recent = db.prepare("SELECT count(*) AS n FROM access_requests WHERE ip = ? AND created_at > ?").get(r.ip, now - 3_600_000) as { n: number };
-  if (recent.n >= PER_IP_PER_HOUR) return { error: "rate" };
+  if (!r.byAdmin && recent.n >= PER_IP_PER_HOUR) return { error: "rate" };
   const request = db.prepare("INSERT INTO access_requests (email, linkedin, ip, created_at, verified, role) VALUES (?, ?, ?, ?, ?, ?) RETURNING *")
     .get(r.email, r.linkedin, r.ip, now, r.verified ? 1 : 0, r.role ?? null) as unknown as AccessRequest;
   return { request, created: true };
