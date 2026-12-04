@@ -52,8 +52,8 @@ function riskNote(s: Service): string {
 
 function consentForm(s: Service): string {
   const { label } = SERVICE[s];
-  return `<form method="post" action="${PATH}/${s}/consent" class="stack">
-<label class="choice"><input type="checkbox" name="understand" value="1" required> I understand the risk to my ${label} account and want kindahired to read it through my login.</label>
+  return `<form method="post" action="${PATH}/${s}/consent" class="conn-sub">
+<label class="consent"><input type="checkbox" name="understand" value="1" required> I understand the risk to my ${label} account and want kindahired to read it through my login.</label>
 <div class="btn-row"><button class="btn${s === "linkedin" ? " primary" : ""}">Agree and continue</button></div></form>`;
 }
 
@@ -67,7 +67,7 @@ function connectStep(s: Service): string {
   }
   return `<p>The app opens ${label}'s own login page. Your password goes only to ${label}. Once you're in, the window closes by itself and this page shows ${label} as connected.</p>
 <p>${linkButton(link, `Log in to ${label} in the app`, "primary")}</p>
-<p class="hint">${inApp() ? "" : "Your browser may ask to open kindahired. "}Needs app version ${CONNECT_APP_VERSION} or later. If nothing opens, update the app from its menu.</p>`;
+<p class="card-sub">${inApp() ? "" : "Your browser may ask to open kindahired. "}Needs app version ${CONNECT_APP_VERSION} or later. If nothing opens, update the app from its menu.</p>`;
 }
 
 function state(s: Service): { badge: string; line: string } {
@@ -98,9 +98,9 @@ ${loggedOutAt("linkedin") ? connectStep("linkedin") : ""}
   } else if (consent("linkedin")) {
     body = `<p>${esc(st.line)}</p>${connectStep("linkedin")}<div class="btn-row">${disconnectButton("linkedin")}</div>`;
   } else {
-    body = `<p>Brings in the jobs you save on LinkedIn, keeps applied roles up to date, and files recruiter messages on their roles.</p>${riskNote("linkedin")}${consentForm("linkedin")}`;
+    body = `<p class="card-desc">Brings in the jobs you save on LinkedIn, keeps applied roles up to date, and files recruiter messages on their roles.</p>${riskNote("linkedin")}${consentForm("linkedin")}`;
   }
-  return `<section class="panel stack"><div class="setup-row"><div><h2>LinkedIn</h2></div>${st.badge}</div>${body}</section>`;
+  return `<section class="card"><div class="conn-head"><h2 class="card-title lg">LinkedIn</h2>${st.badge}</div>${body}</section>`;
 }
 
 function xCard(o: { errors?: string[] }): string {
@@ -112,16 +112,16 @@ function xCard(o: { errors?: string[] }): string {
   const apiNow = mode === "api"
     ? `<p>Reading with your API key. Spent $${spentThisMonth().toFixed(2)} of your $${monthlyBudget()} monthly budget.${browserConnected("x") ? " Your login isn't used while a key is set." : ""}</p>`
     : "";
-  const api = `<div class="stack"><h3>Official X API (recommended)</h3>
+  const api = `<div class="conn-sub"><h3>Official X API (recommended)</h3>
 <p>The safe way: X allows reading through its API, so your account isn't at risk. You need your own X developer account. Create an app at <a href="https://console.x.com" target="_blank" rel="noopener">console.x.com</a>, add a prepaid balance (X charges for each post read), and copy the app's <strong>Bearer Token</strong>. The budget below stops reading for the month once it's spent.</p>
-<p class="hint">With a key, kindahired reads hiring searches, accounts and threads you watch. Bookmarks need your login.</p>
+<p class="card-sub">With a key, kindahired reads hiring searches, accounts and threads you watch. Bookmarks need your login.</p>
 ${apiNow}${errorBox(o.errors ?? [])}
-<form method="post" action="${PATH}/x/keys" class="stack" autocomplete="off">
-<div class="form-row"><label for="x-token">Bearer token</label><p class="hint">Now: <strong>${esc(secretLabel(token))}</strong>.</p>
+<form method="post" action="${PATH}/x/keys" class="conn-form" autocomplete="off">
+<div class="panel"><div class="form-row"><label for="x-token">Bearer token</label><p class="card-sub">Now: <strong>${esc(secretLabel(token))}</strong></p>
 <input id="x-token" type="password" name="X_BEARER_TOKEN" value="" autocomplete="off" spellcheck="false" placeholder="${token ? "Replace: paste a new token" : "Paste the token"}">
 ${token ? `<label class="choice"><input type="checkbox" name="X_BEARER_TOKEN__remove" value="1"> Remove this key</label>` : ""}</div>
-<div class="form-row"><label for="x-budget">Monthly budget (USD)</label><p class="hint">Reading stops for the month at this spend. Default $15.</p>
-<input id="x-budget" type="number" min="0" step="any" name="X_MONTHLY_BUDGET_USD" value="${esc(env.get("X_MONTHLY_BUDGET_USD") ?? "")}"></div>
+<div class="form-row"><label for="x-budget">Monthly budget (USD)</label><p class="card-sub">Reading stops for the month at this spend. Default $15.</p>
+<input id="x-budget" type="number" min="0" step="any" name="X_MONTHLY_BUDGET_USD" value="${esc(env.get("X_MONTHLY_BUDGET_USD") ?? "")}"></div></div>
 <div class="btn-row"><button class="btn primary">Save and restart</button></div></form></div>`;
   let login: string;
   if (browserConnected("x")) {
@@ -131,18 +131,18 @@ ${token ? `<label class="choice"><input type="checkbox" name="X_BEARER_TOKEN__re
   } else {
     login = `${riskNote("x")}${consentForm("x")}`;
   }
-  return `<section class="panel stack"><div class="setup-row"><div><h2>X</h2></div>${status}</div>
-<p>Finds roles posted on X: in your bookmarks, from accounts and threads you watch, and in searches for your roles.</p>
+  return `<section class="card"><div class="conn-head"><h2 class="card-title lg">X</h2>${status}</div>
+<p class="card-desc">Finds roles posted on X: in your bookmarks, from accounts and threads you watch, and in searches for your roles.</p>
 ${api}
-<details class="stack"${consent("x") || browserConnected("x") ? " open" : ""}><summary><strong>Or connect through your X login (not recommended)</strong></summary>${login}</details>
+<details class="conn-more"${consent("x") || browserConnected("x") ? " open" : ""}><summary>Or connect through your X login (not recommended)</summary><div>${login}</div></details>
 </section>`;
 }
 
 function connectionsPage(o: { errors?: string[]; flash?: string | null } = {}): string {
   return page("LinkedIn and X · kindahired", `<div class="stack setup">${backToSetup}
 <div><h1>LinkedIn and X</h1><p class="lede">kindahired reads, and never posts. Here's how each one connects, and what it means for your account.</p></div>
-${linkedinCard()}
-${xCard(o)}
+<div class="conn-list">${linkedinCard()}
+${xCard(o)}</div>
 </div>`, { tab: "setup", flash: o.flash });
 }
 

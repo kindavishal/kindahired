@@ -784,6 +784,25 @@ details.fold>.prose{margin-top:10px}
 .setup-row:first-child{border-top:0}
 .setup-row>div{flex:1 1 280px;min-width:0}
 .setup-row .card-sub{margin-top:2px}
+.callout.warn{background:var(--warn-soft);color:var(--ink)}
+.callout>ul{flex:1 1 100%;margin:0;padding-left:var(--s5);display:grid;gap:var(--s2)}
+.conn-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s3)}
+.conn-sub{display:flex;flex-direction:column;gap:var(--s3);padding-top:var(--s4);border-top:1px solid var(--line)}
+.conn-sub .panel,.conn-form .panel{margin-top:0}
+.conn-form{display:flex;flex-direction:column;gap:var(--s3)}
+.conn-list{display:flex;flex-direction:column;gap:var(--s4)}
+.consent{display:flex;align-items:flex-start;gap:var(--s2);font-weight:500}
+.consent input{margin-top:3px;flex:none}
+details.conn-more{border-top:1px solid var(--line);padding-top:var(--s4)}
+details.conn-more>summary{cursor:pointer;display:flex;align-items:center;gap:var(--s2);font-weight:500;color:var(--ink-2)}
+details.conn-more>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s;flex:none}
+details.conn-more[open]>summary::before{transform:rotate(45deg)}
+details.conn-more[open]>summary{margin-bottom:var(--s4)}
+details.conn-more>div{display:flex;flex-direction:column;gap:var(--s3)}
+.gmail-accounts{list-style:none;margin:0;padding:0}
+.gmail-accounts>li{justify-content:space-between;padding:var(--s3) var(--s4);border-top:1px solid var(--line)}
+.gmail-accounts>li:first-child{border-top:0}
+.gmail-accounts>li>span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
 .form-row{display:grid;gap:6px;padding:var(--s3) var(--s4);border-top:1px solid var(--line)}
 .form-row:first-child{border-top:0}
 .form-row>label,.form-row>legend{font-weight:500}
