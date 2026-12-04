@@ -100,7 +100,7 @@ function otherAccounts(): string {
   }).join("");
   return `<h2>Other Gmail accounts</h2>
 <p>${extra.length ? "Job email from these inboxes is read too (read-only)." : "Applied from another address? Add that Gmail and its job email is read too. It only asks for Gmail, read-only."}</p>
-${rows ? `<ul class="gmail-accounts">${rows}</ul>` : ""}
+${rows ? `<ul class="panel gmail-accounts">${rows}</ul>` : ""}
 <p>${postButton(ADD_PATH, "Add another Gmail")}</p>`;
 }
 
