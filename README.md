@@ -245,15 +245,18 @@ npm run jh -- service:install
 
 The service keeps the Mac awake while it's on power. If the Mac sleeps, overnight alerts wait until it wakes.
 
-## Other inboxes (Outlook, other Gmail accounts)
+## Other inboxes (other Gmail accounts, Outlook)
 
-The tool reads one Gmail account: the one you connected in step 2. Send your other inboxes there:
+**Another Gmail:** add it and its job email is read alongside your main account. It only asks for Gmail, read-only. Calendar, Sheets and Drive stay on the main account.
 
-- **Outlook:** Settings → Mail → Rules → Add new rule → apply to all messages → **Redirect to** your connected Gmail. Use Redirect, not Forward: Redirect keeps the original sender, so the tool knows who wrote.
-- **Another Gmail:** Settings → Forwarding and POP/IMAP → add your connected Gmail as a forwarding address. Gmail forwarding keeps the original sender.
-- Add every address you send from to `MY_EMAILS` in `.env`.
+- On the hub: **Google** page → **Add another Gmail**, then pick the account on Google's screen. The same page lists the extra accounts, with a **Remove** button on each.
+- In the terminal: `npm run jh -- gmail:add`. List them with `gmail:accounts`; stop reading one with `gmail:remove <address>`.
 
-Mail you send from those other inboxes stays there, so the tool can't see your replies. When you answer someone from another inbox (or on LinkedIn or WhatsApp), tap **Replied** on the reminder. That records your reply and starts the follow-up timer.
+The next Gmail sync reads the new account's last 90 days, then its recent mail every 10 minutes like the main one. Mail you send from it counts as yours, so replies there are seen too, and links to a thread open in the right account. If Google stops letting the tool read an account (you removed access, or changed the password), that account is skipped and flagged on the Google page and in `status`; add it again to fix it.
+
+**Outlook:** Settings → Mail → Rules → Add new rule → apply to all messages → **Redirect to** your connected Gmail. Use Redirect, not Forward: Redirect keeps the original sender, so the tool knows who wrote. Add every address you send from to `MY_EMAILS` in `.env`.
+
+Mail you send from Outlook stays there, so the tool can't see those replies. When you answer someone from Outlook (or on LinkedIn or WhatsApp), tap **Replied** on the reminder. That records your reply and starts the follow-up timer.
 
 ## Saving a job you come across
 

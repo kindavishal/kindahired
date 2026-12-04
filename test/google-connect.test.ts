@@ -131,3 +131,89 @@ test("the routes are absent outside hub mode", async () => {
   assert.equal((await get("/oauth/google/callback?code=c&state=s")).status, 404);
   assert.doesNotMatch(await (await get("/")).text(), /href="\/google"/);
 });
+
+// ---------- Another Gmail ----------
+
+const { gmailAccounts, removeGmailAccount, saveGmailAccount, normalAddress } = await import("../src/sources/google-auth.ts");
+const { gmailThreadUrl, mailKey, splitMailKey } = await import("../src/sources/gmail.ts");
+const GMAIL_ONLY = "https://www.googleapis.com/auth/gmail.readonly";
+const addPost = () => fetch(base + "/oauth/google/add", { method: "POST", redirect: "manual", headers: { ...GW, origin: base } });
+
+async function connectMain() {
+  const state = (await start()).searchParams.get("state")!;
+  assert.equal((await get(`/oauth/google/callback?code=main&state=${state}`)).status, 303);
+}
+function exchangeAs(email: string, scope = GMAIL_ONLY) {
+  setGoogleExchange(async (code, redirectUri) => {
+    calls.push({ code, redirectUri });
+    return { tokens: { access_token: "at2", refresh_token: "rt2", scope, token_type: "Bearer", expiry_date: Date.now() + 3600_000 }, email };
+  });
+}
+
+test("adding another Gmail asks for read-only mail, lets you pick the account, and lists it", async () => {
+  for (const a of gmailAccounts()) removeGmailAccount(a);
+  await connectMain();
+  const res = await addPost();
+  assert.equal(res.status, 303);
+  const to = new URL(res.headers.get("location")!);
+  assert.deepEqual(to.searchParams.get("scope")!.split(" "), [GMAIL_ONLY]);
+  assert.equal(to.searchParams.get("prompt"), "consent select_account");
+  assert.equal(to.searchParams.get("include_granted_scopes"), null);
+  const state = to.searchParams.get("state")!;
+  assert.ok(state.startsWith("add."));
+
+  exchangeAs("Work.Me@Example.com");
+  const back = await get(`/oauth/google/callback?code=extra&state=${state}`);
+  assert.equal(back.status, 303);
+  assert.deepEqual(gmailAccounts(), ["work.me@example.com"]);
+  // The main login is untouched.
+  assert.equal(JSON.parse(readFileSync(PATHS.googleToken, "utf8")).refresh_token, "rt");
+  const status = await (await get("/google")).text();
+  assert.match(status, /Other Gmail accounts/);
+  assert.match(status, /work\.me@example\.com/);
+});
+
+test("the main account can't be added twice, and a grant without Gmail saves nothing", async () => {
+  for (const a of gmailAccounts()) removeGmailAccount(a);
+  await connectMain();
+  exchangeAs("sam@example.com");
+  let state = new URL((await addPost()).headers.get("location")!).searchParams.get("state")!;
+  assert.match(await (await get(`/oauth/google/callback?code=x&state=${state}`)).text(), /That's your main account/);
+
+  exchangeAs("other@example.com", "https://www.googleapis.com/auth/drive.file");
+  state = new URL((await addPost()).headers.get("location")!).searchParams.get("state")!;
+  assert.match(await (await get(`/oauth/google/callback?code=x&state=${state}`)).text(), /Reading Gmail wasn't allowed/);
+  assert.deepEqual(gmailAccounts(), []);
+});
+
+test("adding needs the main account first, and cancelling says nothing was added", async () => {
+  const res = await addPost();
+  assert.equal(res.headers.get("location"), "/google");
+  await connectMain();
+  const state = new URL((await addPost()).headers.get("location")!).searchParams.get("state")!;
+  const page = await (await get(`/oauth/google/callback?error=access_denied&state=${state}`)).text();
+  assert.match(page, /nothing was added/);
+});
+
+test("remove forgets an extra account and ignores anything that isn't an address", async () => {
+  await connectMain();
+  saveGmailAccount("x@example.com", { refresh_token: "r" });
+  const remove = (email: string) => fetch(base + "/oauth/google/remove", {
+    method: "POST", redirect: "manual", headers: { ...GW, origin: base, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email }),
+  });
+  assert.equal((await remove("../google-token")).status, 303);
+  assert.equal(existsSync(PATHS.googleToken), true);
+  assert.equal((await remove("x@example.com")).status, 303);
+  assert.deepEqual(gmailAccounts(), []);
+});
+
+test("extra-account ids are keyed by address and open in the right Gmail", () => {
+  assert.equal(normalAddress("../../etc/passwd"), null);
+  assert.equal(normalAddress("a/b@c.d"), null);
+  assert.equal(mailKey(undefined, "18c0ffee"), "18c0ffee");
+  assert.equal(mailKey("w@example.com", "18c0ffee"), "w@example.com:18c0ffee");
+  assert.deepEqual(splitMailKey("w@example.com:18c0ffee"), { account: "w@example.com", id: "18c0ffee" });
+  assert.deepEqual(splitMailKey("18c0ffee"), { id: "18c0ffee" });
+  assert.equal(gmailThreadUrl("18c0ffee"), "https://mail.google.com/mail/u/0/#all/18c0ffee");
+  assert.equal(gmailThreadUrl("w@example.com:18c0ffee"), "https://mail.google.com/mail/?authuser=w%40example.com#all/18c0ffee");
+});

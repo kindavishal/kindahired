@@ -8,6 +8,7 @@
 
 import { all, get, logEvent, nowIso, run } from "../db/index.ts";
 import { completeAction, reconcileActions, type ActionRow } from "../loops/engine.ts";
+import { gmailThreadUrl } from "../sources/gmail.ts";
 
 export type Direct = {
   label: string;
@@ -56,7 +57,7 @@ function loadTargets(actions: ActionRow[]) {
 
 const threadLink = (t: Thread) =>
   t.channel === "linkedin" && t.external_id ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(t.external_id)}/`
-  : t.external_id ? `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(t.external_id)}` : null;
+  : t.external_id ? gmailThreadUrl(t.external_id) : null;
 
 const mailto = (to: string, body?: string, subject?: string) =>
   `mailto:${encodeURIComponent(to)}?${new URLSearchParams({ ...(subject ? { subject } : {}), ...(body ? { body } : {}) }).toString().replace(/\+/g, "%20")}`;

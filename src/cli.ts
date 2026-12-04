@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { env, PATHS, ROOT } from "./config.ts";
-import { all, get, kvGet } from "./db/index.ts";
+import { all, get, kvGet, kvSet } from "./db/index.ts";
 import { findDuplicates, mergeOpportunities } from "./db/merge.ts";
 import { providerId } from "./llm/provider.ts";
 import { mainProvider } from "./llm/registry.ts";
@@ -23,7 +23,7 @@ import { buildPack } from "./pipeline/pack.ts";
 import { interpretImported } from "./import/interpret.ts";
 import { syncSheet } from "./import/mirror.ts";
 import { fetchSheet, importSheetData, readSheetFiles } from "./import/sheet.ts";
-import { connectGoogle, googleConnected } from "./sources/google-auth.ts";
+import { addGmailAccount, connectGoogle, gmailAccounts, googleConnected, removeGmailAccount } from "./sources/google-auth.ts";
 import { linkedinLogin } from "./sources/linkedin.ts";
 import { connectX, monthlyBudget, spentThisMonth, xConfigured, xUserConnected } from "./sources/x.ts";
 import { creditsUsed, firecrawlAvailable, monthlyCredits } from "./sources/firecrawl.ts";
@@ -43,6 +43,7 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     console.log(`Quick steps       ${quickProvider()}`);
     console.log(`Gemini          ${ok(geminiAvailable())}  (${GEMINI_MODEL}; screening falls back to the AI connection without it)`);
     console.log(`Google (Gmail)    ${ok(googleConnected())}  last sync: ${kvGet("gmail.lastSync") ?? "never"}`);
+    for (const a of gmailAccounts()) console.log(`  + ${a}  last sync: ${kvGet(`gmail.lastSync:${a}`) ?? "never"}${kvGet(`gmail.error:${a}`) ? "  (can't be read: run gmail:add again)" : ""}`);
     console.log(`Google Calendar   ${ok(calendarReady())}  ${calendarReady() ? "" : "(run auth:google to allow it)"}`);
     console.log(`LinkedIn messages ${ok(existsSync(PATHS.browserProfile))}  last read: ${kvGet("linkedin.inbox.lastSync") ?? "never"}`);
     console.log(`LinkedIn          ${ok(existsSync(PATHS.browserProfile))}  last sync: ${kvGet("linkedin.lastSync") ?? "never"}`);
@@ -59,7 +60,23 @@ const commands: Record<string, [string, () => Promise<unknown>]> = {
     const ok = await checkConnection((line) => console.log(line));
     if (!ok) process.exitCode = 1;
   }],
-  "auth:google": ["Connect Gmail (read-only) and Sheets", connectGoogle],
+  "auth:google": ["Connect Gmail (read-only) and Sheets", async () => {
+    const email = await connectGoogle();
+    if (email) kvSet("google.email", email);
+  }],
+  "gmail:add": ["Add another Gmail account to read job email from (read-only)", async () => {
+    if (!googleConnected()) throw new Error("Connect your main Google account first: npm run jh -- auth:google");
+    const email = await addGmailAccount(kvGet("google.email"));
+    console.log(`Added ${email}. Its last 90 days are read on the next Gmail sync.`);
+  }],
+  "gmail:accounts": ["List the Gmail accounts being read", async () => {
+    console.log(`Main   ${kvGet("google.email") ?? (googleConnected() ? "(connected)" : "not connected")}`);
+    for (const a of gmailAccounts()) console.log(`Extra  ${a}`);
+  }],
+  "gmail:remove": ["Stop reading an extra Gmail account: gmail:remove <address>", async () => {
+    if (!args[0]) throw new Error("Usage: npm run jh -- gmail:remove <address>");
+    console.log(removeGmailAccount(args[0]) ? `Removed ${args[0]}.` : `${args[0]} isn't one of the extra accounts.`);
+  }],
   "linkedin:login": ["Log in to LinkedIn once in a browser window", linkedinLogin],
   "auth:x": ["Connect your X account (read-only: posts and bookmarks)", connectX],
   "x:scan": ["Check X now: bookmarks, watched threads and accounts, searches", async () => console.log(await scanX(new Date(), { force: true }))],
