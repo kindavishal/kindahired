@@ -396,7 +396,7 @@ async function connectAccount(service: ConnectService) {
   win.webContents.setWindowOpenHandler(({ url }) => (/^https:/.test(url) ? { action: "allow", overrideBrowserWindowOptions: { title, webPreferences: prefs } } : { action: "deny" }));
   trackWindow(win);
 
-  const cookies = () => ses.cookies.get({ domain: site.domain });
+  const cookies = () => ses.cookies.get({ url: site.site });
   const send = async (list: Electron.Cookie[]) => {
     const res = await fetch(new URL("worker/session", HUB_URL), {
       method: "POST",

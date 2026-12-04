@@ -88,9 +88,13 @@ export function deepLinkTarget(link: string, hubUrl: string): string | null {
 /** The sites the app can log in to for the hub (kindahired://connect/<site>). */
 export type ConnectService = "linkedin" | "x";
 
-export const CONNECT_SITES: Record<ConnectService, { label: string; login: string; cookie: string; domain: string }> = {
-  linkedin: { label: "LinkedIn", login: "https://www.linkedin.com/login", cookie: "li_at", domain: "linkedin.com" },
-  x: { label: "X", login: "https://x.com/i/flow/login", cookie: "auth_token", domain: "x.com" },
+/**
+ * `site` is the address whose cookies make up the login: the ones a page there would send. Asking
+ * by domain misses LinkedIn's, which it sets on www.linkedin.com rather than linkedin.com.
+ */
+export const CONNECT_SITES: Record<ConnectService, { label: string; login: string; cookie: string; site: string }> = {
+  linkedin: { label: "LinkedIn", login: "https://www.linkedin.com/login", cookie: "li_at", site: "https://www.linkedin.com" },
+  x: { label: "X", login: "https://x.com/i/flow/login", cookie: "auth_token", site: "https://x.com" },
 };
 
 /** The site a kindahired://connect/<site> link asks to log in to, or null when it isn't one. */
