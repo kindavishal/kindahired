@@ -4,7 +4,11 @@ import type http from "node:http";
 import type { Credentials } from "google-auth-library";
 import { PATHS } from "../config.ts";
 import { kvGet, kvSet } from "../db/index.ts";
-import { CALENDAR_SCOPE, GOOGLE_SCOPES, googleConnected, grantedScopes, oauthClient, saveGoogleToken } from "../sources/google-auth.ts";
+import {
+  CALENDAR_SCOPE, GMAIL_SCOPE, GOOGLE_SCOPES, gmailAccounts, gmailAddress, googleConnected, grantedScopes, normalAddress, oauthClient,
+  removeGmailAccount, saveGmailAccount, saveGoogleToken,
+} from "../sources/google-auth.ts";
+import { readForm } from "./forms.ts";
 import { esc, linkButton, page, postButton } from "./ui.ts";
 
 /**
@@ -17,18 +21,16 @@ const hubMode = () => process.env.JH_HUB === "1";
 const STATE_KEY = "google.oauthStates";
 const EMAIL_KEY = "google.email";
 const STATE_TTL_MS = 10 * 60 * 1000;
+/** States for adding another Gmail start with this, so the callback knows which flow it is finishing. */
+const ADD = "add.";
+const ADD_PATH = "/oauth/google/add";
 
 export type GoogleExchange = (code: string, redirectUri: string) => Promise<{ tokens: Credentials; email?: string }>;
 
 /** Trades the code for tokens, then asks Gmail which account it is (the scopes include no openid). */
 const defaultExchange: GoogleExchange = async (code, redirectUri) => {
   const { tokens } = await oauthClient(redirectUri).getToken(code);
-  let email: string | undefined;
-  try {
-    const res = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { authorization: `Bearer ${tokens.access_token}` } });
-    if (res.ok) email = ((await res.json()) as { emailAddress?: string }).emailAddress;
-  } catch { /* the email is only for display */ }
-  return { tokens, email };
+  return { tokens, email: (await gmailAddress(tokens.access_token)) ?? undefined };
 };
 let exchange: GoogleExchange = defaultExchange;
 
@@ -79,7 +81,8 @@ function statusPage(): string {
 <p class="lede">${email ? `Signed in as <strong>${esc(email)}</strong>.` : "Your Google account is connected."} ${scopes.includes(CALENDAR_SCOPE) ? "Calendar is allowed, so interview times come in on their own." : "Calendar isn't allowed yet, so interview times won't come in."}</p>
 <ul>${GOOGLE_SCOPES.map((s) => `<li>${esc(SCOPE_LABEL[s] ?? s)}: ${scopes.includes(s) ? "allowed" : "not allowed"}</li>`).join("")}</ul>
 ${missing.length ? `<p>Connect again and tick every box to allow the rest.</p>${UNVERIFIED}` : ""}
-<div class="btn-row">${postButton("/oauth/google/start", missing.length ? "Connect again" : "Reconnect Google", { variant: missing.length ? "primary" : "default" })}${linkButton("/", "Back to Home", missing.length ? "default" : "primary")}</div></div>`);
+<div class="btn-row">${postButton("/oauth/google/start", missing.length ? "Connect again" : "Reconnect Google", { variant: missing.length ? "primary" : "default" })}${linkButton("/", "Back to Home", missing.length ? "default" : "primary")}</div>
+${otherAccounts()}</div>`);
   }
   return page("Google · kindahired", `<div class="stack"><h1>Connect Google</h1>
 <p class="lede">The dashboard reads job alerts and replies from your Gmail (read-only, it never sends email), interview times from your Calendar (read-only), and keeps your tracker in Sheets. In Drive it can only see the files it creates.</p>
@@ -87,10 +90,24 @@ ${UNVERIFIED}
 <p>${postButton("/oauth/google/start", "Connect Google", { variant: "primary" })}</p></div>`);
 }
 
-function problem(res: http.ServerResponse, status: number, title: string, body: string): void {
+/** The extra Gmail accounts, each with a Remove button, and the button to add one. */
+function otherAccounts(): string {
+  const extra = gmailAccounts();
+  const rows = extra.map((e) => {
+    const err = kvGet(`gmail.error:${e}`);
+    const note = err ? `<span class="muted"> · can't be read right now. Add it again to fix it.</span>` : "";
+    return `<li class="btn-row"><span><strong>${esc(e)}</strong>${note}</span>${postButton("/oauth/google/remove", "Remove", { variant: "quiet", hidden: { email: e }, confirm: `Stop reading ${e}? Roles and conversations already found stay.` })}</li>`;
+  }).join("");
+  return `<h2>Other Gmail accounts</h2>
+<p>${extra.length ? "Job email from these inboxes is read too (read-only)." : "Applied from another address? Add that Gmail and its job email is read too. It only asks for Gmail, read-only."}</p>
+${rows ? `<ul class="gmail-accounts">${rows}</ul>` : ""}
+<p>${postButton(ADD_PATH, "Add another Gmail")}</p>`;
+}
+
+function problem(res: http.ServerResponse, status: number, title: string, body: string, retry = "/oauth/google/start"): void {
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(page("Google · kindahired", `<div class="stack"><h1>${esc(title)}</h1>${body}
-<div class="btn-row">${postButton("/oauth/google/start", "Try again", { variant: "primary" })}${linkButton("/google", "Back")}</div></div>`));
+<div class="btn-row">${postButton(retry, "Try again", { variant: "primary" })}${linkButton("/google", "Back")}</div></div>`));
 }
 
 /** Handles /google, /oauth/google/start and /oauth/google/callback. Returns false for any other path. */
@@ -104,7 +121,13 @@ export async function googleConnectRoute(req: http.IncomingMessage, res: http.Se
     return true;
   }
 
-  if (path === "/oauth/google/start" && req.method === "POST") {
+  if ((path === "/oauth/google/start" || path === ADD_PATH) && req.method === "POST") {
+    const adding = path === ADD_PATH;
+    if (adding && !googleConnected()) {
+      res.writeHead(303, { location: "/google", "cache-control": "no-store" });
+      res.end();
+      return true;
+    }
     const redirectUri = googleRedirectUri();
     if (!redirectUri) {
       console.error("Google connect: JH_PUBLIC_URL isn't set in hub.env.");
@@ -112,11 +135,12 @@ export async function googleConnectRoute(req: http.IncomingMessage, res: http.Se
       return true;
     }
     let authUrl: string;
-    const state = crypto.randomBytes(24).toString("base64url");
+    const state = (adding ? ADD : "") + crypto.randomBytes(24).toString("base64url");
     try {
-      authUrl = oauthClient(redirectUri).generateAuthUrl({
-        access_type: "offline", prompt: "consent", include_granted_scopes: true, scope: GOOGLE_SCOPES, state,
-      });
+      // Another Gmail asks for mail only, and lets you pick the account rather than reuse the signed-in one.
+      authUrl = oauthClient(redirectUri).generateAuthUrl(adding
+        ? { access_type: "offline", prompt: "consent select_account", scope: [GMAIL_SCOPE], state }
+        : { access_type: "offline", prompt: "consent", include_granted_scopes: true, scope: GOOGLE_SCOPES, state });
     } catch (err) {
       console.error("Google connect:", err);
       problem(res, 500, "Google can't be connected right now", `<p>Try again later.</p>`);
@@ -130,12 +154,25 @@ export async function googleConnectRoute(req: http.IncomingMessage, res: http.Se
     return true;
   }
 
+  if (path === "/oauth/google/remove" && req.method === "POST") {
+    const email = normalAddress((await readForm(req, 4096))?.get("email"));
+    if (email) {
+      removeGmailAccount(email);
+      kvSet(`gmail.error:${email}`, "");
+    }
+    res.writeHead(303, { location: "/google", "cache-control": "no-store" });
+    res.end();
+    return true;
+  }
+
   if (path === "/oauth/google/callback" && req.method === "GET") {
     const state = url.searchParams.get("state");
     const error = url.searchParams.get("error");
     if (error) {
       takeState(state);
-      if (error === "access_denied") {
+      if (error === "access_denied" && state?.startsWith(ADD)) {
+        problem(res, 200, "That Gmail wasn't added", `<p class="lede">You cancelled on Google's screen, so nothing was added. Your main account is still connected.</p>`, ADD_PATH);
+      } else if (error === "access_denied") {
         problem(res, 200, "Google wasn't connected", `<p class="lede">You cancelled on Google's screen, so nothing was connected and nothing was read.</p>
 <p>The dashboard needs Gmail and Calendar (both read-only) and Sheets to find roles and track them. Connect whenever you're ready.</p>${UNVERIFIED}`);
       } else {
@@ -153,6 +190,7 @@ export async function googleConnectRoute(req: http.IncomingMessage, res: http.Se
       problem(res, 400, "Google wasn't connected", `<p>Google didn't send a sign-in code.</p>`);
       return true;
     }
+    if (state!.startsWith(ADD)) return addAccount(res, code, redirectUri);
     try {
       const { tokens, email } = await exchange(code, redirectUri);
       // A reconnect may come back without a refresh token; keep the one we have.
@@ -169,4 +207,33 @@ export async function googleConnectRoute(req: http.IncomingMessage, res: http.Se
   }
 
   return false;
+}
+
+/** Finishes adding another Gmail: saves its read-only login under its address. */
+async function addAccount(res: http.ServerResponse, code: string, redirectUri: string): Promise<true> {
+  let email: string | null;
+  try {
+    const got = await exchange(code, redirectUri);
+    email = normalAddress(got.email);
+    if (!email) {
+      problem(res, 502, "That Gmail wasn't added", `<p>Gmail didn't say which account it was, so nothing was saved.</p>`, ADD_PATH);
+      return true;
+    }
+    if (!(got.tokens.scope ?? "").split(" ").includes(GMAIL_SCOPE)) {
+      problem(res, 200, "That Gmail wasn't added", `<p class="lede">Reading Gmail wasn't allowed, so there's nothing to read. Add it again and tick the Gmail box.</p>`, ADD_PATH);
+      return true;
+    }
+    if (email === normalAddress(kvGet(EMAIL_KEY))) {
+      problem(res, 200, "That's your main account", `<p class="lede">${esc(email)} is already connected above. Pick a different account on Google's screen.</p>`, ADD_PATH);
+      return true;
+    }
+    saveGmailAccount(email, got.tokens);
+    kvSet(`gmail.error:${email}`, "");
+  } catch (err) {
+    problem(res, 502, "That Gmail wasn't added", `<p>The sign-in code couldn't be exchanged: ${esc(err instanceof Error ? err.message : err)}</p>`, ADD_PATH);
+    return true;
+  }
+  res.writeHead(303, { location: "/google", "cache-control": "no-store" });
+  res.end();
+  return true;
 }

@@ -213,7 +213,8 @@ export async function gmailTick() {
   if (!googleConnected()) return null;
   // The 90-day backfill screens hundreds of emails. Without Gemini that would all run on my
   // Claude plan, so until a Gemini key is set only recent mail is screened.
-  const backfill = !kvGet("gmail.backfilled") && (AI_MODE !== "hybrid" || geminiAvailable());
+  // Each inbox, the main one and any added later, gets its 90-day read once.
+  const backfill = AI_MODE !== "hybrid" || geminiAvailable() ? "pending" : false;
   try {
     return await syncGmail({ backfill });
   } catch (err) {

@@ -9,7 +9,8 @@ import {
 import { reconcileActions } from "../loops/engine.ts";
 import { llm } from "../llm/client.ts";
 import { PlanUnavailableError, siteOf } from "../llm/providers.ts";
-import { backfillQuery, getMessages, listMessageIds, RECENT_QUERY, type MailMessage } from "../sources/gmail.ts";
+import { gmailAccounts } from "../sources/google-auth.ts";
+import { backfillQuery, getMessages, listMessageIds, mailKey, RECENT_QUERY, type MailMessage } from "../sources/gmail.ts";
 import { readLinkedInJob, syncLinkedInJobs, type SavedJob } from "../sources/linkedin.ts";
 import { readPage } from "../sources/web.ts";
 import { reviewConversations } from "./review.ts";
@@ -246,27 +247,59 @@ export function fileMessages(batch: MailMessage[], classified: ClassifiedItem[],
   }
 }
 
-/** Pulls new mail, files every job-related message, and returns what's new and urgent. */
-export async function syncGmail(opts: { backfill?: boolean } = {}) {
-  const query = opts.backfill ? backfillQuery() : RECENT_QUERY;
-  const ids = await listMessageIds(query, opts.backfill ? 1000 : 200);
-  const known = new Set(all<{ external_id: string }>("SELECT external_id FROM inbox_items WHERE source = 'gmail'").map((r) => r.external_id));
-  const fresh = ids.filter((m) => !known.has(m.id));
-  const stats: MailStats = { scanned: fresh.length, newJobs: 0, conversations: 0, needsReply: 0, newOpportunityIds: [] };
+/** AI account problems (no credit, bad key) affect every batch and every inbox: stop the whole sync. */
+function stopsEverything(err: unknown): boolean {
+  return err instanceof PlanUnavailableError || err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError
+    || (err instanceof Anthropic.BadRequestError && /credit|billing/i.test(err.message));
+}
+
+const backfilledKey = (account?: string) => (account ? `gmail.backfilled:${account}` : "gmail.backfilled");
+
+/** Reads one inbox: lists the search, then classifies and files the messages not seen before. */
+async function syncInbox(account: string | undefined, backfill: boolean, known: Set<string>, stats: MailStats) {
+  const ids = await listMessageIds(backfill ? backfillQuery() : RECENT_QUERY, backfill ? 1000 : 200, account);
+  const fresh = ids.filter((m) => !known.has(mailKey(account, m.id)));
+  stats.scanned += fresh.length;
 
   for (let i = 0; i < fresh.length; i += 10) {
-    const batch = await getMessages(fresh.slice(i, i + 10).map((m) => m.id));
+    const batch = await getMessages(fresh.slice(i, i + 10).map((m) => m.id), account);
     let classified: ClassifiedItem[];
     try {
       classified = await classifyMail(batch);
     } catch (err) {
       logEvent("gmail.classify_failed", null, String(err));
-      // Account problems (no credit, bad key) affect every batch: stop now, retry on the next run.
-      if (err instanceof PlanUnavailableError || err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError
-        || (err instanceof Anthropic.BadRequestError && /credit|billing/i.test(err.message))) throw err;
+      if (stopsEverything(err)) throw err;
       continue; // not marked as seen, so it's retried next time
     }
     fileMessages(batch, classified, stats);
+  }
+  if (backfill) kvSet(backfilledKey(account), "1");
+}
+
+/**
+ * Pulls new mail from the main Gmail and every extra one, files every job-related message, and
+ * returns what's new and urgent. `backfill`: true reads the last 90 days of every inbox; "pending"
+ * does so only for inboxes not read that far back yet (an account added since); false reads recent mail.
+ */
+export async function syncGmail(opts: { backfill?: boolean | "pending" } = {}) {
+  const known = new Set(all<{ external_id: string }>("SELECT external_id FROM inbox_items WHERE source = 'gmail'").map((r) => r.external_id));
+  const stats: MailStats & { failed?: Record<string, string> } = { scanned: 0, newJobs: 0, conversations: 0, needsReply: 0, newOpportunityIds: [] };
+  const backfillFor = (account?: string) => opts.backfill === true || (opts.backfill === "pending" && !kvGet(backfilledKey(account)));
+
+  await syncInbox(undefined, backfillFor(), known, stats);
+  // An extra inbox that fails (access removed on Google's side) is noted and skipped; the rest carry on.
+  for (const account of gmailAccounts()) {
+    try {
+      await syncInbox(account, backfillFor(account), known, stats);
+      kvSet(`gmail.error:${account}`, "");
+      kvSet(`gmail.lastSync:${account}`, new Date().toISOString());
+    } catch (err) {
+      if (stopsEverything(err)) throw err;
+      const reason = err instanceof Error ? err.message : String(err);
+      (stats.failed ??= {})[account] = reason;
+      kvSet(`gmail.error:${account}`, reason);
+      logEvent("gmail.account_failed", null, { account, reason });
+    }
   }
   // A new email on a role gets its whole conversation re-read, so a status the screener couldn't
   // judge from one message ("we can't relocate you") is still corrected and the summary stays current.
@@ -275,7 +308,6 @@ export async function syncGmail(opts: { backfill?: boolean } = {}) {
     if (changed.length) logEvent("status.corrected", null, changed);
   }
   kvSet("gmail.lastSync", new Date().toISOString());
-  if (opts.backfill) kvSet("gmail.backfilled", "1");
   reconcileActions();
   logEvent("gmail.sync", null, stats);
   return stats;

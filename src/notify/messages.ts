@@ -22,6 +22,7 @@ import { breakdown, upcomingActions, type BreakdownRow } from "../loops/breakdow
 import type { Term } from "../resume/schema.ts";
 import { termsFor } from "../resume/terms.ts";
 import { firstName, isPersonKind, kindLabel, peopleFirst, posterOf } from "../pipeline/poster.ts";
+import { gmailThreadUrl } from "../sources/gmail.ts";
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso.length === 10 ? iso + "T12:00:00Z" : iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
@@ -480,7 +481,7 @@ export function closingNote(o: Opportunity): { text: string; where: string; thre
     : r
       ? `Send it to ${r.name} on LinkedIn${r.linkedin_url ? `: ${r.linkedin_url}` : ""}.`
       : "No email thread or contact on file. Send it wherever you applied or spoke to them.";
-  return { text, where, threadUrl: t && !t.noreply ? `https://mail.google.com/mail/u/0/#all/${t.external_id}` : null };
+  return { text, where, threadUrl: t && !t.noreply ? gmailThreadUrl(t.external_id) : null };
 }
 
 // ---------- X ----------

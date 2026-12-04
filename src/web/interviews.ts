@@ -10,6 +10,7 @@ import { all, get } from "../db/index.ts";
 import { getOpportunity, type Opportunity } from "../db/opportunities.ts";
 import { getBrief, type HiringBrief } from "../pipeline/hiring-brief.ts";
 import { STATUS, copyBlock, day, esc, icon, page, plural } from "./ui.ts";
+import { gmailThreadUrl } from "../sources/gmail.ts";
 
 export type Meeting = {
   id: number; event_id: string; opportunity_id: number | null; title: string; start_at: string; end_at: string;
@@ -74,7 +75,7 @@ export function conversationFor(opportunityId: number, limit = 30): Msg[] {
     { o: opportunityId });
 }
 const threadHref = (m: Pick<Msg, "channel" | "external_id">) =>
-  !m.external_id ? null : m.channel === "linkedin" ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(m.external_id)}/` : `https://mail.google.com/mail/u/0/#all/${encodeURIComponent(m.external_id)}`;
+  !m.external_id ? null : m.channel === "linkedin" ? `https://www.linkedin.com/messaging/thread/${encodeURIComponent(m.external_id)}/` : gmailThreadUrl(m.external_id);
 
 /** The checklist: the standard prep plus what the hiring notes and the invite add. */
 function checklist(m: Meeting, o: Opportunity | undefined, people: Person[], brief: HiringBrief | null, msgs: Msg[]): string[] {

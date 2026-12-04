@@ -28,6 +28,8 @@ export const PATHS = {
   resumes: path.join(DATA_DIR, "resumes"),
   browserProfile: path.join(DATA_DIR, "browser-profile"),
   googleToken: path.join(DATA_DIR, "google-token.json"),
+  /** Extra Gmail accounts, read-only: one token file per address. */
+  gmailAccounts: path.join(DATA_DIR, "gmail-accounts"),
   xToken: path.join(DATA_DIR, "x-token.json"),
   logs: path.join(DATA_DIR, "logs"),
   playbook: process.env.JH_PLAYBOOK ?? path.join(CONTEXT_DIR, "playbook.md"),
