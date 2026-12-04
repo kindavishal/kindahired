@@ -159,7 +159,7 @@ function row(s: Spec, values: Map<string, string>): string {
   const v = values.get(s.key);
   const id = `k-${s.key}`;
   if (s.kind === "secret") {
-    return `<div class="form-row"><label for="${id}">${esc(s.label)}</label><p class="hint">${esc(s.hint)} Now: <strong data-state="${s.key}">${esc(secretLabel(v))}</strong>.</p>
+    return `<div class="form-row"><label for="${id}">${esc(s.label)}</label><p class="hint"><span>${esc(s.hint)} Now: <strong data-state="${s.key}">${esc(secretLabel(v))}</strong>.</span></p>
 <input id="${id}" type="password" name="${s.key}" value="" autocomplete="off" spellcheck="false" placeholder="${v ? "Replace: paste a new key" : "Paste the key"}">
 ${v ? `<label class="choice"><input type="checkbox" name="${s.key}__remove" value="1"> Remove this key</label>` : ""}</div>`;
   }
