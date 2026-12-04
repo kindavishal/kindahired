@@ -3,6 +3,8 @@
  * the dashboard's tokens (src/web/ui.ts), since nobody is signed in to a dashboard yet.
  */
 
+import { mailFrom } from "./mail.ts";
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const MARK = `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 9.5A9 9 0 1 1 15 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7.5 12.5l3.5 3.5L19.5 6" fill="none" stroke="var(--tick)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -54,7 +56,7 @@ export function codePage(o: { email: string; next: string; error?: string; notic
 <label>Code<input class="code" name="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" required autocomplete="one-time-code" autofocus${o.error ? ' aria-invalid="true"' : ""}></label>
 <button class="btn primary">Sign in</button></form>
 <div class="row small"><form method="post" action="/signin">${hidden}<button class="link">Send a new code</button></form><a href="/signin?next=${encodeURIComponent(o.next)}">Use a different email</a></div></div>
-<p class="small muted">No email? Check spam for one from hired@kindavishal.dev.</p>`);
+<p class="small muted">No email? Check spam for one from ${esc(mailFrom().replace(/^.*<|>$/g, ""))}.</p>`);
 }
 
 export type RequestStatus = "none" | "pending" | "declined" | "approved";
