@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { CLAIM_WAIT_MAX_MS, claimJob, completeJob, releaseJob, workerStatus } from "./queue.ts";
 import { engineStats } from "./stats.ts";
 import { recordDesktopBatch } from "../db/usage.ts";
+import { acceptSession, isService } from "../sources/connections.ts";
 
 /**
  * The desktop worker's endpoints on the engine's dashboard server. Every request needs
@@ -51,6 +52,15 @@ export async function handleWorker(req: IncomingMessage, res: ServerResponse, ur
     let body: Record<string, unknown>;
     try { body = await readJson(req); } catch { return json(400, { error: "bad body" }); }
     return json(200, { ok: true, recorded: recordDesktopBatch(body) });
+  }
+
+  // A LinkedIn or X login from the app's login window (see sources/connections.ts).
+  if (req.method === "POST" && url.pathname === "/worker/session") {
+    let body: Record<string, unknown>;
+    try { body = await readJson(req); } catch { return json(400, { error: "bad body" }); }
+    if (!isService(body.service)) return json(400, { error: "unknown service" });
+    const r = acceptSession(body.service, body.cookies);
+    return r.ok ? json(200, { ok: true }) : json(r.status, { error: r.error });
   }
 
   if (req.method === "POST" && url.pathname === "/worker/claim") {

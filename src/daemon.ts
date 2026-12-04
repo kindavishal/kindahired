@@ -3,6 +3,7 @@ import path from "node:path";
 import { PATHS } from "./config.ts";
 import { logEvent, run } from "./db/index.ts";
 import { addCompanies, addLink, calendarTick, checkAllPostings, companiesAutoTick, companiesTick, hiringTick, researchNow, scanCompanyNow, digestTick, gmailTick, kick, linkedinMessagesTick, linkedinTick, pingTick, postingsTick, readXLink, runPacks, runSummaries, scanNow, sheetTick, sourcesTick, titlesTick, watchPage, xTick } from "./jobs.ts";
+import { setOnConnected } from "./sources/connections.ts";
 import { discoverWeeklyTick, handleIncoming, setMessageHooks, type Hooks } from "./notify/messages.ts";
 import { clearReplyBar, poll, telegramReady } from "./notify/telegram.ts";
 import { startServer } from "./web/server.ts";
@@ -101,6 +102,11 @@ every("conversations", 60 * MIN, () => reviewConversations(undefined, { limit: 1
 // LinkedIn messages more often than jobs: a reply to a DM shouldn't wait six hours.
 every("linkedin-messages", 90 * MIN, linkedinMessagesTick, { jitter: 20 * MIN, startAfter: 6 * MIN });
 every("linkedin", 6 * 60 * MIN, linkedinTick, { jitter: 45 * MIN, startAfter: 2 * MIN });
+// A login just sent from the app: read once now rather than at the next scheduled run.
+setOnConnected((s) => {
+  const first = s === "linkedin" ? linkedinTick : xTick;
+  void first().then((r) => log(`${s} connected: ${JSON.stringify(r)}`)).catch((err) => log(`${s} first read failed: ${err}`));
+});
 // The bot starts as soon as a chat is linked (from the CLI or the dashboard's Connect Telegram).
 let botStarted = false;
 const startBot = () => {

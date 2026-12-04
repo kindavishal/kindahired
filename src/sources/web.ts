@@ -39,7 +39,7 @@ export async function readPage(url: string): Promise<{ url: string; text: string
  * their newer posts too. Falls back to a plain download if the browser can't start.
  */
 export async function readListing(url: string, scrolls = 3): Promise<{ url: string; html: string }> {
-  if (needsLogin(url)) throw new Error("That site needs a login, so it can't be watched. LinkedIn saved jobs are already synced.");
+  if (needsLogin(url)) throw new Error("That site needs a login, so it can't be watched. LinkedIn saved jobs come in once LinkedIn is connected, under Setup.");
   let browser;
   try {
     browser = await chromium.launch();

@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import { checkClaude, claudeCandidates, findClaude, interpretCheck, missingMessage, widenedPath } from "../src/claude.ts";
 import { launchFor } from "../../../src/llm/cli-spawn.ts";
-import { addDone, autostartDesktopEntry, compareVersions, deepLinkTarget, DEFAULT_SETTINGS, distribution, doneToday, loadSettings, normalizeHubUrl, saveSettings, settingsFile } from "../src/settings.ts";
+import { addDone, autostartDesktopEntry, compareVersions, connectService, deepLinkTarget, DEFAULT_SETTINGS, distribution, doneToday, loadSettings, normalizeHubUrl, saveSettings, settingsFile } from "../src/settings.ts";
 
 const tmp = () => mkdtempSync(path.join(os.tmpdir(), "kh-desktop-"));
 
@@ -160,6 +160,15 @@ test("links: kindahired://open/<path> opens that page on the hub, and nothing el
   assert.equal(deepLinkTarget("kindahired://evil.example/x", hub), null);
   assert.equal(deepLinkTarget("https://hub.example.com/r/1", hub), null);
   assert.equal(deepLinkTarget("not a link", hub), null);
+});
+
+test("links: kindahired://connect/<site> asks to log in to LinkedIn or X, and nothing else", () => {
+  assert.equal(connectService("kindahired://connect/linkedin"), "linkedin");
+  assert.equal(connectService("kindahired://connect/x/"), "x");
+  assert.equal(connectService("kindahired://connect/facebook"), null);
+  assert.equal(connectService("kindahired://open/connect/x"), null);
+  assert.equal(connectService("https://connect/x"), null);
+  assert.equal(connectService("nope"), null);
 });
 
 test("menu usage: saved to disk, sent in a batch, kept when the hub can't be reached", async () => {

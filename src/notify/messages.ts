@@ -2,7 +2,8 @@ import { appWork, waitingFor } from "../web/app-presence.ts";
 import { recordUse, telegramTextFeature } from "../db/usage.ts";
 import { env, localClock, loadProfile, TIMEZONE } from "../config.ts";
 import { loadDiscover, openedLabel, watchDiscovered, type DiscoverResult } from "../pipeline/discover.ts";
-import { followAccount, stopThread, unfollowAccount, xStatus } from "../pipeline/x.ts";
+import { pagesToday, X_BROWSER_LIMITS } from "../sources/x-browser.ts";
+import { followAccount, stopThread, unfollowAccount, xMode, xStatus } from "../pipeline/x.ts";
 import { monthlyBudget, postIdFromUrl, spentThisMonth, xConfigured, xUserConnected } from "../sources/x.ts";
 import { outreachForOpportunity } from "../db/contacts.ts";
 import { all, get, kvGet, kvSet, logEvent, nowIso, run } from "../db/index.ts";
@@ -487,17 +488,19 @@ export function closingNote(o: Opportunity): { text: string; where: string; thre
 // ---------- X ----------
 
 export async function sendXStatus() {
-  if (!xConfigured()) return send(process.env.JH_HUB === "1" ? "X isn't connected yet." : "X isn't connected yet. See the README, X setup.", undefined, { silent: true });
+  if (!xMode()) return send(process.env.JH_HUB === "1" ? "X isn't connected yet." : "X isn't connected yet. See the README, X setup.", undefined, { silent: true });
   const st = xStatus();
   const threads = st.threads.map((t) => `· ${html(t.label ?? "thread")} until ${fmtDate(t.watch_until)}`);
   const buttons: Button[][] = st.threads.slice(0, 8).map((t) => [{ text: `Stop ${t.label ?? "thread"}`.slice(0, 40), data: `x:stop:${t.conversation_id}` }]);
   await send([
-    `<b>X</b> · $${spentThisMonth().toFixed(2)} of $${monthlyBudget()} used this month`
-      + (kvGet("x.noCredits") ? "\nPaused: the X developer account has no credits. Top up at console.x.com (Billing)." : ""),
+    (xMode() === "browser"
+      ? `<b>X</b> · read through your signed-in session, ${pagesToday()} of ${X_BROWSER_LIMITS.pagesPerDay} pages today`
+      : `<b>X</b> · $${spentThisMonth().toFixed(2)} of $${monthlyBudget()} used this month`)
+      + (xMode() === "api" && kvGet("x.noCredits") ? "\nPaused: the X developer account has no credits. Top up at console.x.com (Billing)." : ""),
     `<b>Searches</b> (${st.queries.length}): your target roles plus hiring words`,
     `<b>Accounts watched</b> (${st.accounts.length}): ${st.accounts.length ? st.accounts.map((a) => "@" + html(a)).join(", ") : "none yet. Add one with /xfollow @handle"}`,
     `<b>Threads watched</b> (${st.threads.length})${threads.length ? "\n" + threads.join("\n") : ""}`,
-    xUserConnected() ? "Bookmarks: synced" : "Bookmarks: not connected",
+    xUserConnected() || xMode() === "browser" ? "Bookmarks: synced" : "Bookmarks: not connected",
   ].join("\n\n"), buttons, { silent: true });
 }
 
@@ -980,7 +983,7 @@ export async function handleIncoming(msg: Incoming, hooks: Hooks): Promise<strin
   }
   const url = text.match(/https?:\/\/\S+/)?.[0];
   // An X post, when the X API is set up: read it and its replies, then keep watching the thread.
-  if (url && hooks.readXLink && xConfigured() && postIdFromUrl(url)) {
+  if (url && hooks.readXLink && xMode() && postIdFromUrl(url)) {
     await send("Reading the post and its replies…", undefined, { silent: true, replyTo: msg.messageId });
     try {
       const r = await hooks.readXLink(url);

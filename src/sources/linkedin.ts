@@ -4,6 +4,7 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { LINKEDIN_LIMITS, PATHS, searchTerms, TIMEZONE } from "../config.ts";
 import { kvGet, kvSet, logEvent } from "../db/index.ts";
 import { roleTokens } from "../db/opportunities.ts";
+import { browserConnected, markLoggedOut, markReadOk, readSession, SERVICE, SERVICES, sessionFile, writeSession } from "./connections.ts";
 
 /**
  * LinkedIn, through a browser profile I logged into myself. Read-only: it never clicks
@@ -13,7 +14,7 @@ import { roleTokens } from "../db/opportunities.ts";
 export class LinkedInUnavailable extends Error {}
 
 const LOCK = path.join(PATHS.browserProfile, "..", "browser.lock");
-const SESSION = path.join(PATHS.browserProfile, "..", "linkedin-session.json");
+const SESSION = sessionFile("linkedin");
 const USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pause = () =>
@@ -47,18 +48,22 @@ async function openBrowser<T>(fn: (ctx: BrowserContext) => Promise<T>, opts: { h
     timezoneId: TIMEZONE,
     userAgent: USER_AGENT,
   });
-  // A saved copy of the login, in case the profile's own cookie store can't be read.
-  if (existsSync(SESSION)) {
-    const { cookies } = JSON.parse(readFileSync(SESSION, "utf8")) as { cookies: Parameters<BrowserContext["addCookies"]>[0] };
-    const have = await ctx.cookies("https://www.linkedin.com");
-    if (!have.some((c) => c.name === "li_at")) await ctx.addCookies(cookies);
+  // The saved logins (sent by the desktop app, or kept from linkedin:login). Each run saves them
+  // back below, so they're never older than the profile's own, and a fresh login from the app
+  // replaces a stale one.
+  for (const s of SERVICES) {
+    const cookies = readSession(s);
+    if (cookies) await ctx.addCookies(cookies);
   }
   try {
     return await fn(ctx);
   } finally {
-    // Keep the saved copy fresh: LinkedIn rotates its cookies.
-    const fresh = await ctx.cookies("https://www.linkedin.com").catch(() => []);
-    if (fresh.some((c) => c.name === "li_at")) writeFileSync(SESSION, JSON.stringify({ cookies: fresh }), { mode: 0o600 });
+    // Keep the saved copies fresh: both sites rotate their cookies.
+    for (const s of SERVICES) {
+      if (!readSession(s)) continue;
+      const fresh = await ctx.cookies(SERVICE[s].origin).catch(() => []);
+      if (fresh.some((c) => c.name === SERVICE[s].cookie)) writeSession(s, fresh);
+    }
     await ctx.close();
     rmSync(LOCK, { force: true });
   }
@@ -68,8 +73,12 @@ export async function open(page: Page, url: string) {
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 45_000 });
   await pause();
   if (/\/(login|authwall|checkpoint|uas\/login)/.test(page.url())) {
-    throw new LinkedInUnavailable("LinkedIn is logged out. Run: npm run jh -- linkedin:login");
+    markLoggedOut("linkedin");
+    throw new LinkedInUnavailable(process.env.JH_HUB === "1"
+      ? "LinkedIn is logged out. Connect it again on the dashboard, under Setup, LinkedIn and X."
+      : "LinkedIn is logged out. Run: npm run jh -- linkedin:login");
   }
+  markReadOk("linkedin");
 }
 
 async function scrollToEnd(page: Page, rounds = 6) {
@@ -97,6 +106,11 @@ export async function linkedinLogin(): Promise<void> {
     console.log("Logged in and saved. The window will close by itself.");
     await sleep(3000);
   }, { headless: false });
+}
+
+/** Removes one site's cookies from the background browser's profile (on disconnect). */
+export async function clearProfileCookies(domain: RegExp): Promise<void> {
+  await withBrowser(async (ctx) => { await ctx.clearCookies({ domain }); });
 }
 
 // ---------- Saved and applied jobs ----------
@@ -318,7 +332,7 @@ function roleKeywords(role: string): string[] {
  * recent posts of the most relevant few. Visits are capped per pack and per day.
  */
 export async function findPeopleOnLinkedIn(company: string, role: string): Promise<PersonCandidate[]> {
-  if (!existsSync(PATHS.browserProfile)) throw new LinkedInUnavailable("LinkedIn isn't set up. Run: npm run jh -- linkedin:login");
+  if (!browserConnected("linkedin")) throw new LinkedInUnavailable("LinkedIn isn't connected.");
   if (budgetLeft() <= 0) throw new LinkedInUnavailable("It reached today's LinkedIn visit limit, which keeps your account safe. It carries on tomorrow.");
   const companyKey = company.replace(/\(.*?\)/g, "").trim().toLowerCase().split(/\s+/)[0];
 
@@ -371,7 +385,7 @@ export async function findPeopleOnLinkedIn(company: string, role: string): Promi
 
 /** One person's profile URL from a logged-in people search on name and company. Null if not found. */
 export async function findProfileOnLinkedIn(name: string, company: string): Promise<string | null> {
-  if (!existsSync(PATHS.browserProfile)) throw new LinkedInUnavailable("LinkedIn isn't set up.");
+  if (!browserConnected("linkedin")) throw new LinkedInUnavailable("LinkedIn isn't connected.");
   const companyKey = company.replace(/\(.*?\)/g, "").trim().toLowerCase().split(/\s+/)[0];
   const surname = name.trim().split(/\s+/).pop()!.toLowerCase();
   return withBrowser(async (ctx) => {

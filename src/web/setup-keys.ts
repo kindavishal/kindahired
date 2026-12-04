@@ -21,8 +21,6 @@ export const KEY_SPECS: Spec[] = [
   { key: "ANTHROPIC_API_KEY", label: "Anthropic API key", kind: "secret", hint: "Needed only if Haiku does the quick reading." },
   { key: "JH_QUICK", label: "Quick reading runs on", kind: "quick", hint: "Haiku needs an Anthropic API key." },
   { key: "FIRECRAWL_API_KEY", label: "Firecrawl API key", kind: "secret", hint: "Optional. Reads careers pages that block a plain browser." },
-  { key: "X_BEARER_TOKEN", label: "X bearer token", kind: "secret", hint: "Optional. Finds roles posted on X." },
-  { key: "X_MONTHLY_BUDGET_USD", label: "X monthly budget (USD)", kind: "number", hint: "Optional. The X search stops for the month at this spend." },
 ];
 
 export const envFile = () => path.join(DATA_DIR, ".env");

@@ -18,9 +18,10 @@ import { buildFullPack, buildSummary } from "./pipeline/pack.ts";
 import { addSource, describeResult, dueSources, getSource, scanSource, type ScanResult } from "./pipeline/sources.ts";
 import { syncSheet } from "./import/mirror.ts";
 import { googleConnected } from "./sources/google-auth.ts";
-import { readThreadLink, scanX } from "./pipeline/x.ts";
+import { readThreadLink, scanX, xMode } from "./pipeline/x.ts";
 import { monthlyBudget, spentThisMonth, xConfigured } from "./sources/x.ts";
 import { LinkedInUnavailable } from "./sources/linkedin.ts";
+import { browserConnected } from "./sources/connections.ts";
 import { checkPostings, tidyStaleRoles, type CheckSummary } from "./pipeline/liveness.ts";
 import { syncLinkedInMessages } from "./pipeline/dms.ts";
 import { reviewConversations } from "./pipeline/review.ts";
@@ -227,7 +228,7 @@ export async function gmailTick() {
 }
 
 export async function linkedinTick() {
-  if (!existsSync(PATHS.browserProfile)) return null;
+  if (!browserConnected("linkedin")) return null;
   try {
     return await syncLinkedIn();
   } catch (err) {
@@ -245,7 +246,7 @@ export async function linkedinTick() {
 
 /** LinkedIn messages: job conversations are filed on their roles, replies to my notes recorded. */
 export async function linkedinMessagesTick() {
-  if (!existsSync(PATHS.browserProfile)) return null;
+  if (!browserConnected("linkedin")) return null;
   try {
     const r = await syncLinkedInMessages(loadProfile().name, { addLink });
     if (r.sentRoles) kick();
@@ -545,7 +546,7 @@ export async function watchPage(url: string, opts: { label?: string; intervalHou
 
 /** X: bookmarks, watched threads and accounts, then searches. Tells me once a month if the budget runs out. */
 export async function xTick() {
-  if (!xConfigured()) return null;
+  if (!xMode()) return null;
   const r = await scanX();
   // An empty X balance: tell me once a day until it's topped up.
   if (r.stopped && /no credits/i.test(r.stopped)) {
