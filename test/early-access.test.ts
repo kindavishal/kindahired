@@ -6,7 +6,7 @@ import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { hubCapacity, machineCapacity, seatsLeft } from "../src/hub/capacity.ts";
-import { addRequest, initRequests, personIdFor, recordDecision, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
+import { addRequest, initRequests, personIdFor, recordDecision, validateAdminAdd, validateRequest, waitlistCount } from "../src/hub/early-access.ts";
 import { starterProfile } from "../src/hub/admin.ts";
 import { savePeople, type Person } from "../src/hub/people.ts";
 import { inviteMail } from "../src/hub/emails.ts";
@@ -337,6 +337,46 @@ test("declining emails them once; Waiting for room on /admin lets them in with a
   assert.match(decodeURIComponent(letIn.headers.get("location")!), /Let in new@example\.com/);
   assert.deepEqual(provisioned, ["add new", "engine new", "invite new@example.com after wait"]);
   assert.doesNotMatch(await (await fetch(`${base}/admin/access`, { headers: h })).text(), /Waiting for room/);
+});
+
+test("the operator's Add person form: email required, LinkedIn and role optional", () => {
+  assert.deepEqual(validateAdminAdd(" Asha@Example.com ", "", ""), { email: "asha@example.com", linkedin: "", role: null });
+  assert.deepEqual(validateAdminAdd("a@b.co", "linkedin.com/in/asha", "Designer"), { email: "a@b.co", linkedin: "https://www.linkedin.com/in/asha", role: "Designer" });
+  assert.ok("error" in validateAdminAdd("nope", "", ""));
+  assert.ok("error" in validateAdminAdd("a@b.co", "https://example.com/asha", ""));
+});
+
+test("Add person on /admin/people creates the account, starts the engine and sends the invite", async () => {
+  const h = (email = "boss@example.com", extra: Record<string, string> = { origin: "https://hub.example" }) => ({ "x-kindahired-gateway": GW, "x-kindahired-email": email, "x-forwarded-host": "hub.example", "content-type": "application/x-www-form-urlencoded", ...extra });
+  const add = (body: Record<string, string>, headers = h()) => fetch(`${base}/admin/people/add`, { method: "POST", redirect: "manual", headers, body: new URLSearchParams(body).toString() });
+  const flash = (r: Response) => decodeURIComponent(r.headers.get("location")!);
+
+  assert.match(await (await fetch(`${base}/admin/people`, { headers: h() })).text(), /action="\/admin\/people\/add"/);
+  // Not an admin, or not from the page: nothing happens.
+  assert.equal((await add({ email: "x@example.com" }, h("ana@example.com"))).status, 403);
+  assert.equal((await add({ email: "x@example.com" }, h("boss@example.com", { origin: "https://evil.example" }))).status, 403);
+  assert.deepEqual(provisioned, []);
+
+  assert.match(flash(await add({ email: "nope" })), /^\/admin\/people\?flash=That doesn't look like an email/);
+  assert.match(flash(await add({ email: "ana@example.com" })), /already has an account \(ana\)/);
+  assert.deepEqual(provisioned, []);
+
+  const r = await add({ email: "Hand@Example.com", role: "Designer" });
+  assert.equal(r.status, 303);
+  assert.match(flash(r), /^\/admin\/people\?flash=Approved hand@example\.com\. They have an account/);
+  assert.deepEqual(provisioned, ["add hand", "engine hand", "invite hand@example.com"]);
+  // It's on Access as an approved request, with no LinkedIn link, and no Telegram message went out.
+  const access = await (await fetch(`${base}/admin/access`, { headers: h() })).text();
+  assert.match(access, /Approved · 1/);
+  assert.match(access, /hand@example\.com/);
+  assert.doesNotMatch(access, /href=""/);
+  await settle();
+  assert.ok(!calls.some((c) => c.method === "sendMessage"));
+  // Adding them again doesn't run anything twice.
+  assert.match(flash(await add({ email: "hand@example.com" })), /approved already/);
+  assert.equal(provisioned.length, 3);
+  // The per-address limit on the public form doesn't apply to the operator.
+  for (let i = 0; i < 7; i++) assert.match(flash(await add({ email: `bulk${i}@example.com` })), /Approved bulk/);
 });
 
 test("Waiting for room says when no seats are free, and flags free seats as needing attention", async () => {
