@@ -85,6 +85,27 @@ export function deepLinkTarget(link: string, hubUrl: string): string | null {
   return target.origin === new URL(hubUrl).origin ? target.toString() : null;
 }
 
+/** The sites the app can log in to for the hub (kindahired://connect/<site>). */
+export type ConnectService = "linkedin" | "x";
+
+export const CONNECT_SITES: Record<ConnectService, { label: string; login: string; cookie: string; domain: string }> = {
+  linkedin: { label: "LinkedIn", login: "https://www.linkedin.com/login", cookie: "li_at", domain: "linkedin.com" },
+  x: { label: "X", login: "https://x.com/i/flow/login", cookie: "auth_token", domain: "x.com" },
+};
+
+/** The site a kindahired://connect/<site> link asks to log in to, or null when it isn't one. */
+export function connectService(link: string): ConnectService | null {
+  let u: URL;
+  try {
+    u = new URL(link);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== `${LINK_SCHEME}:` || u.hostname !== "connect") return null;
+  const s = u.pathname.replace(/^\/+|\/+$/g, "");
+  return s === "linkedin" || s === "x" ? s : null;
+}
+
 /** Today's local date as YYYY-MM-DD. */
 export function localDay(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");

@@ -260,16 +260,16 @@ test("cross-origin and origin-less POSTs are refused on every setup route", asyn
 
 test("setup checklist and the one Home callout", async () => {
   const html = await (await get("/setup")).text();
-  for (const t of ["Profile", "How you work", "AI connection", "Other keys and settings", "Google", "Telegram", "Install the app"]) assert.match(html, new RegExp(`>${t}<`));
+  for (const t of ["Profile", "How you work", "AI connection", "Other keys and settings", "Google", "LinkedIn and X", "Telegram", "Install the app"]) assert.match(html, new RegExp(`>${t}<`));
   const home = await (await get("/")).text();
-  assert.match(home, /Finish setup \(\d of 7\)/);
+  assert.match(home, /Finish setup \(\d of 8\)/);
   assert.ok(!home.includes("Connect Telegram"));
   assert.ok(!home.includes("Install the desktop app"));
 });
 
 test("setup routes don't exist outside hub mode", async () => {
   delete process.env.JH_HUB;
-  for (const p of ["/setup", "/setup/profile", "/setup/playbook", "/setup/keys", "/setup/keys/ping", "/setup/ai", "/setup/export"]) {
+  for (const p of ["/setup", "/setup/profile", "/setup/playbook", "/setup/keys", "/setup/keys/ping", "/setup/ai", "/setup/export", "/setup/connections"]) {
     assert.equal((await get(p)).status, 404, p);
     assert.equal((await post(p, {})).status, 404, p);
   }

@@ -46,7 +46,7 @@ export function normaliseSourceUrl(input: string): string {
   const raw = input.trim().replace(/[)>.,]+$/, "");
   const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
   if (!/^https?:$/.test(url.protocol)) throw new Error("Only web pages (http or https) can be watched.");
-  if (NEEDS_LOGIN.test(url.hostname)) throw new Error("LinkedIn and X pages need a login, so they can't be watched. LinkedIn saved jobs are already synced.");
+  if (NEEDS_LOGIN.test(url.hostname)) throw new Error("LinkedIn and X pages need a login, so they can't be watched. LinkedIn saved jobs come in once LinkedIn is connected, under Setup.");
   url.hash = "";
   return url.href;
 }

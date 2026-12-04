@@ -3,10 +3,10 @@ import { loadProfile, searchTerms, TIMEZONE } from "../config.ts";
 import { upsertContact } from "../db/contacts.ts";
 import { all, get, kvGet, kvSet, logEvent, nowIso, run } from "../db/index.ts";
 import { llm } from "../llm/client.ts";
-import {
-  backingOff, bookmarks, post, postIdFromUrl, postLinks, postUrl, replies, searchRecent, userByName, userPosts,
-  XBudgetReached, xConfigured, xUserConnected, type XPost, type XUser,
-} from "../sources/x.ts";
+import { browserConnected, consent } from "../sources/connections.ts";
+import * as api from "../sources/x.ts";
+import { backingOff, postIdFromUrl, postLinks, postUrl, XBudgetReached, xConfigured, xUserConnected, type XPost, type XUser } from "../sources/x.ts";
+import * as browser from "../sources/x-browser.ts";
 import { addOpportunity, screenerSystem } from "./ingest.ts";
 
 /**
@@ -17,6 +17,27 @@ import { addOpportunity, screenerSystem } from "./ingest.ts";
  */
 
 type Post = XPost & { author?: XUser };
+
+/**
+ * How X is read: the official API when the person has added their keys (the safe way), otherwise
+ * their signed-in session from the desktop app, once they've agreed to the risk. API keys win.
+ */
+export type XMode = "api" | "browser";
+export function xMode(): XMode | null {
+  if (xConfigured()) return "api";
+  if (browserConnected("x") && consent("x")) return "browser";
+  return null;
+}
+const reader = () => (xMode() === "browser" ? browser : api);
+const bookmarks = (isKnown: (id: string) => boolean) => reader().bookmarks(isKnown);
+const post = (id: string) => reader().post(id);
+const replies = (conversationId: string, sinceId?: string) => reader().replies(conversationId, sinceId);
+const searchRecent = (q: string, sinceId?: string) => reader().searchRecent(q, sinceId);
+const userByName = (u: string) => reader().userByName(u);
+const userPosts = (id: string, sinceId?: string) => reader().userPosts(id, sinceId);
+/** Bookmarks need the person's own account: always there in the browser, an extra login on the API. */
+const canReadBookmarks = () => xMode() === "browser" || xUserConnected();
+
 export type XOrigin = "bookmark" | "search" | "account" | "thread";
 
 const THREAD_DAYS = 14;
@@ -199,13 +220,14 @@ const sinceKey = (q: string) => `x.since.${Buffer.from(q).toString("base64url").
  */
 export async function scanX(now = new Date(), opts: { force?: boolean } = {}): Promise<XStats & { stopped?: string }> {
   const stats = emptyStats();
-  if (!xConfigured()) return { ...stats, stopped: "X isn't connected" };
+  const mode = xMode();
+  if (!mode) return { ...stats, stopped: "X isn't connected" };
   // `force` (the x:scan command) checks straight away, e.g. right after topping up the balance.
-  if (backingOff() && !opts.force) {
+  if (mode === "api" && backingOff() && !opts.force) {
     return { ...stats, stopped: kvGet("x.noCredits") ? "The X developer account has no credits (checking again every 6 hours)" : "rate limited" };
   }
   try {
-    if (xUserConnected()) await processPosts(await bookmarks(known), "bookmark", stats);
+    if (canReadBookmarks()) await processPosts(await bookmarks(known), "bookmark", stats);
 
     for (const t of activeThreads()) {
       if (t.watch_until < now.toISOString()) { run("UPDATE x_threads SET status = 'ended' WHERE conversation_id = $c", { c: t.conversation_id }); continue; }
@@ -228,7 +250,7 @@ export async function scanX(now = new Date(), opts: { force?: boolean } = {}): P
       if (newestId) kvSet(sinceKey(q), newestId);
     }
   } catch (err) {
-    if (err instanceof XBudgetReached || /rate limiting/.test(String(err))) {
+    if (err instanceof XBudgetReached || err instanceof browser.XBrowserDailyCap || err instanceof browser.XBrowserUnavailable || /rate limiting/.test(String(err))) {
       logEvent("x.scan", null, { ...stats, stopped: String(err) });
       return { ...stats, stopped: err instanceof Error ? err.message : String(err) };
     }

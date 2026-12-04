@@ -7,7 +7,7 @@ import config from "../app.config.json" with { type: "json" };
 import { startWorker, type WorkerStatus } from "../../../src/worker/client.ts";
 import { flushUsage, UsageTally, type DesktopFeature } from "./usage.ts";
 import { checkClaude, CLAUDE_INSTALL_URL, findClaude, widenedPath, type ClaudeCheck } from "./claude.ts";
-import { addDone, autostartDesktopEntry, compareVersions, deepLinkTarget, distribution, LINK_SCHEME, loadSettings, normalizeHubUrl, saveSettings, type Settings } from "./settings.ts";
+import { addDone, autostartDesktopEntry, compareVersions, CONNECT_SITES, connectService, deepLinkTarget, type ConnectService, distribution, LINK_SCHEME, loadSettings, normalizeHubUrl, saveSettings, type Settings } from "./settings.ts";
 
 /**
  * The desktop app: a tray (menu bar) icon that runs the worker, which takes Claude Code steps from
@@ -307,6 +307,13 @@ function openDashboard(target?: string) {
     return { action: "deny" };
   });
   const win = dashboardWin;
+  // kindahired:// buttons on the dashboard (Log in to LinkedIn) are handled here, not by the OS.
+  win.webContents.on("will-navigate", (e, url) => {
+    if (url.startsWith(`${LINK_SCHEME}:`)) {
+      e.preventDefault();
+      openLink(url);
+    }
+  });
   win.webContents.on("did-finish-load", () => void pair(win));
   win.on("closed", () => { if (dashboardWin === win) dashboardWin = null; });
   trackWindow(win);
@@ -359,11 +366,78 @@ async function signOut() {
   openDashboard();
 }
 
+// ---------- Logging in to LinkedIn or X for the hub ----------
+
+let connectWin: BrowserWindow | null = null;
+
+/**
+ * Opens the site's own login page in a window of its own (a throwaway session, nothing shared
+ * with the dashboard). Once the site has signed the person in, its cookies go to their engine
+ * (POST /worker/session), which reads with them from the hub; then the window and its session are
+ * wiped. The hub only takes them after the person has agreed to the risk note on the dashboard.
+ */
+async function connectAccount(service: ConnectService) {
+  if (!signedIn()) return openDashboard();
+  if (connectWin && !connectWin.isDestroyed()) return connectWin.focus();
+  const site = CONNECT_SITES[service];
+  const partition = `connect-${service}-${Date.now()}`;
+  const ses = session.fromPartition(partition);
+  // A plain Chrome identity: some sites turn away a login from an app's built-in browser.
+  ses.setUserAgent(ses.getUserAgent().replace(/\s+(Electron|kindahired[\w-]*)\/\S+/g, ""));
+  const prefs = { partition, contextIsolation: true, sandbox: true, nodeIntegration: false };
+  const win = new BrowserWindow({ width: 520, height: 780, title: `Log in to ${site.label}`, icon: path.join(app.getAppPath(), "assets", "icon.png"), webPreferences: prefs });
+  connectWin = win;
+  win.setMenuBarVisibility(false);
+  // "Sign in with Google/Apple" opens a pop-up; it stays in the same throwaway session.
+  win.webContents.setWindowOpenHandler(({ url }) => (/^https:/.test(url) ? { action: "allow", overrideBrowserWindowOptions: { webPreferences: prefs } } : { action: "deny" }));
+  trackWindow(win);
+
+  let sending = false;
+  const loggedIn = async () => (await ses.cookies.get({ domain: site.domain })).some((c) => c.name === site.cookie && c.value);
+  const poll = setInterval(async () => {
+    if (sending || win.isDestroyed() || !(await loggedIn().catch(() => false))) return;
+    sending = true;
+    clearInterval(poll);
+    // The site sets a few more cookies right after the login one.
+    await new Promise((r) => setTimeout(r, 3000));
+    const cookies = await ses.cookies.get({ domain: site.domain });
+    let error = "";
+    try {
+      const res = await fetch(new URL("worker/session", HUB_URL), {
+        method: "POST",
+        headers: { authorization: `Bearer ${await readToken()}`, "content-type": "application/json" },
+        body: JSON.stringify({ service, cookies }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) error = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The hub answered ${res.status}.`;
+    } catch (err) {
+      error = `Couldn't reach kindahired: ${(err as Error).message}`;
+    }
+    if (!win.isDestroyed()) win.close();
+    if (error) void dialog.showMessageBox({ type: "warning", message: `${site.label} isn't connected yet.`, detail: error });
+    openDashboard(new URL(`setup/connections?flash=${encodeURIComponent(error ? `${site.label} isn't connected yet.` : `${site.label} is connected. The first read starts in a minute.`)}`, HUB_URL).toString());
+  }, 1500);
+  win.on("closed", () => {
+    clearInterval(poll);
+    if (connectWin === win) connectWin = null;
+    // Nothing of the login stays on this computer.
+    void ses.clearStorageData();
+  });
+  void win.loadURL(site.login);
+}
+
 // ---------- kindahired:// links ----------
 
 let pendingLink: string | null = null;
+let pendingConnect: ConnectService | null = null;
 
 function openLink(link: string) {
+  const service = connectService(link);
+  if (service) {
+    if (!app.isReady()) pendingConnect = service;
+    else void connectAccount(service);
+    return;
+  }
   const target = deepLinkTarget(link, HUB_URL);
   if (!target) return;
   if (!app.isReady()) {
@@ -608,8 +682,12 @@ app.whenReady().then(async () => {
   refreshTray();
   applyLoginItem();
   setupAutoUpdate();
-  const firstLink = pendingLink ?? (linkInArgs(process.argv) ? deepLinkTarget(linkInArgs(process.argv)!, HUB_URL) : null);
+  const argLink = linkInArgs(process.argv);
+  pendingConnect ??= argLink ? connectService(argLink) : null;
+  const firstLink = pendingLink ?? (argLink ? deepLinkTarget(argLink, HUB_URL) : null);
   pendingLink = null;
+  if (pendingConnect) void connectAccount(pendingConnect);
+  pendingConnect = null;
   // Not signed in yet: the dashboard window is where that happens.
   if (!signedIn() || firstLink) openDashboard(firstLink ?? undefined);
   await detectClaude();

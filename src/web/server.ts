@@ -36,6 +36,7 @@ import { telegramConnectRoute } from "./telegram-connect.ts";
 import { desktopConnectRoute } from "./desktop-connect.ts";
 import { APP_PAGE, appWork, aiButton, aiGate, aiHint, waitingFor, withViewer } from "./app-presence.ts";
 import { googleConnectRoute } from "./google-connect.ts";
+import { connectionsRoute } from "./connections.ts";
 import { setupCallout, setupRoute } from "./setup.ts";
 import { hubMode, refuseCrossOrigin, sameOrigin } from "./forms.ts";
 import { fromGateway, fromMobileApp, gatewaySecret } from "../hub/gateway-secret.ts";
@@ -1243,6 +1244,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
       if (await telegramConnectRoute(req, res, url)) return;
       if (desktopConnectRoute(req, res, url)) return;
       if (await googleConnectRoute(req, res, url)) return;
+      if (await connectionsRoute(req, res, url)) return;
       if (setupRoute(req, res, url)) return;
       if (await setupProfileRoute(req, res, url)) return;
       if (await setupPlaybookRoute(req, res, url)) return;

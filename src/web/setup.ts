@@ -7,6 +7,7 @@ import { hubMode, sendHtml } from "./forms.ts";
 import { playbookDone } from "./setup-playbook.ts";
 import { aiDone } from "./setup-ai.ts";
 import { keysDone } from "./setup-keys.ts";
+import { connectionsDone } from "./connections.ts";
 import { profileDone } from "./setup-profile.ts";
 import { telegramLinked } from "./telegram-connect.ts";
 import { badge, esc, icon, linkButton, page } from "./ui.ts";
@@ -24,6 +25,7 @@ const STEPS: Step[] = [
   // Gemini is an optional extra once a connection is set up, so the AI connection completes this step.
   { key: "keys", title: "Other keys and settings", why: "Optional extras, such as a free Gemini key for faster screening, plus your email addresses and time zone.", href: "/setup/keys", done: () => keysDone() || aiDone() },
   { key: "google", title: "Google", why: "Job alerts and replies from Gmail, interviews from Calendar.", href: "/google", done: googleConnected },
+  { key: "connections", title: "LinkedIn and X", why: "Your saved jobs and messages from LinkedIn, and hiring posts from X. Read only, never posted to.", href: "/setup/connections", done: connectionsDone },
   { key: "telegram", title: "Telegram", why: "New roles, prepared applications and reminders on your phone.", href: "/telegram/connect", done: telegramLinked },
   { key: "desktop", title: "Install the app", why: needsApp() ? `Your applications and research are prepared by the app on your computer, with ${mainProvider().label}.` : "The kindahired app runs on your computer and connects to your dashboard.", href: "/app", done: () => Boolean(workerStatus().lastSeen) },
 ];
