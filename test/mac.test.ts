@@ -89,6 +89,36 @@ esac`, { mode: 0o755 });
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
+test("the watchdog also reloads jobs parked with exit 78, the tunnel included, but not running ones", () => {
+  const l = setup();
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "jh-wd-"));
+  const calls = path.join(bin, "calls");
+  fs.mkdirSync(l.agents, { recursive: true });
+  fs.writeFileSync(path.join(l.agents, "dev.kindahired.cloudflared.plist"), "");
+  // As launchctl printed it after a reboot: the router and tunnel waiting with exit 78; the gateway
+  // running again with the old 78 still recorded; the engine fine.
+  const parked = String.raw`printf '\tstate = spawn scheduled\n\tlast exit code = 78: EX_CONFIG\n\t\tstate = active\n'`;
+  fs.writeFileSync(path.join(bin, "launchctl"), `#!/bin/sh
+case "$1" in
+  print) case "$2" in
+    *dev.kindahired.router|*dev.kindahired.cloudflared) ${parked};;
+    *dev.kindahired.gateway) printf '\\tstate = running\\n\\tlast exit code = 78: EX_CONFIG\\n';;
+    *) printf '\\tstate = running\\n';; esac;;
+  *) echo "$@" >> ${JSON.stringify(calls)};;
+esac`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "curl"), "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, "pkill"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  execFileSync("/bin/sh", ["-c", watchdogScript(l)], { env: { PATH: `${bin}:/usr/bin:/bin` } });
+  const ran = fs.readFileSync(calls, "utf8").trim().split("\n").map((c) => c.replace(/\d+/, "N"));
+  assert.deepEqual(ran, [
+    "bootout gui/N/dev.kindahired.router",
+    `bootstrap gui/N ${l.agents}/dev.kindahired.router.plist`,
+    "bootout gui/N/dev.kindahired.cloudflared",
+    `bootstrap gui/N ${l.agents}/dev.kindahired.cloudflared.plist`,
+  ]);
+  fs.rmSync(bin, { recursive: true, force: true });
+});
+
 test("services run from the pinned hub-live checkout when there is one", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "jh-root-"));
   const prev = { r: process.env.JH_HUB_ROOT, a: process.env.JH_MAC_APP };
