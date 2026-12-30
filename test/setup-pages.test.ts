@@ -321,6 +321,13 @@ test("Claude actions: Download the app, then '… in the app' in a browser, the 
   }
 });
 
+test("a skipped role can still be prepared from its page", async () => {
+  const { upsertOpportunity } = await import("../src/db/opportunities.ts");
+  const o = upsertOpportunity("Globex", "Analytics Consultant", { status: "skipped", skip_reason: "Low match on first screen" });
+  const html = await fetch(`${base}/o/${o.id}`, { headers: GW }).then((r) => r.text());
+  assert.ok(html.includes(`action="/o/${o.id}/build"`));
+});
+
 test("app page shows no token; /desktop sends everyone to it", async () => {
   process.env.JH_WORKER_TOKEN = "wt-secret";
   try {

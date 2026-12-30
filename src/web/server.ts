@@ -740,7 +740,9 @@ function detail(id: number, q: URLSearchParams) {
     hasResume ? linkButton(`/resume/${o.id}`, `${icon("download")}Resume PDF`) : o.resume_url ? linkButton(o.resume_url, `Resume${icon("external")}`, "default", true) : "",
     hasResume ? linkButton(`/resume/${o.id}/edit`, "Edit resume", "quiet") : "",
     isOpen ? postButton(`/o/${o.id}/applied`, "Mark applied", { variant: o.apply_url ? "default" : "primary" }) : "",
-    packing ? "" : o.pack_status === "ready"
+    // A skipped role can still be prepared: pressing it moves the role back to found.
+    packing ? "" : o.status === "skipped" ? aiButton(`/o/${o.id}/build`, "Prepare my application", `/o/${o.id}`)
+    : o.pack_status === "ready"
       ? aiButton(`/o/${o.id}/repack`, `${icon("refresh")}Prepare again`, `/o/${o.id}`, { variant: "quiet", confirm: "Prepare this application again? The fit read, resume and drafts are written again." })
       : isOpen ? aiButton(`/o/${o.id}/build`, "Prepare my application", `/o/${o.id}`) : "",
     `<span class="spacer"></span>`,
