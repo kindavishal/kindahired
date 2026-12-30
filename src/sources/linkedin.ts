@@ -162,8 +162,43 @@ async function readJobCards(page: Page): Promise<SavedJob[]> {
 
 type Tab = "Saved" | "In Progress" | "Applied";
 
-/** Opens one tab of the Job tracker and reads its cards, scrolling to load more. */
-async function readTrackerTab(ctx: BrowserContext, tab: Tab, maxScrolls: number): Promise<SavedJob[]> {
+/** One list on the Job tracker, as the paging loop sees it. */
+export interface TrackerList {
+  read(): Promise<SavedJob[]>;
+  /** Clicks a "Show more" button if there is one. */
+  more(): Promise<boolean>;
+  /** Goes to the next numbered page if there is one. */
+  next(): Promise<boolean>;
+  scroll(): Promise<void>;
+}
+
+/**
+ * Reads every card on a list that loads more on scroll, with a button, or in numbered pages.
+ * The scroll budget is per page, and moving to a page is read at once, so a long list isn't
+ * cut short; maxPages caps how far it goes.
+ */
+export async function collectTracker(list: TrackerList, maxScrolls: number, maxPages: number): Promise<SavedJob[]> {
+  const all = new Map<string, SavedJob>();
+  let pages = 1, scrolls = 0, fresh = true;
+  for (;;) {
+    const before = all.size;
+    for (const c of await list.read()) all.set(c.jobId, c);
+    const grew = all.size > before;
+    if (fresh && pages > 1 && !grew) break; // the next page showed nothing new
+    if (!fresh && !grew) {
+      if (await list.more()) { /* loaded more in place */ }
+      else if (pages < maxPages && (await list.next())) { pages++; scrolls = 0; fresh = true; continue; }
+      else break;
+    }
+    if (scrolls++ >= maxScrolls) break;
+    fresh = false;
+    await list.scroll();
+  }
+  return [...all.values()];
+}
+
+/** Opens one tab of the Job tracker and reads its cards. */
+async function readTrackerTab(ctx: BrowserContext, tab: Tab, maxScrolls: number, maxPages: number): Promise<SavedJob[]> {
   const page = await ctx.newPage();
   await open(page, "https://www.linkedin.com/jobs-tracker/");
   // The tab is the label; other elements carrying the same text are info buttons.
@@ -176,28 +211,35 @@ async function readTrackerTab(ctx: BrowserContext, tab: Tab, maxScrolls: number)
     await page.close();
     return [];
   }
-  const all = new Map<string, SavedJob>();
-  for (let i = 0; i <= maxScrolls; i++) {
-    const before = all.size;
-    for (const c of await readJobCards(page)) all.set(c.jobId, c);
-    if (i > 0 && all.size === before) {
-      // Some lists load more with a button rather than on scroll.
+  const jobs = await collectTracker({
+    read: () => readJobCards(page),
+    // Some lists load more with a button rather than on scroll.
+    more: async () => {
       const more = page.getByRole("button", { name: /show more|load more|see more/i }).first();
-      if (!(await more.isVisible().catch(() => false))) break;
+      if (!(await more.isVisible().catch(() => false))) return false;
       await more.click().catch(() => {});
-    }
-    await scrollToEnd(page, 2);
-  }
+      return true;
+    },
+    // The Job tracker is split into numbered pages with a Next button.
+    next: async () => {
+      const next = page.getByRole("button", { name: /^next$/i }).first();
+      if (!(await next.isVisible().catch(() => false)) || !(await next.isEnabled().catch(() => false))) return false;
+      await next.click().catch(() => {});
+      await pause();
+      return true;
+    },
+    scroll: () => scrollToEnd(page, 2),
+  }, maxScrolls, maxPages);
   await page.close();
-  return [...all.values()];
+  return jobs;
 }
 
 export async function syncLinkedInJobs(): Promise<{ saved: SavedJob[]; applied: SavedJob[] }> {
   return withBrowser(async (ctx) => {
     // LinkedIn's "In Progress" tab doesn't open its list for an automated browser, so it's not read.
-    const saved = await readTrackerTab(ctx, "Saved", 10);
+    const saved = await readTrackerTab(ctx, "Saved", 10, 50);
     // Applied can run to hundreds; the most recent ones are enough to keep statuses current.
-    const applied = await readTrackerTab(ctx, "Applied", 4);
+    const applied = await readTrackerTab(ctx, "Applied", 4, 3);
     logEvent("linkedin.jobs", null, { saved: saved.length, applied: applied.length });
     return { saved, applied };
   });
