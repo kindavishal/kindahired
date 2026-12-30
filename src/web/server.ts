@@ -1245,7 +1245,7 @@ export function startServer(port = env.port, hooks?: Hooks) {
       if (desktopConnectRoute(req, res, url)) return;
       if (await googleConnectRoute(req, res, url)) return;
       if (await connectionsRoute(req, res, url)) return;
-      if (setupRoute(req, res, url)) return;
+      if (await setupRoute(req, res, url)) return;
       if (await setupProfileRoute(req, res, url)) return;
       if (await setupPlaybookRoute(req, res, url)) return;
       if (await setupAiRoute(req, res, url)) return;

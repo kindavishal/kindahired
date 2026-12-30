@@ -3,14 +3,37 @@ import { googleConnected } from "../sources/google-auth.ts";
 import { mainProvider } from "../llm/registry.ts";
 import { workerStatus } from "../worker/queue.ts";
 import { needsApp } from "./app-presence.ts";
-import { hubMode, sendHtml } from "./forms.ts";
+import { errorBox, hubMode, readForm, refuseCrossOrigin, sameOrigin, sendHtml } from "./forms.ts";
 import { playbookDone } from "./setup-playbook.ts";
 import { aiDone } from "./setup-ai.ts";
-import { keysDone } from "./setup-keys.ts";
+import { envValues, keysDone, readEnv, restartAfter, restartingPage, updateEnvText, writeEnv } from "./setup-keys.ts";
 import { connectionsDone } from "./connections.ts";
 import { profileDone } from "./setup-profile.ts";
 import { telegramLinked } from "./telegram-connect.ts";
 import { badge, esc, icon, linkButton, page } from "./ui.ts";
+
+/** Switches for how roles are prepared. Each one, when ticked, is saved as KEY=value; unticked removes it. */
+export const PREPARATION = [
+  { key: "JH_AUTO_PREPARE", value: "0", label: "Prepare only when I ask", hint: "New roles are listed as found. Nothing is read or written until you press Prepare my application." },
+  { key: "JH_FIT_SKIP", value: "0", label: "Keep low-fit roles listed", hint: "A low fit is labelled Not a fit and stays on your list, instead of being skipped." },
+] as const;
+
+/** The .env changes for the Preparation form: only switches that changed. */
+export function preparationChanges(form: URLSearchParams, current: Map<string, string>): Record<string, string | null> {
+  const changes: Record<string, string | null> = {};
+  for (const s of PREPARATION) {
+    const on = form.get(s.key) === s.value;
+    if (on !== (current.get(s.key) === s.value)) changes[s.key] = on ? s.value : null;
+  }
+  return changes;
+}
+
+function preparationSection(): string {
+  const env = envValues(readEnv());
+  const rows = PREPARATION.map((s) => `<label class="choice"><input type="checkbox" name="${s.key}" value="${s.value}"${env.get(s.key) === s.value ? " checked" : ""}> <span><strong>${esc(s.label)}</strong><br><span class="card-sub">${esc(s.hint)}</span></span></label>`).join("");
+  return `<form method="post" action="/setup/preparation" class="stack"><div class="panel"><p class="card-title">Preparation</p>${rows}</div>
+<div class="btn-row"><button class="btn primary">Save and restart</button></div></form>`;
+}
 
 /**
  * The setup checklist, for hub mode (JH_HUB=1): the things a new person sets up, each with its
@@ -49,7 +72,7 @@ export function setupCallout(): string {
   return `<div class="callout accent"><p><strong>Finish setup (${done} of ${steps.length}).</strong> Next: ${esc(next.title)}. ${esc(next.why)}</p>${linkButton("/setup", "Finish setup", "primary")}</div>`;
 }
 
-function setupPage(): string {
+function setupPage(o: { errors?: string[]; flash?: string | null } = {}): string {
   const steps = setupStatus();
   const done = steps.filter((s) => s.done).length;
   const rows = steps.map((s) => `<div class="setup-row"><div><p class="card-title">${esc(s.title)}</p><p class="card-sub">${esc(s.why)}</p></div>
@@ -58,13 +81,32 @@ ${s.done ? badge("Done", "ok") : badge("Not done", "warn")}${linkButton(s.href, 
   return page("Setup · kindahired", `<div class="stack setup">
 <div><h1>Setup</h1><p class="lede">${lede}</p></div>
 <div class="panel">${rows}</div>
+${errorBox(o.errors ?? [])}${preparationSection()}
 <div class="btn-row"><a class="icon-link" href="/setup/export">${icon("download")}Download my data</a><span style="flex:1"></span><form method="post" action="/signout"><button class="btn quiet">Sign out</button></form></div>
-</div>`, { tab: "setup" });
+</div>`, { tab: "setup", flash: o.flash });
 }
 
-/** Handles /setup. Returns false for any other path. */
-export function setupRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): boolean {
-  if (url.pathname !== "/setup" || !hubMode() || req.method !== "GET") return false;
-  sendHtml(res, 200, setupPage());
+/** Handles /setup and its Preparation form. Returns false for any other path. */
+export async function setupRoute(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> {
+  if (!hubMode()) return false;
+  if (url.pathname === "/setup" && req.method === "GET") {
+    sendHtml(res, 200, setupPage({ flash: url.searchParams.get("flash") }));
+    return true;
+  }
+  if (url.pathname !== "/setup/preparation" || req.method !== "POST") return false;
+  if (!sameOrigin(req)) { refuseCrossOrigin(res); return true; }
+  const form = await readForm(req, 16 * 1024);
+  if (!form) { sendHtml(res, 413, setupPage({ errors: ["That form was too large."] })); return true; }
+  const text = readEnv();
+  const changes = preparationChanges(form, envValues(text));
+  if (!Object.keys(changes).length) {
+    res.writeHead(303, { location: "/setup?flash=" + encodeURIComponent("Nothing changed."), "cache-control": "no-store" });
+    res.end();
+    return true;
+  }
+  writeEnv(updateEnvText(text, changes));
+  console.log(`Settings saved (${Object.keys(changes).join(", ")}). Restarting the engine.`);
+  restartAfter(res);
+  sendHtml(res, 200, restartingPage("/setup?flash=" + encodeURIComponent("Saved.")));
   return true;
 }

@@ -184,6 +184,9 @@ export async function runPacks(limit = 3): Promise<number> {
     for (const { id } of approved) {
       if (await tooManyAttempts(id, "pack")) continue;
       try {
+        // A role approved before any read gets its posting and fit read first. I asked for it, so
+        // only a closed posting stops it, not a low fit: the read's cost always ends in a pack.
+        if (!getOpportunity(id)?.fit_read && (await buildSummary(id, { userAsked: true })).skipped) continue;
         await buildFullPack(id);
         await syncSheet().catch((err) => console.error("Sheet sync failed:", err));
         // I may have tapped Skip, or applied, while it was building: then the pack stays quiet.

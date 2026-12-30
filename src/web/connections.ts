@@ -86,6 +86,14 @@ function disconnectButton(s: Service): string {
   return postButton(`${PATH}/${s}/disconnect`, "Disconnect", { variant: "danger", confirm: `Disconnect ${SERVICE[s].label}? The saved login is deleted and reading stops.` });
 }
 
+/** Which Job tracker tabs are read: Saved only, or Saved and Applied (the default). */
+function linkedinTabsForm(): string {
+  const savedOnly = envValues(readEnv()).get("JH_LINKEDIN_TABS") === "saved";
+  return `<form method="post" action="${PATH}/linkedin/tabs" class="conn-form"><div class="panel">
+<label class="choice"><input type="checkbox" name="JH_LINKEDIN_TABS" value="saved"${savedOnly ? " checked" : ""}> <span><strong>Read Saved jobs only</strong><br><span class="card-sub">Applied roles on LinkedIn aren't read or updated.</span></span></label></div>
+<div class="btn-row"><button class="btn">Save and restart</button></div></form>`;
+}
+
 function linkedinCard(): string {
   const st = state("linkedin");
   const lastSync = kvGet("linkedin.lastSync");
@@ -94,6 +102,7 @@ function linkedinCard(): string {
   if (browserConnected("linkedin")) {
     body = `<p>${esc(st.line)} ${lastSync ? `Last read ${day(lastSync)}: ${saved} saved job${saved === 1 ? "" : "s"} so far.` : "The first read starts within a few minutes."}</p>
 ${loggedOutAt("linkedin") ? connectStep("linkedin") : ""}
+${linkedinTabsForm()}
 <div class="btn-row">${disconnectButton("linkedin")}</div>`;
   } else if (consent("linkedin")) {
     body = `<p>${esc(st.line)}</p>${connectStep("linkedin")}<div class="btn-row">${disconnectButton("linkedin")}</div>`;
@@ -177,7 +186,7 @@ export async function connectionsRoute(req: http.IncomingMessage, res: http.Serv
   }
   if (req.method !== "POST") return false;
   // The server's own check has already refused posts from other sites.
-  const m = url.pathname.slice(PATH.length).match(/^\/(linkedin|x)\/(consent|disconnect|keys)$/);
+  const m = url.pathname.slice(PATH.length).match(/^\/(linkedin|x)\/(consent|disconnect|keys|tabs)$/);
   if (!m || !isService(m[1])) return false;
   const s = m[1];
   const action = m[2];
@@ -192,6 +201,16 @@ export async function connectionsRoute(req: http.IncomingMessage, res: http.Serv
   if (action === "disconnect") {
     await disconnect(s, clearProfileCookies);
     back(res, `${SERVICE[s].label} is disconnected and the saved login is deleted.`);
+    return true;
+  }
+  if (action === "tabs" && s === "linkedin") {
+    const text = readEnv();
+    const want = form.get("JH_LINKEDIN_TABS") === "saved" ? "saved" : null;
+    if ((envValues(text).get("JH_LINKEDIN_TABS") ?? null) === want) { back(res, "Nothing changed."); return true; }
+    writeEnv(updateEnvText(text, { JH_LINKEDIN_TABS: want }));
+    console.log("Settings saved (JH_LINKEDIN_TABS). Restarting the engine.");
+    restartAfter(res);
+    sendHtml(res, 200, restartingPage(`${PATH}?flash=${encodeURIComponent("Saved.")}`));
     return true;
   }
   if (action === "keys" && s === "x") {

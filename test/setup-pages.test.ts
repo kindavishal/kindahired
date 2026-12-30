@@ -242,7 +242,7 @@ test("export: a tar.gz of the data folder without the browser profile or temp fi
 
 test("cross-origin and origin-less POSTs are refused on every setup route", async () => {
   const before = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
-  for (const p of ["/setup/profile", "/setup/playbook", "/setup/keys", "/setup/export"]) {
+  for (const p of ["/setup/profile", "/setup/playbook", "/setup/keys", "/setup/export", "/setup/preparation"]) {
     const evil = await post(p, { intent: "save", ...PROFILE, playbook: "x", MY_EMAILS: "evil@example.com" }, "https://evil.example");
     assert.equal(evil.status, 403, p);
     const none = await post(p, { playbook: "x" }, null);
@@ -265,6 +265,35 @@ test("setup checklist and the one Home callout", async () => {
   assert.match(home, /Finish setup \(\d of 8\)/);
   assert.ok(!home.includes("Connect Telegram"));
   assert.ok(!home.includes("Install the desktop app"));
+});
+
+test("preparation: the two switches are saved, kept, and removed when turned off", async () => {
+  const { preparationChanges } = await import("../src/web/setup.ts");
+  assert.deepEqual(preparationChanges(new URLSearchParams({ JH_AUTO_PREPARE: "0" }), new Map()), { JH_AUTO_PREPARE: "0" });
+  assert.deepEqual(preparationChanges(new URLSearchParams(), new Map([["JH_FIT_SKIP", "0"]])), { JH_FIT_SKIP: null });
+  assert.deepEqual(preparationChanges(new URLSearchParams({ JH_FIT_SKIP: "0" }), new Map([["JH_FIT_SKIP", "0"]])), {});
+
+  const before = readFileSync(envPath, "utf8");
+  let res = await post("/setup/preparation", { JH_AUTO_PREPARE: "0", JH_FIT_SKIP: "0" });
+  assert.equal(res.status, 200);
+  await res.text();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(restarts, 1);
+  let out = readFileSync(envPath, "utf8");
+  assert.equal(out, before + "JH_AUTO_PREPARE=0\nJH_FIT_SKIP=0\n", "other lines are kept as they were");
+  const html = await (await get("/setup")).text();
+  assert.match(html, /Prepare only when I ask/);
+  assert.match(html, /name="JH_AUTO_PREPARE" value="0" checked/);
+
+  res = await post("/setup/preparation", { JH_AUTO_PREPARE: "0", JH_FIT_SKIP: "0" });
+  assert.equal(res.status, 303, "nothing changed, no restart");
+
+  res = await post("/setup/preparation", { JH_AUTO_PREPARE: "0" });
+  await res.text();
+  out = readFileSync(envPath, "utf8");
+  assert.match(out, /^JH_AUTO_PREPARE=0$/m);
+  assert.doesNotMatch(out, /JH_FIT_SKIP/);
+  writeFileSync(envPath, before);
 });
 
 test("setup routes don't exist outside hub mode", async () => {

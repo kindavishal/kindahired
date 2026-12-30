@@ -164,6 +164,28 @@ test("X key form: saves the token and budget, never accepts junk", async () => {
   assert.equal(restarts, 1);
 });
 
+test("LinkedIn: Read Saved jobs only is shown once connected, saved, and can be turned off", async () => {
+  c.giveConsent("linkedin");
+  c.writeSession("linkedin", c.cleanCookies("linkedin", LINKEDIN_COOKIES).cookies);
+  assert.match(await (await get("/setup/connections")).text(), /Read Saved jobs only/);
+  const envFile = path.join(dataDir, ".env");
+
+  let res = await post("/setup/connections/linkedin/tabs", { JH_LINKEDIN_TABS: "saved" });
+  assert.equal(res.status, 200);
+  await res.text();
+  assert.match(readFileSync(envFile, "utf8"), /^JH_LINKEDIN_TABS=saved$/m);
+  assert.match(await (await get("/setup/connections")).text(), /name="JH_LINKEDIN_TABS" value="saved" checked/);
+
+  res = await post("/setup/connections/linkedin/tabs", { JH_LINKEDIN_TABS: "saved" });
+  assert.equal(res.status, 303, "nothing changed, no restart");
+
+  res = await post("/setup/connections/linkedin/tabs", {});
+  await res.text();
+  assert.doesNotMatch(readFileSync(envFile, "utf8"), /JH_LINKEDIN_TABS/);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(restarts, 2);
+});
+
 test("a logged-out session is noted once and cleared by the next good read", () => {
   c.markLoggedOut("x");
   const first = c.loggedOutAt("x");

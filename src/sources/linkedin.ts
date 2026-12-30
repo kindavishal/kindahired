@@ -197,7 +197,8 @@ export async function syncLinkedInJobs(): Promise<{ saved: SavedJob[]; applied: 
     // LinkedIn's "In Progress" tab doesn't open its list for an automated browser, so it's not read.
     const saved = await readTrackerTab(ctx, "Saved", 10);
     // Applied can run to hundreds; the most recent ones are enough to keep statuses current.
-    const applied = await readTrackerTab(ctx, "Applied", 4);
+    // JH_LINKEDIN_TABS=saved reads the Saved tab only.
+    const applied = process.env.JH_LINKEDIN_TABS === "saved" ? [] : await readTrackerTab(ctx, "Applied", 4);
     logEvent("linkedin.jobs", null, { saved: saved.length, applied: applied.length });
     return { saved, applied };
   });

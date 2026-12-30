@@ -130,7 +130,9 @@ export function addOpportunity(
   // ones stay listed as found, with a button to build the pack.
   const fresh = !opts.receivedAt || Date.now() - new Date(opts.receivedAt).getTime() < 7 * 86400_000;
   const named = !/^(unknown|confidential|undisclosed|n\/?a|stealth)\b/i.test(company.trim());
-  if (isNew && relevance !== "low" && fresh && named && opportunity.pack_status === "none") {
+  // JH_AUTO_PREPARE=0: nothing is read ahead; roles wait as found until I press Prepare.
+  const auto = process.env.JH_AUTO_PREPARE !== "0";
+  if (auto && isNew && relevance !== "low" && fresh && named && opportunity.pack_status === "none") {
     updateOpportunity(opportunity.id, { pack_status: "queued" });
   }
   if (isNew && relevance === "low") updateOpportunity(opportunity.id, { status: "skipped", skip_reason: "Low match on first screen", pack_status: "ready" });
